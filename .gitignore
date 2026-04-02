@@ -18,3 +18,8 @@ data/Final_dataset/
 venv/
 .env
 
+# Pesados y Modelos (NO SUBIR)
+data/processed/
+models/
+outputs_spread/
+*.png
