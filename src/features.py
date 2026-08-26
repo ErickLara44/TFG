@@ -1,0 +1,187 @@
+"""
+Registro único de variables de IberFire.
+
+Toda lista de features del proyecto —datasets de entrenamiento, fetcher de la API,
+scripts de estadísticas y de validación— importa de aquí. No se declaran variables
+en ningún otro sitio.
+
+Cambios respecto a las listas anteriores, con su motivo:
+  - Las direcciones de viento pasan a sin/cos: un ángulo crudo en grados tiene una
+    discontinuidad artificial en el norte (359 y 1 distan 358 numéricamente). [V-04]
+  - popdens y las distancias llevan log1p: asimetría de hasta 17,2 y máximos a más
+    de 40 sigma tras el z-score. [V-04]
+  - Se eliminan RH_range y surface_pressure_range: son diferencias exactas de otros
+    dos canales presentes en la lista. [V-03]
+  - Se reduce SWI a dos capas y la vegetación a NDVI: el resto son casi colineales. [V-03]
+  - is_waterbody se excluye deliberadamente de IGNITION_FEATURES y se incluye
+    deliberadamente en SPREAD_FEATURES. Para ignición era un detector perfecto de
+    mar (media 1.000 sobre el mar, 0.006 sobre España) que dejaba al modelo separar
+    media clase negativa sin aprender nada sobre el fuego. Para propagación es una
+    barrera física legítima: el fuego no cruza el agua. No es una asimetría a
+    corregir.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+import numpy as np
+
+
+class Kind(str, Enum):
+    STATIC = "static"       # sin eje temporal en el datacubo
+    DYNAMIC = "dynamic"     # con eje temporal en el datacubo
+    CALENDAR = "calendar"   # derivada del eje time, constante espacialmente
+    DERIVED = "derived"     # la calcula compute_derived_features
+
+
+class Transform(str, Enum):
+    NONE = "none"
+    LOG1P = "log1p"
+    CIRCULAR_DEG = "circular_deg"   # ángulo 0-360 -> (sin, cos)
+
+
+@dataclass(frozen=True)
+class Feature:
+    name: str
+    kind: Kind
+    units: str
+    vmin: float
+    vmax: float
+    transform: Transform = Transform.NONE
+
+
+def _f(name, kind, units, vmin, vmax, transform=Transform.NONE):
+    return Feature(name, kind, units, vmin, vmax, transform)
+
+
+_ALL: list[Feature] = [
+    # --- Topografía ---
+    _f("elevation_mean", Kind.STATIC, "m", -10.0, 3500.0),
+    _f("slope_mean", Kind.STATIC, "deg", 0.0, 90.0),
+    _f("aspect_4", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_5", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_6", Kind.STATIC, "fraction", 0.0, 1.0),
+
+    # --- Cobertura del suelo (CORINE 2018) ---
+    _f("CLC_2018_forest_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("CLC_2018_scrub_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("CLC_2018_agricultural_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("CLC_2018_urban_fabric_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("CLC_2018_artificial_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("CLC_2018_industrial_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("CLC_2018_mine_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
+
+    # --- Contexto antrópico y barreras ---
+    _f("dist_to_roads_mean", Kind.STATIC, "km", 0.0, 60.0, Transform.LOG1P),
+    _f("dist_to_railways_mean", Kind.STATIC, "km", 0.0, 60.0, Transform.LOG1P),
+    _f("dist_to_waterways_mean", Kind.STATIC, "km", 0.0, 60.0, Transform.LOG1P),
+    _f("popdens_2020", Kind.STATIC, "hab/km2", 0.0, 35000.0, Transform.LOG1P),
+    _f("is_waterbody", Kind.STATIC, "bool", 0.0, 1.0),
+    _f("is_natura2000", Kind.STATIC, "bool", 0.0, 1.0),
+
+    # --- Meteorología ---
+    _f("t2m_mean", Kind.DYNAMIC, "degC", -30.0, 55.0),
+    _f("t2m_max", Kind.DYNAMIC, "degC", -25.0, 55.0),
+    _f("t2m_range", Kind.DYNAMIC, "degC", 0.0, 40.0),
+    _f("RH_min", Kind.DYNAMIC, "percent", 0.0, 100.0),
+    _f("RH_max", Kind.DYNAMIC, "percent", 0.0, 100.0),
+    _f("wind_speed_mean", Kind.DYNAMIC, "m/s", 0.0, 45.0),
+    _f("wind_speed_max", Kind.DYNAMIC, "m/s", 0.0, 70.0),
+    _f("wind_direction_mean", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG),
+    _f("wind_direction_at_max_speed", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG),
+    _f("surface_pressure_mean", Kind.DYNAMIC, "Pa", 85000.0, 108000.0),
+    _f("total_precipitation_mean", Kind.DYNAMIC, "mm", 0.0, 400.0),
+
+    # --- Vegetación y suelo ---
+    _f("NDVI", Kind.DYNAMIC, "index", -1.0, 1.0),
+    _f("SWI_001", Kind.DYNAMIC, "percent", 0.0, 100.0),
+    _f("SWI_020", Kind.DYNAMIC, "percent", 0.0, 100.0),
+    _f("FWI", Kind.DYNAMIC, "index", 0.0, 200.0),
+    _f("LST", Kind.DYNAMIC, "K", 220.0, 340.0),
+
+    # --- Cobertura dinámica y física derivada ---
+    _f("CLC_current_forest_proportion", Kind.DERIVED, "fraction", 0.0, 1.0),
+    _f("CLC_current_scrub_proportion", Kind.DERIVED, "fraction", 0.0, 1.0),
+    _f("CLC_current_agricultural_proportion", Kind.DERIVED, "fraction", 0.0, 1.0),
+    _f("wind_u", Kind.DERIVED, "m/s", -70.0, 70.0),
+    _f("wind_v", Kind.DERIVED, "m/s", -70.0, 70.0),
+
+    # --- Calendario ---
+    _f("is_holiday", Kind.DYNAMIC, "bool", 0.0, 1.0),
+    _f("is_weekend", Kind.CALENDAR, "bool", 0.0, 1.0),
+    _f("day_of_year_sin", Kind.CALENDAR, "unit", -1.0, 1.0),
+    _f("day_of_year_cos", Kind.CALENDAR, "unit", -1.0, 1.0),
+]
+
+REGISTRY: dict[str, Feature] = {f.name: f for f in _ALL}
+
+# Variables que no existen en el NetCDF: se calculan desde el eje time.
+CALENDAR_FEATURES = frozenset(
+    f.name for f in _ALL if f.kind is Kind.CALENDAR
+)
+
+# Conjuntos por modelo. Este es el contrato: si cambian, hay que reentrenar.
+IGNITION_FEATURES: list[str] = [
+    "elevation_mean", "slope_mean",
+    "CLC_2018_forest_proportion", "CLC_2018_scrub_proportion",
+    "CLC_2018_agricultural_proportion", "CLC_2018_urban_fabric_proportion",
+    "CLC_2018_artificial_proportion", "CLC_2018_industrial_proportion",
+    "CLC_2018_mine_proportion",
+    "dist_to_roads_mean", "dist_to_railways_mean", "dist_to_waterways_mean",
+    "popdens_2020", "is_natura2000",
+    "t2m_mean", "t2m_max", "t2m_range",
+    "RH_min", "RH_max",
+    "wind_speed_mean", "wind_speed_max",
+    "wind_direction_mean", "wind_direction_at_max_speed",
+    "surface_pressure_mean", "total_precipitation_mean",
+    "NDVI", "SWI_001", "SWI_020", "FWI", "LST",
+    "is_holiday", "is_weekend", "day_of_year_sin", "day_of_year_cos",
+]
+
+SPREAD_FEATURES: list[str] = [
+    "elevation_mean", "slope_mean",
+    "aspect_4", "aspect_5", "aspect_6",
+    "CLC_current_forest_proportion", "CLC_current_scrub_proportion",
+    "CLC_current_agricultural_proportion",
+    "dist_to_waterways_mean", "is_waterbody",
+    "t2m_mean", "t2m_max", "RH_min",
+    "wind_speed_mean", "wind_speed_max", "wind_u", "wind_v",
+    "total_precipitation_mean", "FWI", "NDVI",
+    "SWI_001", "SWI_020", "LST",
+]
+
+
+def channel_names(features: list[str]) -> list[str]:
+    """Nombres de los canales del tensor, en orden. Los ángulos ocupan dos."""
+    out: list[str] = []
+    for name in features:
+        feat = REGISTRY[name]
+        if feat.transform is Transform.CIRCULAR_DEG:
+            out.append(f"{name}_sin")
+            out.append(f"{name}_cos")
+        else:
+            out.append(name)
+    return out
+
+
+def n_channels(features: list[str]) -> int:
+    return len(channel_names(features))
+
+
+def apply_transform(name: str, arr: np.ndarray):
+    """Aplica la transformación declarada. CIRCULAR_DEG devuelve la tupla (sin, cos)."""
+    feat = REGISTRY[name]           # KeyError si la variable no está registrada
+    if feat.transform is Transform.LOG1P:
+        return np.log1p(np.clip(arr, 0.0, None)).astype(np.float32)
+    if feat.transform is Transform.CIRCULAR_DEG:
+        rad = np.deg2rad(arr.astype(np.float32))
+        return np.sin(rad).astype(np.float32), np.cos(rad).astype(np.float32)
+    return arr.astype(np.float32)
+
+
+IGNITION_CHANNELS: list[str] = channel_names(IGNITION_FEATURES)
+SPREAD_CHANNELS: list[str] = channel_names(SPREAD_FEATURES)
+
+N_IGNITION_CHANNELS: int = len(IGNITION_CHANNELS)
+N_SPREAD_CHANNELS: int = len(SPREAD_CHANNELS)
