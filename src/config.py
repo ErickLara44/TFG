@@ -34,7 +34,7 @@ for directory in [DATA_DIR, MODELS_DIR, OUTPUTS_DIR, REPORTS_DIR, FIGURES_DIR]:
 # Rutas específicas
 DATACUBE_PATH = os.getenv("DATACUBE_PATH", str(DATA_DIR / "IberFire.nc"))
 STATS_PATH = DATA_DIR / 'processed' / 'iberfire_normalization_stats.pkl'
-MODEL_SAVE_PATH = PROJECT_ROOT / 'best_robust_ignition_model.pth'
+MODEL_SAVE_PATH = PROJECT_ROOT / 'best_robust_ignition_model_18ch.pth'
 
 # API KEYS
 ERA5_API_KEY = os.getenv("ERA5_API_KEY")

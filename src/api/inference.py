@@ -8,44 +8,48 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from src.config import MODEL_SAVE_PATH
 
 # Try to load models lazily to avoid delay at startup if not used
-__ignition_model = None
+_ignition_model = None
 __spread_model = None
 
+IGNITION_NUM_CHANNELS = 18  # TEMPORAL: lo fija src/features.py a partir de la Task 3
+IGNITION_TEMPORAL_CONTEXT = 3
+
+
 def get_ignition_model():
-    global __ignition_model
-    if __ignition_model is None:
-        try:
-            if MODEL_SAVE_PATH.exists():
-                print(f"Loading Ignition model from {MODEL_SAVE_PATH}")
-                from src.models.ignition import RobustFireIgnitionModel
-                
-                # Instantiate model (using the known parameters from training)
-                model = RobustFireIgnitionModel(
-                    num_input_channels=18, 
-                    temporal_context=3, 
-                    hidden_dims=[64, 128], 
-                    dropout=0.2
-                )
-                
-                checkpoint = torch.load(MODEL_SAVE_PATH, map_location="cpu", weights_only=False)
-                if isinstance(checkpoint, dict) and 'model_state_dict' in checkpoint:
-                    model.load_state_dict(checkpoint['model_state_dict'])
-                elif isinstance(checkpoint, dict) and not any(k.startswith('multi_scale_lstm') for k in checkpoint.keys()):
-                    # Could be a different format, but let's assume it has layers if it has 'multi_scale_lstm'
-                    pass
-                else:
-                    # Direct state dict
-                    model.load_state_dict(checkpoint)
-                
-                model.eval()
-                __ignition_model = model
-            else:
-                print(f"Warning: Model not found at {MODEL_SAVE_PATH}. Using dummy model.")
-                __ignition_model = "DUMMY"
-        except Exception as e:
-            print(f"Error loading model: {e}")
-            __ignition_model = "DUMMY"
-    return __ignition_model
+    """Carga perezosa del modelo de ignición. Lanza RuntimeError si no se puede cargar."""
+    global _ignition_model
+    if _ignition_model is not None:
+        return _ignition_model
+
+    if not MODEL_SAVE_PATH.exists():
+        raise RuntimeError(
+            f"No se encuentra el checkpoint de ignición en {MODEL_SAVE_PATH}. "
+            "Define MODEL_SAVE_PATH en src/config.py o la variable de entorno correspondiente."
+        )
+
+    from src.models.ignition import RobustFireIgnitionModel
+
+    model = RobustFireIgnitionModel(
+        num_input_channels=IGNITION_NUM_CHANNELS,
+        temporal_context=IGNITION_TEMPORAL_CONTEXT,
+        hidden_dims=[64, 128],
+        dropout=0.2,
+    )
+
+    checkpoint = torch.load(MODEL_SAVE_PATH, map_location="cpu", weights_only=False)
+    state_dict = checkpoint.get("model_state_dict", checkpoint)
+
+    try:
+        model.load_state_dict(state_dict)
+    except RuntimeError as exc:
+        raise RuntimeError(
+            f"El checkpoint {MODEL_SAVE_PATH} no encaja con RobustFireIgnitionModel"
+            f"(num_input_channels={IGNITION_NUM_CHANNELS}). Detalle: {exc}"
+        ) from exc
+
+    model.eval()
+    _ignition_model = model
+    return _ignition_model
 
 async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     """
@@ -55,83 +59,23 @@ async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
         return {"error": features["error"]}
 
     model = get_ignition_model()
-    
-    prob = 0.0
-    risk = "Unknown"
-    
-    if hasattr(model, "forward"):
-        try:
-            device = next(model.parameters()).device
-            input_tensor = torch.from_numpy(tensor_np).to(device)
-            
-            # --- DEBUG LOGGING ---
-            max_val = input_tensor.max().item()
-            min_val = input_tensor.min().item()
-            mean_val = input_tensor.mean().item()
-            
-            # Identify channel with max value
-            # input_tensor is (1, 3, 18, 64, 64)
-            # Find max over batch(0), time(1), y(3), x(4) to leave channel(2)
-            channel_maxes = input_tensor.max(dim=0)[0].max(dim=0)[0].max(dim=1)[0].max(dim=1)[0]
-            max_idx = torch.argmax(channel_maxes).item()
-            
-            var_names = [
-                'elevation_mean', 'slope_mean',
-                'CLC_2018_forest_proportion', 'CLC_2018_scrub_proportion', 'CLC_2018_agricultural_proportion',
-                'dist_to_roads_mean', 'popdens_2018', 'is_waterbody',
-                't2m_mean', 'RH_min', 'wind_speed_mean', 'total_precipitation_mean',
-                'NDVI', 'SWI_010', 'FWI', 'LST', 'wind_direction_mean'
-            ]
-            max_var = var_names[max_idx] if max_idx < len(var_names) else f"Unknown ({max_idx})"
+    device = next(model.parameters()).device
+    input_tensor = torch.from_numpy(tensor_np).to(device)
 
-            # FWI is channel 14. Let's see the center value (normalized)
-            fwi_norm = input_tensor[0, 2, 14, 32, 32].item()
-            rh_norm = input_tensor[0, 2, 9, 32, 32].item()
+    with torch.no_grad():
+        out = model(input_tensor)
+        val = out["ignition"].item()
+    prob = float(torch.sigmoid(torch.tensor(val)).item())
 
-            print("\n[INFERENCE DEBUG] --- Datos de Entrada al Modelo ---")
-            print(f"  Shape del Tensor    : {input_tensor.shape}")
-            print(f"  Rango de Valores    : Min: {min_val:.4f} | Max: {max_val:.4f} (Var: {max_var})")
-            print(f"  Media Global        : {mean_val:.4f}")
-            print(f"  [CANARIO NORM] FWI Norm: {fwi_norm:.4f} | RH Norm: {rh_norm:.4f}")
-            
-            # --- CANARY LOGS (PHYSICAL) ---
-            fwi_phys = features.get('features', {}).get('FWI', 0.0)
-            rh_phys = features.get('features', {}).get('humidity', 0.0)
-            print(f"  [CANARIO PHYS] FWI Real: {fwi_phys:.2f} | RH Real: {rh_phys:.2f}%")
-            print("----------------------------------------------------\n")
-            # ---------------------
-            
-            # The model is ConvLSTM (or similar). It takes (1, 3, 18, 64, 64).
-            
-            with torch.no_grad():
-                out = model(input_tensor)
-                
-                # The robust model returns a dict with 'ignition' logits
-                if isinstance(out, dict) and 'ignition' in out:
-                    val = out['ignition'].item()
-                elif isinstance(out, tuple) or isinstance(out, list):
-                    val = out[0].item()
-                else:
-                    val = out.item()
-                
-                # Output logits need sigmoid to become probability [0, 1]
-                prob = float(torch.sigmoid(torch.tensor(val)).item())
-                
-            if prob < 0.25:
-                risk = "Low"
-            elif prob < 0.50:
-                risk = "Moderate"
-            elif prob < 0.75:
-                risk = "High"
-            else:
-                risk = "Extreme"
-                
-            print(f"[INFERENCE DEBUG] Logit en Bruto: {val:.4f} -> Probabilidad: {prob*100:.2f}% ({risk})")
-                
-        except Exception as e:
-            print(f"Error executing model pass: {e}")
-            return {"error": str(e)}
-            
+    if prob < 0.25:
+        risk = "Low"
+    elif prob < 0.50:
+        risk = "Moderate"
+    elif prob < 0.75:
+        risk = "High"
+    else:
+        risk = "Extreme"
+
     return {
         "probability": float(prob),
         "risk_level": risk,
