@@ -97,7 +97,15 @@ def synthetic_datacube():
 
     # Coherencia mínima que los tests asumen.
     ds["is_sea"] = ds["is_sea"] * (1 - ds["is_spain"])
-    ds["RH_range"] = ds["RH_max"] - ds["RH_min"]
+    # RH_min y RH_max se sortean por celda: generados de forma independiente,
+    # RH_max - RH_min salia negativo en el 42% de las celdas. Una humedad de
+    # rango negativo es fisicamente imposible y volveria vacua cualquier
+    # assertion sobre ese canal.
+    rh_lo = np.minimum(ds["RH_min"], ds["RH_max"])
+    rh_hi = np.maximum(ds["RH_min"], ds["RH_max"])
+    ds["RH_min"] = rh_lo
+    ds["RH_max"] = rh_hi
+    ds["RH_range"] = rh_hi - rh_lo
     ds["is_fire"] = ds["is_fire"] * ds["is_spain"]
     return ds
 
