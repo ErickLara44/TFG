@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from .data_fetcher import get_features_for_point, get_tensor_for_point
+from .data_fetcher import get_features_for_point, get_tensor_for_point, get_spread_tensor_for_point
 from .inference import predict_ignition, predict_spread
 
 app = FastAPI(title="IberFire API", description="API para predicción de ignición y propagación de incendios en España.")
@@ -24,7 +24,6 @@ class SpreadRequest(BaseModel):
     lat: float
     lon: float
     date: str
-    duration_hours: int = 3
 
 @app.get("/")
 def read_root():
@@ -61,7 +60,7 @@ async def ignition(req: IgnitionRequest):
     result = await predict_ignition(tensor_np, features)
     
     # 3. Bundle metadata for frontend
-    return {
+    final_response = {
         **result,
         "cell_bounds": features.get("cell_bounds", []),
         "features": features.get("features", {}),
@@ -69,10 +68,41 @@ async def ignition(req: IgnitionRequest):
         "y_3035": features.get("y_3035"),
     }
 
+    import json
+    print("\n[API RESPONSE] --- Datos Enviados al Frontend (Ignición) ---")
+    # Log everything except the large polygon data if it exists
+    print(json.dumps({k:v for k,v in final_response.items() if k != "geojson_polygon"}, indent=2))
+    print("----------------------------------------------------------\n")
+    
+    return final_response
+
 @app.post("/predict/spread")
 async def spread(req: SpreadRequest):
-    # 1. Fetch features
-    features = await get_features_for_point(req.lat, req.lon, req.date)
+    print(f"\n[API REQUEST] Modelo Propagación -> Fecha: {req.date} | Lat: {req.lat:.4f} | Lon: {req.lon:.4f}")
+    
+    # Validation 1: Geographical Box (Iberian Peninsula)
+    if not (35.0 <= req.lat <= 44.0) or not (-10.0 <= req.lon <= 5.0):
+        return {"error": "Las coordenadas ingresadas están fuera de la Península Ibérica."}
+        
+    # 1. Fetch features and build tensor
+    tensor_np, features = await get_spread_tensor_for_point(req.lat, req.lon, req.date)
+    if "error" in features:
+        return features
+        
     # 2. Predict spread polygon
-    result = await predict_spread(features, duration_hours=req.duration_hours)
-    return result
+    result = await predict_spread(tensor_np, features)
+    
+    final_response = {
+        **result,
+        "cell_bounds": features.get("cell_bounds", []),
+        "features": features.get("features", {}),
+        "x_3035": features.get("x_3035"),
+        "y_3035": features.get("y_3035"),
+    }
+
+    import json
+    print("\n[API RESPONSE] --- Datos Enviados al Frontend (Propagación) ---")
+    print(json.dumps({k:v for k,v in final_response.items() if k != "geojson_polygon"}, indent=2))
+    print("-------------------------------------------------------------\n")
+
+    return final_response

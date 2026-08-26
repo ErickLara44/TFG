@@ -26,9 +26,12 @@ interface SidebarProps {
     isLoading: boolean;
     ignitionResult: IgnitionResult | null;
     features?: Features | null;
+    onSimulateSpread: () => void;
+    isSpreadLoading: boolean;
+    spreadResult: any | null;
 }
 
-export default function Sidebar({ globalDate, onDateChange, selectedLocation, onLocationInput, isLoading, ignitionResult, features }: SidebarProps) {
+export default function Sidebar({ globalDate, onDateChange, selectedLocation, onLocationInput, isLoading, ignitionResult, features, onSimulateSpread, isSpreadLoading, spreadResult }: SidebarProps) {
     const [inputLat, setInputLat] = useState("");
     const [inputLng, setInputLng] = useState("");
 
@@ -143,6 +146,33 @@ export default function Sidebar({ globalDate, onDateChange, selectedLocation, on
                                 {Math.round((ignitionResult.probability || 0) * 100)}%
                             </div>
                         </div>
+                        
+                        {/* Area for Spread Prediction Button */}
+                        <div className="mt-4">
+                            <button
+                                onClick={onSimulateSpread}
+                                disabled={isSpreadLoading}
+                                className="w-full flex items-center justify-center py-2 px-4 rounded-lg bg-gradient-to-r from-orange-500 to-red-600 text-white font-bold shadow-md hover:from-orange-600 hover:to-red-700 disabled:opacity-50 transition-all transition-transform active:scale-95"
+                            >
+                                {isSpreadLoading ? (
+                                    <>
+                                        <Loader2 className="animate-spin mr-2" size={18} />
+                                        Simulando Avance (48h)...
+                                    </>
+                                ) : (
+                                    <>
+                                        🔥 Simular Propagación
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                        
+                        {spreadResult && spreadResult.area_hectares && (
+                            <div className="mt-3 bg-red-50 p-3 rounded-lg border border-red-200">
+                                <p className="text-sm text-red-800 font-semibold">Área Quemada Estimada:</p>
+                                <p className="text-xl font-black text-red-600">{spreadResult.area_hectares} ha</p>
+                            </div>
+                        )}
                     </div>
                 )}
 

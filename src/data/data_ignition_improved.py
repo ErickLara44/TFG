@@ -1,17 +1,111 @@
+import json
 import torch
 from torch.utils.data import Dataset
 import numpy as np
-import os
+import pandas as pd
 from tqdm import tqdm
 from pathlib import Path
 
+# Variables calculadas on-the-fly desde el calendario (no existen en el datacube)
+VIRTUAL_TIME_VARS = {'is_weekend', 'day_of_year_sin', 'day_of_year_cos'}
+
+# Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
+# Se generan con scripts/compute_ignition_stats.py a partir del datacube.
+DEFAULT_STATS_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "ignition_stats.json"
+
+
+def load_default_stats(stats_path=None):
+    """
+    Carga el dict {var: {mean, std}} desde JSON.
+    Si no existe, devuelve dict vacío (el caller decide el fallback).
+    Genera con: python scripts/compute_ignition_stats.py
+    """
+    path = Path(stats_path) if stats_path is not None else DEFAULT_STATS_PATH
+    if not path.exists():
+        return {}
+    with open(path, "r") as f:
+        return json.load(f)
+
+
+def build_normalization_tensors(feature_vars, stats, include_fire_state=False, device=None):
+    """
+    Construye tensores (1, 1, C, 1, 1) de mean/std listos para normalizar un batch
+    (B, T, C, H, W). Variables sin stats registradas usan mean=0, std=1 con aviso.
+    Para ignición include_fire_state=False por defecto (no se añade canal extra).
+    """
+    means, stds, missing = [], [], []
+    for v in feature_vars:
+        s = stats.get(v)
+        if s is None:
+            missing.append(v)
+            means.append(0.0)
+            stds.append(1.0)
+        else:
+            means.append(float(s['mean']))
+            std_val = float(s['std'])
+            stds.append(std_val if std_val != 0.0 else 1.0)
+    if include_fire_state:
+        means.append(0.0)
+        stds.append(1.0)
+    if missing:
+        print(f"⚠️ Stats faltantes para {len(missing)} vars (se usará mean=0, std=1): {missing}")
+    mean_t = torch.tensor(means, dtype=torch.float32).view(1, 1, -1, 1, 1)
+    std_t = torch.tensor(stds, dtype=torch.float32).view(1, 1, -1, 1, 1)
+    if device is not None:
+        mean_t = mean_t.to(device)
+        std_t = std_t.to(device)
+    return mean_t, std_t
+
+
+def build_channel_stats_arrays(feature_vars, stats):
+    """
+    Arrays (C,) de mean/std por canal, compatibles con la API
+    `PrecomputedIgnitionDataset(stats={'mean': ..., 'std': ...})`.
+    """
+    means, stds = [], []
+    for v in feature_vars:
+        s = stats.get(v)
+        if s is None:
+            means.append(0.0)
+            stds.append(1.0)
+        else:
+            means.append(float(s['mean']))
+            std_val = float(s['std'])
+            stds.append(std_val if std_val != 0.0 else 1.0)
+    return {
+        'mean': torch.tensor(means, dtype=torch.float32),
+        'std': torch.tensor(stds, dtype=torch.float32),
+    }
+
 DEFAULT_FEATURE_VARS = [
+    # Topografía
     'elevation_mean','slope_mean',
+    # Land cover base (combustible natural)
     'CLC_2018_forest_proportion','CLC_2018_scrub_proportion','CLC_2018_agricultural_proportion',
-    'dist_to_roads_mean','popdens_2018','is_waterbody',
-    't2m_mean','RH_min','wind_speed_mean','total_precipitation_mean',
-    'NDVI','SWI_010','FWI','LST','wind_direction_mean',
-    'is_holiday' 
+    # Land cover antrópico (fuentes de ignición humanas)
+    'CLC_2018_urban_fabric_proportion','CLC_2018_artificial_proportion',
+    'CLC_2018_industrial_proportion','CLC_2018_mine_proportion',
+    # Contexto antrópico / barreras
+    'dist_to_roads_mean','dist_to_railways_mean','dist_to_waterways_mean',
+    'popdens_2020','is_waterbody','is_natura2000',
+    # Meteorología - Temperatura
+    't2m_mean','t2m_max','t2m_range',
+    # Meteorología - Humedad
+    'RH_min','RH_max','RH_range',
+    # Meteorología - Viento (media + ráfagas)
+    'wind_speed_mean','wind_speed_max',
+    'wind_direction_mean','wind_direction_at_max_speed',
+    # Meteorología - Presión y precipitación
+    'surface_pressure_mean','surface_pressure_range',
+    'total_precipitation_mean',
+    # Vegetación / combustible vivo
+    'NDVI','FAPAR','LAI',
+    # Humedad del suelo (multicapa)
+    'SWI_001','SWI_005','SWI_010','SWI_020',
+    # Índices de riesgo y estado térmico
+    'FWI','LST',
+    # Señales humanas (calendario)
+    'is_holiday','is_weekend','day_of_year_sin','day_of_year_cos'
 ]
 
 class IgnitionDataset(Dataset):
@@ -24,9 +118,9 @@ class IgnitionDataset(Dataset):
     Salida:
       - y: [1] (0=no fuego, 1=fuego en el centro del parche en t+1)
     """
-    def __init__(self, datacube, time_indices, temporal_context=3, mode="convlstm", 
-                 feature_vars=None, patch_size=64, samples_per_epoch=1000, 
-                 balance_ratio=1.0, spatial_mask=None, max_fires_per_day=10):
+    def __init__(self, datacube, time_indices, temporal_context=3, mode="convlstm",
+                 feature_vars=None, patch_size=64, samples_per_epoch=1000,
+                 balance_ratio=2.0, spatial_mask=None, max_fires_per_day=10):
         self.datacube = datacube
         self.valid_time_indices = [t['time_index'] for t in time_indices] # Lista plana de tiempos válidos
         self.temporal_context = temporal_context
@@ -38,7 +132,9 @@ class IgnitionDataset(Dataset):
         self.spatial_mask = spatial_mask  # Máscara 2D (True=Valid, False=Invalid)
         self.max_fires_per_day = max_fires_per_day
 
-        
+        # Pre-calcular variables virtuales de calendario (is_weekend, doy_sin, doy_cos)
+        self._precompute_virtual_vars()
+
         # Validar variables
         self._validate_feature_vars()
         
@@ -55,17 +151,21 @@ class IgnitionDataset(Dataset):
         print(f"   Muestras totales: {len(self.samples)}")
 
     def _validate_feature_vars(self):
-        missing = [v for v in self.feature_vars if v not in self.datacube.data_vars]
+        missing = [v for v in self.feature_vars
+                   if v not in self.datacube.data_vars and v not in VIRTUAL_TIME_VARS]
         if missing:
             raise ValueError(f"Variables faltantes: {missing}")
 
-    # ... (Rest of IgnitionDataset methods, assume they are unchanged or I don't need to replace them all if I can skip)
-    # Wait, replace_file_content needs contiguous block. 
-    # The view showed lines 30-60.
-    # I'll just replace the __init__ body.
-    
-# ... (intermediate code) ...
-
+    def _precompute_virtual_vars(self):
+        """Series 1D (len=T_total) de variables derivadas del calendario."""
+        times = pd.to_datetime(self.datacube.time.values)
+        doy = times.dayofyear.values.astype(np.float32)
+        two_pi = 2.0 * np.pi
+        self._virtual_cache = {
+            'is_weekend': (times.dayofweek.values >= 5).astype(np.float32),
+            'day_of_year_sin': np.sin(two_pi * doy / 365.25).astype(np.float32),
+            'day_of_year_cos': np.cos(two_pi * doy / 365.25).astype(np.float32),
+        }
 
     def _generate_spatial_samples(self):
         """
@@ -76,7 +176,10 @@ class IgnitionDataset(Dataset):
         """
         print("📍 Generando muestras espaciales...")
         fire_samples = []
-        
+        # Set de (t_target, y, x) con fuego REAL (sin filtro físico) para rechazar negativos.
+        # Clave: spec "no-fire instances que no interfieran con fire instances".
+        raw_fire_coords = set()
+
         # 1. Encontrar fuegos (esto puede ser lento si se hace naive, optimizamos)
         # Iteramos por los tiempos válidos y buscamos dónde hay fuego
         # Para no tardar una eternidad, hacemos un muestreo inteligente o usamos pre-conocimiento
@@ -135,7 +238,13 @@ class IgnitionDataset(Dataset):
                     
                     # 1. Máscara de Fuego Crudo
                     fire_mask = fire_data_chunk[local_idx] > 0
-                    
+
+                    # Registrar TODAS las coordenadas con fuego real (sin filtro físico)
+                    # para rechazar negativos que solapen con cualquier fuego.
+                    ys_raw, xs_raw = np.where(fire_mask)
+                    for yy, xx in zip(ys_raw, xs_raw):
+                        raw_fire_coords.add((t_target, int(yy), int(xx)))
+
                     # 2. Aplicar Filtros Físicos Vectorizados
                     if np.sum(fire_mask) > 0:
                         physics_mask = np.ones_like(fire_mask, dtype=bool)
@@ -214,22 +323,42 @@ class IgnitionDataset(Dataset):
             valid_y, valid_x = np.where(np.ones((H, W), dtype=bool))
         n_valid = len(valid_y)
 
+        # Rechazo por solape: reintenta si el candidato coincide con un fuego real.
+        max_attempts_per_neg = 50
+        rejected_overlap = 0
         for _ in range(n_neg):
-            t = np.random.choice(self.valid_time_indices)
-            
-            # Muestrear solo de zona válida
-            idx_pixel = np.random.randint(0, n_valid)
-            y = valid_y[idx_pixel]
-            x = valid_x[idx_pixel]
+            accepted = False
+            for _attempt in range(max_attempts_per_neg):
+                t = int(np.random.choice(self.valid_time_indices))
+                idx_pixel = np.random.randint(0, n_valid)
+                y = int(valid_y[idx_pixel])
+                x = int(valid_x[idx_pixel])
+                t_target = t + 1
 
-            
-            # Verificar que no sea fuego (opcional, probabilidad baja)
-            no_fire_samples.append({
-                "time_index": t,
-                "y": y,
-                "x": x,
-                "label": 0.0
-            })
+                if (t_target, y, x) in raw_fire_coords:
+                    rejected_overlap += 1
+                    continue
+
+                no_fire_samples.append({
+                    "time_index": t,
+                    "y": y,
+                    "x": x,
+                    "label": 0.0
+                })
+                accepted = True
+                break
+
+            if not accepted:
+                # Tras N reintentos, aceptamos el último candidato (eventos raros)
+                no_fire_samples.append({
+                    "time_index": t,
+                    "y": y,
+                    "x": x,
+                    "label": 0.0
+                })
+
+        if rejected_overlap > 0:
+            print(f"   🚫 {rejected_overlap} candidatos negativos rechazados por solape con fuego real.")
             
         # Combinar
         all_samples = fire_samples + no_fire_samples
@@ -281,17 +410,28 @@ class IgnitionDataset(Dataset):
             t_start = 0
 
         # Leer datos
+        H_patch = y_end - y_start
+        W_patch = x_end - x_start
         x_seq = []
         for var in self.feature_vars:
-            if "time" in self.datacube[var].dims:
+            if var in VIRTUAL_TIME_VARS:
+                # Serie escalar por time → broadcast espacial a (T_read, H, W)
+                vals = self._virtual_cache[var][t_start:t_end]
+                arr = np.broadcast_to(
+                    vals[:, None, None], (len(vals), H_patch, W_patch)
+                ).astype(np.float32).copy()
+                if pad_time_left > 0:
+                    first_frame = arr[0:1]
+                    padding = np.repeat(first_frame, pad_time_left, axis=0)
+                    arr = np.concatenate([padding, arr], axis=0)
+            elif "time" in self.datacube[var].dims:
                 # Slice temporal y espacial: (T, H_patch, W_patch)
-                # isel soporta slices en todas las dimensiones
                 arr = self.datacube[var].isel(
                     time=slice(t_start, t_end),
                     y=slice(y_start, y_end),
                     x=slice(x_start, x_end)
                 ).values.astype(np.float32)
-                
+
                 # Padding temporal
                 if pad_time_left > 0:
                     first_frame = arr[0:1]
@@ -305,7 +445,7 @@ class IgnitionDataset(Dataset):
                 ).values.astype(np.float32)
                 # Repetir temporalmente
                 arr = np.repeat(arr_static[np.newaxis, ...], self.temporal_context, axis=0)
-            
+
             x_seq.append(arr)
             
         # Stack: (T, C, H, W)
@@ -338,9 +478,9 @@ class IgnitionDataset(Dataset):
     def get_class_distribution(self, n_samples=None):
         """Analiza la distribución de clases en el dataset"""
         if n_samples is None:
-            n_samples = len(self.indices)
+            n_samples = len(self.samples)
         else:
-            n_samples = min(n_samples, len(self.indices))
+            n_samples = min(n_samples, len(self.samples))
         
         fire_count = 0
         no_fire_count = 0
@@ -373,19 +513,19 @@ class IgnitionDataset(Dataset):
 
     def get_sample_stats(self, n_samples=100):
         """Estadísticas generales del dataset"""
-        n_samples = min(n_samples, len(self.indices))
-        
+        n_samples = min(n_samples, len(self.samples))
+
         shapes = []
         fire_areas = []
-        
+
         print(f"📊 Analizando {n_samples} muestras...")
-        
+
         for i in range(n_samples):
             x, y = self[i]
             shapes.append(x.shape)
-            
+
             # Para ignición, y es escalar, pero podemos obtener el área del mapa original
-            sample_info = self.indices[i]
+            sample_info = self.samples[i]
             t_next = sample_info["time_index"] + 1
             if t_next < len(self.datacube.time):
                 y_map = self.datacube["is_fire"].isel(time=t_next).values
@@ -407,17 +547,19 @@ class PrecomputedIgnitionDataset(Dataset):
     Dataset optimizado que lee parches pre-calculados desde disco (.pt).
     Evita la lectura lenta del NetCDF durante el entrenamiento.
     """
-    def __init__(self, patches_dir, indices, mode="convlstm", stats=None, augment=False):
+    def __init__(self, patches_dir, indices, mode="convlstm", stats=None, augment=False,
+                 return_meta=False):
         self.patches_dir = Path(patches_dir)
         self.indices = indices
         self.mode = mode
         self.stats = stats
         self.augment = augment
-        
+        self.return_meta = return_meta
+
         # Verificar que existen los archivos
         if not self.patches_dir.exists():
             raise FileNotFoundError(f"No se encontró el directorio de parches: {patches_dir}")
-            
+
     def __len__(self):
         return len(self.indices)
 
@@ -425,53 +567,57 @@ class PrecomputedIgnitionDataset(Dataset):
         # Usar el índice mapeado real en lugar del índice 0..N
         real_idx = self.indices[idx]
         file_path = self.patches_dir / f"patch_{real_idx}.pt"
-        
-        try:
-            data = torch.load(file_path)
-            x = data['x'] # (T, C, H, W)
-            y = data['y']
-            
-            # 1. Manejo de NaNs (Crítico)
-            if torch.isnan(x).any():
-                x = torch.nan_to_num(x, nan=0.0)
-            
-            # 2. Normalización
-            if self.stats is not None:
-                # stats['mean'] es (C,) -> expandir a (1, C, 1, 1)
-                mean = torch.as_tensor(self.stats['mean'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
-                std = torch.as_tensor(self.stats['std'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
-                x = (x - mean) / std
-            
-            # 3. Data Augmentation
-            if self.augment:
-                # Transformaciones espaciales en las últimas 2 dimensiones (H, W)
-                import random
-                if random.random() > 0.5:
-                    x = torch.flip(x, dims=[-1]) # Horizontal flip
-                if random.random() > 0.5:
-                    x = torch.flip(x, dims=[-2]) # Vertical flip
-                k = random.randint(0, 3)
-                if k > 0:
-                    x = torch.rot90(x, k, dims=[-2, -1]) # Rotación de 90 grados
-            
-            # Ajustar dimensiones según modo
-            if self.mode == "cnn":
-                # (T, C, H, W) -> (T*C, H, W)
-                T, C, H, W = x.shape
-                x = x.reshape(T*C, H, W)
-                
-            return x, y
-            
-        except Exception as e:
-            print(f"Error cargando {file_path}: {e}")
-            # Retornar tensores vacíos o ceros en caso de error para no romper el loop
-            # Devolver shape correcto dummy
-            return torch.zeros(7, 18, 128, 128), torch.zeros(1)
 
-def precompute_patches(dataset, output_dir, chunk_size=1000, start_index=0):
+        data = torch.load(file_path)
+        x = data['x']  # (T, C, H, W)
+        y = data['y']
+
+        # 1. Manejo de NaNs (Crítico)
+        if torch.isnan(x).any():
+            x = torch.nan_to_num(x, nan=0.0)
+
+        # 2. Normalización
+        if self.stats is not None:
+            # stats['mean'] es (C,) -> expandir a (1, C, 1, 1)
+            mean = torch.as_tensor(self.stats['mean'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
+            std = torch.as_tensor(self.stats['std'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
+            x = (x - mean) / std
+
+        # 3. Data Augmentation
+        if self.augment:
+            import random
+            if random.random() > 0.5:
+                x = torch.flip(x, dims=[-1])
+            if random.random() > 0.5:
+                x = torch.flip(x, dims=[-2])
+            k = random.randint(0, 3)
+            if k > 0:
+                x = torch.rot90(x, k, dims=[-2, -1])
+
+        # Ajustar dimensiones según modo
+        if self.mode == "cnn":
+            T, C, H, W = x.shape
+            x = x.reshape(T * C, H, W)
+
+        if self.return_meta:
+            meta = {
+                'time_index': int(data.get('time_index', -1)),
+                'cy': int(data.get('cy', -1)),
+                'cx': int(data.get('cx', -1)),
+            }
+            return x, y, meta
+
+        return x, y
+
+def precompute_patches(dataset, output_dir, start_index=0):
     """
     Genera y guarda los parches en disco para entrenamiento rápido.
-    
+
+    Cada .pt contiene:
+        {'x': features, 'y': label, 'time_index': int, 'cy': int, 'cx': int}
+    La metadata (time_index, cy, cx) permite proyectar predicciones en el mapa
+    durante evaluación.
+
     Args:
         dataset (IgnitionDataset): Dataset original (lento)
         output_dir (str): Directorio donde guardar los .pt
@@ -479,27 +625,34 @@ def precompute_patches(dataset, output_dir, chunk_size=1000, start_index=0):
     """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
-    
+
     print(f"🚀 Pre-computando {len(dataset)} parches en {output_dir} (Start ID: {start_index})...")
-    
-    saved_count = 0 
+
+    saved_count = 0
     for i in tqdm(range(len(dataset))):
         try:
             x, y = dataset[i]
-            
+            meta = dataset.samples[i]
+
             # Guardar como diccionario comprimido
             # Usamos start_index + i para evitar colisiones entre chunks
             global_idx = start_index + i
             save_path = output_path / f"patch_{global_idx}.pt"
-            
+
             # Si ya existe, saltar (Resume capability)
             if save_path.exists():
                 saved_count += 1
                 continue
-                
-            torch.save({'x': x.clone(), 'y': y.clone()}, save_path)
+
+            torch.save({
+                'x': x.clone(),
+                'y': y.clone(),
+                'time_index': int(meta['time_index']),
+                'cy': int(meta['y']),
+                'cx': int(meta['x']),
+            }, save_path)
             saved_count += 1
-            
+
         except Exception as e:
             print(f"❌ Error en índice {i}: {e}")
 
@@ -507,64 +660,65 @@ def precompute_patches(dataset, output_dir, chunk_size=1000, start_index=0):
     return saved_count
 
 
-# Función para crear datasets de ignición con configuración completa
-def create_ignition_datasets(datacube, splits, temporal_context=3, balance_train=True, 
-                             patch_size=64, samples_train=2000, samples_val=500, 
+# Ratios por defecto: 2:1 neg/pos en train/val/test (benchmark-style).
+# Para test "deployment" (distribución cercana a la real), pasar un ratio alto
+# (ej. {'test_deployment': 100.0}) como split adicional.
+DEFAULT_BALANCE_RATIOS = {'train': 2.0, 'val': 2.0, 'test': 2.0}
+
+
+def create_ignition_datasets(datacube, splits, temporal_context=3,
+                             patch_size=64, samples_train=2000, samples_val=500,
+                             samples_test=None, balance_ratios=None,
                              spatial_masks=None, max_fires_per_day=10):
     """
     Crea datasets de ignición basados en parches.
+
+    Args:
+        splits (dict): {'train': [...], 'val': [...], 'test': [...], ...}
+            Puede incluir claves extra como 'test_deployment' para un test con
+            distribución cercana a la real.
+        balance_ratios (dict): ratio neg/pos por split. Default: 2.0 para
+            train/val/test. Pasar ratio alto (p.ej. 100.0) para el split
+            'test_deployment' si se quiere evaluar en distribución realista.
+        samples_test (int|None): cap de muestras para el split 'test'. Si es
+            None, usa `samples_val`.
     """
     print("🔥 CREANDO DATASETS DE IGNICIÓN (PATCH-BASED)...")
-    
-    mask_train = spatial_masks.get('train') if spatial_masks else None
-    mask_val = spatial_masks.get('val') if spatial_masks else None
-    mask_test = spatial_masks.get('test') if spatial_masks else None
 
-    
-    # Dataset de entrenamiento
-    ign_train = IgnitionDataset(
-        datacube, splits['train'], 
-        temporal_context=temporal_context,
-        patch_size=patch_size,
-        samples_per_epoch=samples_train,
-        balance_ratio=1.0 if balance_train else None,
-        spatial_mask=mask_train,
-        max_fires_per_day=max_fires_per_day
-    )
+    if balance_ratios is None:
+        balance_ratios = dict(DEFAULT_BALANCE_RATIOS)
+    spatial_masks = spatial_masks or {}
 
-    
-    # Datasets de validación y test
-    ign_val = IgnitionDataset(
-        datacube, splits['val'],
-        temporal_context=temporal_context,
-        patch_size=patch_size,
-        samples_per_epoch=samples_val,
-        balance_ratio=1.0,
-        spatial_mask=mask_val,
-        max_fires_per_day=max_fires_per_day
-    )
-    
-    ign_test = IgnitionDataset(
-        datacube, splits['test'],
-        temporal_context=temporal_context,
-        patch_size=patch_size,
-        samples_per_epoch=samples_val,
-        balance_ratio=1.0,
-        spatial_mask=mask_test,
-        max_fires_per_day=max_fires_per_day
-    )
-
-    
-    return {
-        'train': ign_train,
-        'val': ign_val,
-        'test': ign_test
+    samples_per_split = {
+        'train': samples_train,
+        'val': samples_val,
+        'test': samples_test if samples_test is not None else samples_val,
     }
 
-def create_precomputed_ignition_datasets(datacube, splits, output_dir="data/processed/patches", 
-                                         temporal_context=3, patch_size=64, 
-                                         samples_train=2000, samples_val=500, spatial_masks=None,
-                                         start_indices=None):
+    datasets = {}
+    for split_name, indices in splits.items():
+        if not indices:
+            continue
+        ratio = balance_ratios.get(split_name, 2.0)
+        n_samples = samples_per_split.get(split_name, samples_val)
+        print(f"   📦 Split '{split_name}': ratio neg/pos={ratio}, samples={n_samples}")
+        datasets[split_name] = IgnitionDataset(
+            datacube, indices,
+            temporal_context=temporal_context,
+            patch_size=patch_size,
+            samples_per_epoch=n_samples,
+            balance_ratio=ratio,
+            spatial_mask=spatial_masks.get(split_name),
+            max_fires_per_day=max_fires_per_day,
+        )
+
+    return datasets
+
+def create_precomputed_ignition_datasets(datacube, splits, output_dir="data/processed/patches",
+                                         temporal_context=3, patch_size=64,
+                                         samples_train=2000, samples_val=500,
+                                         samples_test=None, balance_ratios=None,
+                                         spatial_masks=None, start_indices=None):
     """
     Versión optimizada que pre-calcula parches antes de entrenar.
     Args:
@@ -572,11 +726,13 @@ def create_precomputed_ignition_datasets(datacube, splits, output_dir="data/proc
     """
     # 1. Crear datasets originales (lentos)
     datasets = create_ignition_datasets(
-        datacube, splits, temporal_context, 
+        datacube, splits, temporal_context,
         patch_size=patch_size,
         samples_train=samples_train,
         samples_val=samples_val,
-        spatial_masks=spatial_masks
+        samples_test=samples_test,
+        balance_ratios=balance_ratios,
+        spatial_masks=spatial_masks,
     )
 
     if start_indices is None:

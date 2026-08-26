@@ -27,6 +27,10 @@ export default function Home() {
     const [ignitionResult, setIgnitionResult] = useState<IgnitionResult | null>(null);
     const [features, setFeatures] = useState<Features | null>(null);
     const [cellBounds, setCellBounds] = useState<[number, number][] | null>(null);
+    
+    // Spread State
+    const [isSpreadLoading, setIsSpreadLoading] = useState(false);
+    const [spreadResult, setSpreadResult] = useState<any | null>(null);
 
 
 
@@ -42,6 +46,7 @@ export default function Home() {
         setIgnitionResult(null); // Reset previous result
         setFeatures(null);
         setCellBounds(null);
+        setSpreadResult(null); // Reset spread when clicking new point
         setIsLoading(true);
 
         try {
@@ -70,6 +75,27 @@ export default function Home() {
         }
     };
 
+    const handleSimulateSpread = async () => {
+        if (!selectedLocation || !globalDate) return;
+        setIsSpreadLoading(true);
+        setSpreadResult(null);
+
+        try {
+            console.log(`[FRONTEND] -> Solicitando simulación de propagación`);
+            const response = await axios.post("http://127.0.0.1:8000/predict/spread", {
+                lat: selectedLocation.lat,
+                lon: selectedLocation.lng,
+                date: globalDate,
+                duration_hours: 48,
+            });
+            setSpreadResult(response.data);
+        } catch (error) {
+            console.error("Error fetching spread prediction:", error);
+        } finally {
+            setIsSpreadLoading(false);
+        }
+    };
+
 
 
     return (
@@ -82,12 +108,16 @@ export default function Home() {
                 isLoading={isLoading}
                 ignitionResult={ignitionResult}
                 features={features}
+                onSimulateSpread={handleSimulateSpread}
+                isSpreadLoading={isSpreadLoading}
+                spreadResult={spreadResult}
             />
             <div className="flex-1 relative h-full">
                 <MapContainer
                     onLocationSelect={handleLocationSelect}
                     selectedLocation={selectedLocation}
                     cellBounds={cellBounds}
+                    spreadResult={spreadResult}
                 />
             </div>
         </main>

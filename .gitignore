@@ -23,3 +23,6 @@ data/processed/
 models/
 outputs_spread/
 *.png
+
+# Workspace del skill subagent-driven-development
+.superpowers/

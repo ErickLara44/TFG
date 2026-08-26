@@ -12,19 +12,11 @@ import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src import config
-from src.data.data_prop_improved import SpreadDataset, generate_temporal_splits
-
-# Definir variables EXACTAS (incluyendo derivadas)
-CHANNELS = [
-    'elevation_mean', 'slope_mean',
-    'wind_u', 'wind_v',          # On-the-fly
-    'hydric_stress',             # On-the-fly
-    'solar_risk',                # On-the-fly
-    'CLC_current_forest_proportion', 
-    'CLC_current_scrub_proportion',
-    'FWI', 'NDVI',               # Raw
-    'dist_to_roads_mean'
-]
+from src.data.data_prop_improved import (
+    SpreadDataset,
+    generate_temporal_splits,
+    DEFAULT_FEATURE_VARS as CHANNELS,
+)
 
 from torch.utils.data import DataLoader, Dataset as TorchDataset
 

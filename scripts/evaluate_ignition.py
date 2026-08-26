@@ -14,7 +14,12 @@ import seaborn as sns
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models.ignition import RobustFireIgnitionModel
-from src.data.data_ignition_improved import DEFAULT_FEATURE_VARS, PrecomputedIgnitionDataset
+from src.data.data_ignition_improved import (
+    DEFAULT_FEATURE_VARS,
+    PrecomputedIgnitionDataset,
+    load_default_stats,
+    build_channel_stats_arrays,
+)
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluar modelo de ignición (Test Set)")
@@ -58,17 +63,15 @@ def main():
         print("❌ Error: No hay muestras de test")
         sys.exit(1)
     
-    # Recalcular stats (o usar hardcoded si los tuviéramos guardados... idealmente deberíamos guardarlos en el training)
-    # 1.5 Cargar Stats de Normalización (Crítico para que el modelo no colapse evaluando tensores X500 veces mayores)
-    import pickle
-    stats_path = Path("data/processed/iberfire_normalization_stats.pkl")
-    stats = None
-    if stats_path.exists():
-        with open(stats_path, "rb") as f:
-            stats = pickle.load(f)
-        print(f"✅ Estadísticas de normalización cargadas desde {stats_path}")
-    else:
+    # Cargar stats centralizadas (scripts/compute_ignition_stats.py)
+    raw_stats = load_default_stats()
+    if not raw_stats:
         print("⚠️ No se encontraron stats de normalización. Evaluando con datos RAW (peligroso).")
+        print("   Ejecuta: python scripts/compute_ignition_stats.py")
+        stats = None
+    else:
+        stats = build_channel_stats_arrays(DEFAULT_FEATURE_VARS, raw_stats)
+        print(f"✅ Estadísticas de normalización cargadas ({len(raw_stats)} vars).")
         
     test_ds = PrecomputedIgnitionDataset(test_dir, indices=test_indices, stats=stats) 
     test_loader = DataLoader(test_ds, batch_size=args.batch_size, shuffle=False)

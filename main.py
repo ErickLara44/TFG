@@ -22,8 +22,6 @@ try:
     from src.data.data_tab import SpainCubeFireDataset
     from src.models.XGBoost import (
         SpainXGBoostPredictor,
-        SpainLightGBMPredictor,
-        SpainCatBoostPredictor,
         SpainRandomForestPredictor,
         calculate_fire_metrics,
         BaseFirePredictor
@@ -47,7 +45,7 @@ from src.models.prop import RobustFireSpreadModel, train_robust_spread_model
 # FUNCIONES AUXILIARES
 # ========================================
 
-def setup_cnn_datasets(datacube, temporal_context_ign=7, temporal_context_spr=3):
+def setup_cnn_datasets(datacube, temporal_context_ign=3, temporal_context_spr=3):
     """Configura datasets robustos para ignición y propagación"""
     print("🔥 Configurando datasets CNN...")
     
@@ -67,7 +65,7 @@ def setup_cnn_datasets(datacube, temporal_context_ign=7, temporal_context_spr=3)
     
     print("\n📊 Creando datasets de ignición...")
     ignition_datasets = create_ignition_datasets(
-        datacube, splits, temporal_context=temporal_context_ign, balance_train=True
+        datacube, splits, temporal_context=temporal_context_ign
     )
     
     print("\n📊 Creando datasets de propagación...")
@@ -131,12 +129,10 @@ def main():
         print("="*50)
         
         if TABULAR_AVAILABLE:
-            print("📊 MODELOS TABULARES:")
+            print("MODELOS TABULARES:")
             print("1: Preparar dataset tabular")
             print("2: Entrenar XGBoost")
-            print("3: Entrenar LightGBM")
-            print("4: Entrenar CatBoost")
-            print("5: Entrenar Random Forest\n")
+            print("3: Entrenar Random Forest\n")
         
         print("🧠 MODELOS CNN ROBUSTOS:")
         print("6: Preparar datasets CNN (Ignición + Propagación)")
@@ -155,30 +151,25 @@ def main():
         # ========================================
         if choice == '1' and TABULAR_AVAILABLE:
             try:
-                dataset_tabular = SpainCubeFireDataset(datacube_path,
-                 output_dir="data/processed",
-                 start_year=2020, end_year=2022,
-                 ccaa_target=None,
-                 chunk_size_days=1,
-                 neg_pos_ratio=1.5)
-                
-                print("🚀 Extrayendo datos...")
-                dataset_tabular.extract_raw_data()
-                
-                print("⚖️ Balanceando y dividiendo...")
-                dataset_tabular.balance_and_split()
-                
+                dataset_tabular = SpainCubeFireDataset(
+                    datacube_path,
+                    output_dir="data/processed/tabular",
+                )
+
+                print("🚀 Construyendo dataset tabular...")
+                dataset_tabular.build_dataset()
+
                 print("📏 Normalizando...")
                 dataset_tabular.normalize_data()
-                
+
                 print("📦 Cargando datos preparados...")
                 train_X, train_y, _ = dataset_tabular.get_features_labels("train")
                 val_X, val_y, _ = dataset_tabular.get_features_labels("val")
                 test_X, test_y, _ = dataset_tabular.get_features_labels("test")
-                
+
                 if train_X is not None:
                     print(f"✅ Dataset tabular listo: Train={len(train_y):,}, Val={len(val_y):,}, Test={len(test_y):,}")
-            
+
             except Exception as e:
                 print(f"❌ Error preparando dataset tabular: {e}")
 
@@ -191,17 +182,19 @@ def main():
                 print("⏳ Datos no en memoria. Intentando cargar desde disco...")
                 try:
                     if dataset_tabular is None:
-                        dataset_tabular = SpainCubeFireDataset(datacube_path, output_dir="data/processed",
-                                                             start_year=2020, end_year=2022, neg_pos_ratio=1.5)
-                    
+                        dataset_tabular = SpainCubeFireDataset(
+                            datacube_path,
+                            output_dir="data/processed/tabular",
+                        )
+
                     train_X, train_y, _ = dataset_tabular.get_features_labels("train")
                     val_X, val_y, _ = dataset_tabular.get_features_labels("val")
                     test_X, test_y, _ = dataset_tabular.get_features_labels("test")
-                    
+
                     if train_X is None:
                         print("❌ No se encontraron datos procesados. Por favor ejecuta la Opción 1 primero.")
                         continue
-                        
+
                 except Exception as e:
                     print(f"❌ Error cargando datos: {e}")
                     continue
@@ -214,36 +207,7 @@ def main():
             except Exception as e:
                 print(f"❌ Error entrenando XGBoost: {e}")
 
-        # ========================================
-        # OPCIONES 3–5: LightGBM, CatBoost, RF
-        # ========================================
         elif choice == '3' and TABULAR_AVAILABLE:
-            if train_X is None:
-                print("❌ Primero prepara el dataset tabular (opción 1)")
-                continue
-            try:
-                model = SpainLightGBMPredictor()
-                model.train_with_validation_strategy(train_X, train_y, val_X, val_y)
-                test_probs = model.predict(test_X)
-                test_bin = (test_probs >= 0.5).astype(int)
-                print("📊 Test LightGBM:", calculate_fire_metrics(test_y, test_bin, test_probs))
-            except Exception as e:
-                print(f"❌ Error entrenando LightGBM: {e}")
-
-        elif choice == '4' and TABULAR_AVAILABLE:
-            if train_X is None:
-                print("❌ Primero prepara el dataset tabular (opción 1)")
-                continue
-            try:
-                model = SpainCatBoostPredictor()
-                model.train_with_validation_strategy(train_X, train_y, val_X, val_y)
-                test_probs = model.predict(test_X)
-                test_bin = (test_probs >= 0.5).astype(int)
-                print("📊 Test CatBoost:", calculate_fire_metrics(test_y, test_bin, test_probs))
-            except Exception as e:
-                print(f"❌ Error entrenando CatBoost: {e}")
-
-        elif choice == '5' and TABULAR_AVAILABLE:
             if train_X is None:
                 print("❌ Primero prepara el dataset tabular (opción 1)")
                 continue

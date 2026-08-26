@@ -13,51 +13,20 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models.prop import RobustFireSpreadModel
 from src.data.dataset_patch import PatchDataset
+from src.data.data_prop_improved import (
+    DEFAULT_FEATURE_VARS as CHANNELS,
+    load_default_stats,
+    build_normalization_tensors,
+)
 
-# Extraemos las constantes de train_spread.py
-CHANNELS = [
-    'elevation_mean', 'slope_mean',
-    'wind_u', 'wind_v',
-    'hydric_stress',
-    'solar_risk',
-    'CLC_current_forest_proportion', 
-    'CLC_current_scrub_proportion',
-    'FWI', 'NDVI',
-    'dist_to_roads_mean'
-]
-FEATURE_VARS = CHANNELS + ['Fire_Mask_T0']
-
-STATS = {
-    'elevation_mean': {'mean': 554.24, 'std': 418.34},
-    'slope_mean': {'mean': 8.31, 'std': 6.72},
-    'wind_u': {'mean': 0.0, 'std': 5.0}, 
-    'wind_v': {'mean': 0.0, 'std': 5.0},
-    'hydric_stress': {'mean': 0.0, 'std': 10.0},
-    'solar_risk': {'mean': 15.0, 'std': 10.0},
-    'CLC_current_forest_proportion': {'mean': 0.24, 'std': 0.32},
-    'CLC_current_scrub_proportion': {'mean': 0.23, 'std': 0.31},
-    'FWI': {'mean': 14.09, 'std': 16.41},
-    'NDVI': {'mean': 0.47, 'std': 0.18},
-    'dist_to_roads_mean': {'mean': 1.22, 'std': 1.28}
-}
+FEATURE_VARS = list(CHANNELS) + ['Fire_Mask_T0']
+STATS = load_default_stats()
 
 def normalize_batch(x):
-    device = x.device
-    means = []
-    stds = []
-    
-    for ch_name in CHANNELS:
-        s = STATS.get(ch_name, {'mean': 0.0, 'std': 1.0})
-        means.append(s['mean'])
-        stds.append(s['std'])
-            
-    means.append(0.0) # Fire mask
-    stds.append(1.0)
-    
-    mean_tensor = torch.tensor(means, device=device).view(1, 1, -1, 1, 1)
-    std_tensor = torch.tensor(stds, device=device).view(1, 1, -1, 1, 1)
-    
-    return (x - mean_tensor) / (std_tensor + 1e-6)
+    mean_t, std_t = build_normalization_tensors(
+        CHANNELS, STATS, include_fire_state=True, device=x.device
+    )
+    return (x - mean_t) / (std_t + 1e-6)
 
 def main():
     parser = argparse.ArgumentParser(description="SHAP Analysis for Fire Spread Model")

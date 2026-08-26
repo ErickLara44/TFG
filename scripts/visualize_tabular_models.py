@@ -16,7 +16,7 @@ def load_data():
     print("📦 Cargando datos de test normalizados...")
     # Usamos la clase dataset para facilitar la carga, aunque podríamos leer parquet directo
     # Instanciamos dummy solo para usar el método
-    ds = SpainCubeFireDataset("dummy.nc", output_dir="data/processed")
+    ds = SpainCubeFireDataset("dummy.nc", output_dir="data/processed/tabular")
     X_test, y_test, features = ds.get_features_labels("test")
     return X_test, y_test, features
 
@@ -25,7 +25,6 @@ def load_models():
     model_files = {
         "XGBoost": "models/SpainXGBoost.pkl",
         "RandomForest": "models/SpainRandomForest.pkl",
-        "CatBoost": "models/SpainCatBoost.pkl"
     }
     
     for name, path in model_files.items():

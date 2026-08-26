@@ -12,7 +12,12 @@ from torch.utils.data import DataLoader
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models.ignition import RobustFireIgnitionModel
-from src.data.data_ignition_improved import PrecomputedIgnitionDataset, DEFAULT_FEATURE_VARS
+from src.data.data_ignition_improved import (
+    PrecomputedIgnitionDataset,
+    DEFAULT_FEATURE_VARS,
+    load_default_stats,
+    build_channel_stats_arrays,
+)
 
 def main():
     parser = argparse.ArgumentParser(description="SHAP Analysis for Ignition Model")
@@ -48,19 +53,11 @@ def main():
     ds_year = ds.sel(time=ds.time.dt.year == 2023)
     ds_year = compute_derived_features(ds_year)
 
-    # Calcular stats para normalización (igual que visualize_map)
-    print("📊 Calculando stats de normalización...")
-    means = []
-    stds = []
-    for var in DEFAULT_FEATURE_VARS:
-        da = ds_year[var]
-        means.append(float(da.mean().values))
-        stds.append(float(da.std().values))
-    
-    stats = {
-        'mean': torch.tensor(means, dtype=torch.float32), 
-        'std': torch.tensor(stds, dtype=torch.float32)
-    }
+    # Cargar stats centralizadas (scripts/compute_ignition_stats.py)
+    raw_stats = load_default_stats()
+    if not raw_stats:
+        print("⚠️ No se encontraron stats. Ejecuta: python scripts/compute_ignition_stats.py")
+    stats = build_channel_stats_arrays(DEFAULT_FEATURE_VARS, raw_stats)
 
     # Definir dataset que normalice
     # Reusamos la logica de CoordinateIgnitionDataset pero sin coordenadas extra, 

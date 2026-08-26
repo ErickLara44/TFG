@@ -1,17 +1,105 @@
+import json
 import torch
 from torch.utils.data import Dataset
 import numpy as np
 from pathlib import Path
 import hashlib
 from tqdm import tqdm
+from src.data.data_ignition_improved import IgnitionDataset
 
-# 🔹 Variables fijas que quieres usar
+# Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
+# Se generan con scripts/compute_spread_stats.py a partir del datacube.
+DEFAULT_STATS_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "spread_stats.json"
+
+def load_default_stats(stats_path=None):
+    """
+    Carga el dict {var: {mean, std}} desde JSON.
+    Si no existe, devuelve dict vacío (el caller decide el fallback).
+    Genera con: python scripts/compute_spread_stats.py
+    """
+    path = Path(stats_path) if stats_path is not None else DEFAULT_STATS_PATH
+    if not path.exists():
+        return {}
+    with open(path, "r") as f:
+        return json.load(f)
+
+
+def get_wind_indices(feature_vars):
+    """
+    Devuelve los índices de wind_u y wind_v dentro de feature_vars.
+    Usado por las augmentaciones que rotan/flipean el vector viento.
+    Retorna (None, None) si alguna de las dos no está en la lista.
+    """
+    try:
+        idx_u = feature_vars.index('wind_u')
+    except ValueError:
+        idx_u = None
+    try:
+        idx_v = feature_vars.index('wind_v')
+    except ValueError:
+        idx_v = None
+    return idx_u, idx_v
+
+
+def build_normalization_tensors(feature_vars, stats, include_fire_state=True, device=None):
+    """
+    Construye tensores (1, 1, C, 1, 1) de mean/std listos para normalizar un batch
+    (B, T, C, H, W). Canal extra de is_fire no se normaliza (mean=0, std=1).
+    Variables sin stats registradas usan mean=0, std=1 con aviso.
+    """
+    means, stds, missing = [], [], []
+    for v in feature_vars:
+        s = stats.get(v)
+        if s is None:
+            missing.append(v)
+            means.append(0.0)
+            stds.append(1.0)
+        else:
+            means.append(float(s['mean']))
+            std_val = float(s['std'])
+            stds.append(std_val if std_val != 0.0 else 1.0)
+    if include_fire_state:
+        means.append(0.0)
+        stds.append(1.0)
+    if missing:
+        print(f"⚠️ Stats faltantes para {len(missing)} vars (se usará mean=0, std=1): {missing}")
+    mean_t = torch.tensor(means, dtype=torch.float32).view(1, 1, -1, 1, 1)
+    std_t = torch.tensor(stds, dtype=torch.float32).view(1, 1, -1, 1, 1)
+    if device is not None:
+        mean_t = mean_t.to(device)
+        std_t = std_t.to(device)
+    return mean_t, std_t
+
+
+# 🔹 Variables por defecto optimizadas para la física del spread
+# NOTA: popdens y dist_to_roads se eliminan (señal de ignición humana, no de propagación)
+# NOTA: CLC_current_* mapea dinámicamente al año correcto (2006/2012/2018)
+# NOTA: wind_u, wind_v son componentes cartesianas del viento (evitan discontinuidad en 0°/360°)
 DEFAULT_FEATURE_VARS = [
+    # Topografía
     'elevation_mean','slope_mean',
-    'CLC_2018_forest_proportion','CLC_2018_scrub_proportion','CLC_2018_agricultural_proportion',
-    'dist_to_roads_mean','popdens_2018','is_waterbody',
-    't2m_mean','RH_min','wind_speed_mean','total_precipitation_mean',
-    'NDVI','SWI_010','FWI','LST','is_near_fire','wind_direction_mean'
+    # Orientación solar (aspect sur: 4=SE, 5=S, 6=SW → combustible más seco)
+    'aspect_4','aspect_5','aspect_6',
+    # Combustible (CLC dinámico por año, corrige usar CLC_2018 en fuegos antiguos)
+    'CLC_current_forest_proportion','CLC_current_scrub_proportion','CLC_current_agricultural_proportion',
+    # Barreras físicas
+    'dist_to_waterways_mean','is_waterbody',
+    # Meteo - Temperatura
+    't2m_mean','t2m_max',
+    # Meteo - Humedad
+    'RH_min','RH_range',
+    # Meteo - Viento (media + ráfagas + vector cartesiano)
+    'wind_speed_mean','wind_speed_max',
+    'wind_direction_mean','wind_direction_at_max_speed',
+    'wind_u','wind_v',
+    # Meteo - Precipitación e índice de riesgo
+    'total_precipitation_mean','FWI',
+    # Combustible vivo
+    'NDVI','FAPAR','LAI',
+    # Humedad del suelo (superficial + raíz)
+    'SWI_001','SWI_010',
+    # Estado térmico superficial
+    'LST'
 ]
 
 class SpreadDataset(Dataset):

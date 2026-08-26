@@ -59,7 +59,7 @@ MODEL_CONFIG = {
 # === PARÁMETROS DE ENTRENAMIENTO ===
 TRAINING_CONFIG = {
     'batch_size': 4,
-    'epochs': 10,
+    'epochs': 30,
     'learning_rate': 0.001,
     'weight_decay': 0.01,
     'device': 'mps',  # 'mps', 'cuda', o 'cpu'

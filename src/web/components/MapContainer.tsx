@@ -18,6 +18,7 @@ interface MapProps {
     onLocationSelect: (lat: number, lng: number) => void;
     selectedLocation: { lat: number; lng: number } | null;
     cellBounds?: [number, number][] | null;
+    spreadResult?: any | null;
 }
 
 function LocationMarker({ onLocationSelect, selectedLocation }: MapProps) {
@@ -40,7 +41,7 @@ function RecenterAutomatically({ lat, lng }: { lat: number; lng: number }) {
     return null;
 }
 
-export default function IberFireMap({ onLocationSelect, selectedLocation, cellBounds }: MapProps) {
+export default function IberFireMap({ onLocationSelect, selectedLocation, cellBounds, spreadResult }: MapProps) {
     return (
         <MapContainer
             center={[40.4168, -3.7038]} // Center of Spain
@@ -73,6 +74,15 @@ export default function IberFireMap({ onLocationSelect, selectedLocation, cellBo
                     pathOptions={{ color: 'red', fillColor: 'orange', fillOpacity: 0.2, weight: 2 }}
                 />
             )}
+
+            {/* Draw spread polygons */}
+            {spreadResult && spreadResult.geojson_polygon && spreadResult.geojson_polygon.map((poly: number[][], idx: number) => (
+                <Polygon
+                    key={`spread_${idx}`}
+                    positions={poly.map(p => [p[1], p[0]] as [number, number])}
+                    pathOptions={{ color: '#ff0000', fillColor: '#ff4400', fillOpacity: 0.6, weight: 2, dashArray: '4' }}
+                />
+            ))}
         </MapContainer>
     );
 }

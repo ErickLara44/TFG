@@ -22,6 +22,11 @@ def check_feature_ranges(patch_path):
     # We want to check values in the LAST timestep (most relevant)
     num_vars = len(DEFAULT_FEATURE_VARS)
     
+    if isinstance(data, dict):
+        x = data.get('x', data.get('features', data))
+    else:
+        x = data
+    
     # Check shape
     if x.shape[0] % num_vars != 0:
         print(f"⚠️ Warning: Channel count {x.shape[0]} not multiple of vars {num_vars}")

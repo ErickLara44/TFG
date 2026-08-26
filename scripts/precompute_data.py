@@ -27,6 +27,13 @@ def main():
     parser.add_argument("--all_fires", action="store_true", help="Si se activa, guarda TODOS los incendios disponibles (sin límite)")
     parser.add_argument("--start_year", type=int, default=2009, help="Año de inicio para procesar (default: 2009)")
     parser.add_argument("--end_year", type=int, default=2022, help="Año de fin para procesar (default: 2022)")
+    # Ratios neg/pos por split. Default 2:1 (benchmark-style; SOTA usa 1:1 o ligero desbalance).
+    parser.add_argument("--train_ratio", type=float, default=2.0, help="Ratio neg/pos en train (default: 2.0)")
+    parser.add_argument("--val_ratio", type=float, default=2.0, help="Ratio neg/pos en val (default: 2.0)")
+    parser.add_argument("--test_ratio", type=float, default=2.0, help="Ratio neg/pos en test benchmark (default: 2.0)")
+    # Si se activa, genera un split adicional 'test_deployment' con distribución cercana a la real.
+    parser.add_argument("--test_deployment_ratio", type=float, default=None,
+                        help="Si se define, genera un split adicional 'test_deployment' con este ratio (ej. 100.0 para ~deployment real)")
     args = parser.parse_args()
 
     print(f"🚀 Iniciando pre-computación de datos (CHUNKED MODE)...")
@@ -91,6 +98,13 @@ def main():
 
     # Contadores globales de índices para no sobreescribir archivos
     global_indices = {'train': 0, 'val': 0, 'test': 0}
+    # Ratios por split y deployment split opcional
+    balance_ratios = {'train': args.train_ratio, 'val': args.val_ratio, 'test': args.test_ratio}
+    include_deployment = args.test_deployment_ratio is not None
+    if include_deployment:
+        balance_ratios['test_deployment'] = args.test_deployment_ratio
+        global_indices['test_deployment'] = 0
+        print(f"   🧪 test_deployment split activado (ratio neg/pos={args.test_deployment_ratio})")
     
     # 3. Procesamiento por Años (Chunking)
     # ------------------------------------
@@ -163,11 +177,16 @@ def main():
                     continue
 
                 current_splits = {'train': [], 'val': [], 'test': []}
+                if include_deployment:
+                    current_splits['test_deployment'] = []
                 for split_name in splits_for_year:
                     # Si el split no está en nuestra lista esperada (ej "train_val"), mapearlo o ignorarlo?
                     # Asumimos que years_map devuelve 'train', 'val', 'test'
                     if split_name in current_splits:
                         current_splits[split_name] = [{'time_index': idx, 'split': split_name} for idx in valid_indices]
+                    # Espejo: los años de 'test' alimentan también 'test_deployment'
+                    if include_deployment and split_name == 'test':
+                        current_splits['test_deployment'] = [{'time_index': idx, 'split': 'test_deployment'} for idx in valid_indices]
                 
                 # 3.4 Generar (O GUARDAR) Datasets
                 # -----------------------------------------------
@@ -183,9 +202,11 @@ def main():
                 print(f"   🔥 Generando parches Mes {month} (Max Fires: {max_fires})...")
                 
                 datasets_dict = create_ignition_datasets(
-                    ds_chunk, current_splits, 
-                    samples_train=samples_train_limit, 
-                    samples_val=samples_val_limit, 
+                    ds_chunk, current_splits,
+                    samples_train=samples_train_limit,
+                    samples_val=samples_val_limit,
+                    samples_test=samples_val_limit,
+                    balance_ratios=balance_ratios,
                     spatial_masks=None,
                     max_fires_per_day=max_fires
                 )
@@ -193,9 +214,11 @@ def main():
                 # Recalcular spatial masks
                 if args.split == "spatial":
                      s_split = create_spatial_split(ds_chunk, val_region=args.region, split_ratio=0.2)
-                     datasets_dict['train'].spatial_mask = s_split['train']
-                     datasets_dict['val'].spatial_mask = s_split['val']
-                     datasets_dict['test'].spatial_mask = s_split['test']
+                     for key in ('train', 'val', 'test'):
+                         if key in datasets_dict:
+                             datasets_dict[key].spatial_mask = s_split[key]
+                     if 'test_deployment' in datasets_dict:
+                         datasets_dict['test_deployment'].spatial_mask = s_split['test']
 
                 # Loop de guardado
                 for split_name, dataset in datasets_dict.items():
@@ -222,9 +245,11 @@ def main():
         print(f"   ✅ Año {year} completado.")
 
     print("\n✨ ¡Pre-computación CHUNKED finalizada con éxito!")
-    print(f"   Total Train estimadas: {global_indices['train']}")
-    print(f"   Total Val estimadas:   {global_indices['val']}")
-    print(f"   Total Test estimadas:  {global_indices['test']}")
+    print(f"   Total Train estimadas:           {global_indices['train']}")
+    print(f"   Total Val estimadas:             {global_indices['val']}")
+    print(f"   Total Test estimadas:            {global_indices['test']}")
+    if include_deployment:
+        print(f"   Total Test_deployment estimadas: {global_indices['test_deployment']}")
     
     # Guardar config
     with open(output_dir_base / "split_config.txt", "w") as f:

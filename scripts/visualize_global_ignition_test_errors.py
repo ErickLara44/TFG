@@ -9,42 +9,23 @@ from tqdm import tqdm
 from scipy.ndimage import binary_dilation
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from src.data.data_ignition_improved import IgnitionDataset, DEFAULT_FEATURE_VARS
+from src.data.data_ignition_improved import (
+    IgnitionDataset,
+    DEFAULT_FEATURE_VARS,
+    load_default_stats,
+    build_normalization_tensors,
+)
 from src.data.data_prop_improved import generate_temporal_splits
 from src.models.ignition import RobustFireIgnitionModel
 
-# Mismos normalizadores
-import pickle
-from src import config
+STATS = load_default_stats()
 
-STATS_PATH = config.DATA_DIR / "processed" / "iberfire_normalization_stats.pkl"
-try:
-    with open(STATS_PATH, "rb") as f:
-        STATS_IGNITION = pickle.load(f)
-except Exception as e:
-    print(f"Error cargando stats de ignición: {e}")
-    STATS_IGNITION = {}
 
 def normalize_ignition_tensor(x, channels):
-    device = x.device
-    means = []
-    stds = []
-    
-    for ch_name in channels:
-        if ch_name in STATS_IGNITION:
-            s_mean = STATS_IGNITION[ch_name].get('mean', 0.0)
-            s_std = STATS_IGNITION[ch_name].get('std', 1.0)
-            if s_std == 0: s_std = 1.0
-        else:
-            s_mean, s_std = 0.0, 1.0
-        means.append(s_mean)
-        stds.append(s_std)
-            
-    mean_tensor = torch.tensor(means, device=device).view(1, 1, -1, 1, 1)
-    std_tensor = torch.tensor(stds, device=device).view(1, 1, -1, 1, 1)
-    std_tensor = torch.where(std_tensor == 0, torch.ones_like(std_tensor), std_tensor)
-    
-    return (x - mean_tensor) / std_tensor
+    mean_t, std_t = build_normalization_tensors(
+        channels, STATS, include_fire_state=False, device=x.device
+    )
+    return (x - mean_t) / std_t
 
 def main():
     device = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')

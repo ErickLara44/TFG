@@ -24,18 +24,12 @@ import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src import config
-from src.data.data_prop_improved import SpreadDataset, generate_temporal_splits
+from src.data.data_prop_improved import (
+    SpreadDataset,
+    generate_temporal_splits,
+    DEFAULT_FEATURE_VARS as CHANNELS,
+)
 from torch.utils.data import DataLoader
-
-CHANNELS = [
-    'elevation_mean', 'slope_mean',
-    'wind_u', 'wind_v',
-    'hydric_stress', 'solar_risk',
-    'CLC_current_forest_proportion',
-    'CLC_current_scrub_proportion',
-    'FWI', 'NDVI',
-    'dist_to_roads_mean'
-]
 
 
 def save_patches_fires_only(dataset, output_dir, split_name):

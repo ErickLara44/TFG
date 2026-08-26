@@ -9,48 +9,20 @@ from tqdm import tqdm
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from src.models.ignition import RobustFireIgnitionModel
-from src.data.data_ignition_improved import DEFAULT_FEATURE_VARS
+from src.data.data_ignition_improved import (
+    DEFAULT_FEATURE_VARS,
+    load_default_stats,
+    build_normalization_tensors,
+)
 
-# Normalizadores (Copypaste de train_ignition si los cambiaste, o sacar de la inferencia)
-# El script train_ignition usa un muestreo on-the-fly. Para visualización estricta, 
-# se requieren las medias y stds en bruto. Aquí pondremos un fallback seguro o aproximado 
-# de tu normalización si no se guardaron estáticamente, aunque lo ideal es guardarlas.
-STATS_IGNITION_APPROX = {
-    'elevation_mean': {'mean': 554.24, 'std': 418.34},
-    'slope_mean': {'mean': 8.31, 'std': 6.72},
-    'wind_speed_mean': {'mean': 3.0, 'std': 2.0}, 
-    't2m_mean': {'mean': 290.0, 'std': 10.0},
-    'CLC_2018_forest_proportion': {'mean': 0.24, 'std': 0.32},
-    'CLC_2018_scrub_proportion': {'mean': 0.23, 'std': 0.31},
-    'CLC_2018_agricultural_proportion': {'mean': 0.40, 'std': 0.35},
-    'FWI': {'mean': 14.0, 'std': 16.0},
-    'NDVI': {'mean': 0.47, 'std': 0.18},
-    'dist_to_roads_mean': {'mean': 1.22, 'std': 1.28},
-    'popdens_2018': {'mean': 50.0, 'std': 100.0},
-    'RH_min': {'mean': 40.0, 'std': 20.0},
-    'total_precipitation_mean': {'mean': 0.0, 'std': 5.0},
-    'SWI_010': {'mean': 0.5, 'std': 0.2},
-    'LST': {'mean': 295.0, 'std': 10.0},
-    'wind_direction_mean': {'mean': 180.0, 'std': 100.0},
-    'is_waterbody': {'mean': 0.0, 'std': 1.0},
-    'is_holiday': {'mean': 0.0, 'std': 1.0},
-}
+STATS = load_default_stats()
+
 
 def normalize_ignition_tensor(x, channels):
-    device = x.device
-    means = []
-    stds = []
-    
-    for ch_name in channels:
-        s = STATS_IGNITION_APPROX.get(ch_name, {'mean': 0.0, 'std': 1.0})
-        means.append(s['mean'])
-        stds.append(s['std'])
-            
-    mean_tensor = torch.tensor(means, device=device).view(1, 1, -1, 1, 1)
-    std_tensor = torch.tensor(stds, device=device).view(1, 1, -1, 1, 1)
-    std_tensor = torch.where(std_tensor == 0, torch.ones_like(std_tensor), std_tensor)
-    
-    return (x - mean_tensor) / std_tensor
+    mean_t, std_t = build_normalization_tensors(
+        channels, STATS, include_fire_state=False, device=x.device
+    )
+    return (x - mean_t) / std_t
 
 def visualize_ignition_heatmap(date_str="2022-08-01", stride=8):
     """
