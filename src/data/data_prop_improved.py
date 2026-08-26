@@ -6,6 +6,7 @@ from pathlib import Path
 import hashlib
 from tqdm import tqdm
 from src.data.data_ignition_improved import IgnitionDataset
+from src.features import SPREAD_FEATURES as DEFAULT_FEATURE_VARS
 
 # Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
 # Se generan con scripts/compute_spread_stats.py a partir del datacube.
@@ -70,37 +71,6 @@ def build_normalization_tensors(feature_vars, stats, include_fire_state=True, de
         std_t = std_t.to(device)
     return mean_t, std_t
 
-
-# 🔹 Variables por defecto optimizadas para la física del spread
-# NOTA: popdens y dist_to_roads se eliminan (señal de ignición humana, no de propagación)
-# NOTA: CLC_current_* mapea dinámicamente al año correcto (2006/2012/2018)
-# NOTA: wind_u, wind_v son componentes cartesianas del viento (evitan discontinuidad en 0°/360°)
-DEFAULT_FEATURE_VARS = [
-    # Topografía
-    'elevation_mean','slope_mean',
-    # Orientación solar (aspect sur: 4=SE, 5=S, 6=SW → combustible más seco)
-    'aspect_4','aspect_5','aspect_6',
-    # Combustible (CLC dinámico por año, corrige usar CLC_2018 en fuegos antiguos)
-    'CLC_current_forest_proportion','CLC_current_scrub_proportion','CLC_current_agricultural_proportion',
-    # Barreras físicas
-    'dist_to_waterways_mean','is_waterbody',
-    # Meteo - Temperatura
-    't2m_mean','t2m_max',
-    # Meteo - Humedad
-    'RH_min','RH_range',
-    # Meteo - Viento (media + ráfagas + vector cartesiano)
-    'wind_speed_mean','wind_speed_max',
-    'wind_direction_mean','wind_direction_at_max_speed',
-    'wind_u','wind_v',
-    # Meteo - Precipitación e índice de riesgo
-    'total_precipitation_mean','FWI',
-    # Combustible vivo
-    'NDVI','FAPAR','LAI',
-    # Humedad del suelo (superficial + raíz)
-    'SWI_001','SWI_010',
-    # Estado térmico superficial
-    'LST'
-]
 
 class SpreadDataset(Dataset):
     """

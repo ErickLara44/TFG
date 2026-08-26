@@ -79,40 +79,6 @@ DATASET_CONFIG = {
     'random_state': 42
 }
 
-# === VARIABLES DEL MODELO ===
-# === VARIABLES DEL MODELO ===
-DEFAULT_VARIABLES = {
-    # Static / Topographic
-    'elevation_mean': 'static', 
-    'slope_mean': 'static', 
-    'dist_to_roads_mean': 'static', 
-    'popdens_2018': 'static', 
-    
-    # Dynamic Land Cover (Replacing static CLC_2018)
-    'CLC_current_forest_proportion': 'dynamic',
-    'CLC_current_scrub_proportion': 'dynamic',
-    'CLC_current_agricultural_proportion': 'dynamic',
-    
-    # Fire Weather & Physics
-    'hydric_stress': 'dynamic',      # LST - t2m
-    'solar_risk': 'dynamic',         # Aspect * t2m_max
-    'wind_u': 'dynamic',             # East-West Vector
-    'wind_v': 'dynamic',             # North-South Vector
-    'structural_drought': 'dynamic', # SWI Deep - Shallow
-    
-    # Raw Meteorologic (Keep basic ones if needed, but remove redundant)
-    'total_precipitation_mean': 'dynamic', 
-    'NDVI': 'dynamic', 
-    'FWI': 'dynamic',
-    
-    # Anti-Leakage
-    'is_near_fire_lag1': 'dynamic',  # T-1 neighbor status
-    
-    # Human Factors
-    'is_weekend': 'dynamic',
-    'is_waterbody': 'static',
-}
-
 # === CONFIGURACIÓN DE VISUALIZACIÓN ===
 VIZ_CONFIG = {
     'figure_size': (12, 10),

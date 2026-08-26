@@ -6,8 +6,13 @@ import pandas as pd
 from tqdm import tqdm
 from pathlib import Path
 
-# Variables calculadas on-the-fly desde el calendario (no existen en el datacube)
-VIRTUAL_TIME_VARS = {'is_weekend', 'day_of_year_sin', 'day_of_year_cos'}
+from src.features import (
+    IGNITION_FEATURES as DEFAULT_FEATURE_VARS,
+    CALENDAR_FEATURES as VIRTUAL_TIME_VARS,
+    REGISTRY,
+    Transform,
+    apply_transform,
+)
 
 # Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
 # Se generan con scripts/compute_ignition_stats.py a partir del datacube.
@@ -76,37 +81,6 @@ def build_channel_stats_arrays(feature_vars, stats):
         'mean': torch.tensor(means, dtype=torch.float32),
         'std': torch.tensor(stds, dtype=torch.float32),
     }
-
-DEFAULT_FEATURE_VARS = [
-    # Topografía
-    'elevation_mean','slope_mean',
-    # Land cover base (combustible natural)
-    'CLC_2018_forest_proportion','CLC_2018_scrub_proportion','CLC_2018_agricultural_proportion',
-    # Land cover antrópico (fuentes de ignición humanas)
-    'CLC_2018_urban_fabric_proportion','CLC_2018_artificial_proportion',
-    'CLC_2018_industrial_proportion','CLC_2018_mine_proportion',
-    # Contexto antrópico / barreras
-    'dist_to_roads_mean','dist_to_railways_mean','dist_to_waterways_mean',
-    'popdens_2020','is_waterbody','is_natura2000',
-    # Meteorología - Temperatura
-    't2m_mean','t2m_max','t2m_range',
-    # Meteorología - Humedad
-    'RH_min','RH_max','RH_range',
-    # Meteorología - Viento (media + ráfagas)
-    'wind_speed_mean','wind_speed_max',
-    'wind_direction_mean','wind_direction_at_max_speed',
-    # Meteorología - Presión y precipitación
-    'surface_pressure_mean','surface_pressure_range',
-    'total_precipitation_mean',
-    # Vegetación / combustible vivo
-    'NDVI','FAPAR','LAI',
-    # Humedad del suelo (multicapa)
-    'SWI_001','SWI_005','SWI_010','SWI_020',
-    # Índices de riesgo y estado térmico
-    'FWI','LST',
-    # Señales humanas (calendario)
-    'is_holiday','is_weekend','day_of_year_sin','day_of_year_cos'
-]
 
 class IgnitionDataset(Dataset):
     """
@@ -446,9 +420,18 @@ class IgnitionDataset(Dataset):
                 # Repetir temporalmente
                 arr = np.repeat(arr_static[np.newaxis, ...], self.temporal_context, axis=0)
 
-            x_seq.append(arr)
-            
-        # Stack: (T, C, H, W)
+            # Aplicar la transformación del registro. CIRCULAR_DEG devuelve
+            # (sin, cos): ambos se añaden como canales separados, sin primero.
+            transformed = apply_transform(var, arr)
+            if REGISTRY[var].transform is Transform.CIRCULAR_DEG:
+                sin_arr, cos_arr = transformed
+                x_seq.append(sin_arr)
+                x_seq.append(cos_arr)
+            else:
+                x_seq.append(transformed)
+
+        # Stack: (T, C, H, W). El orden de canales coincide con
+        # channel_names(self.feature_vars) posición a posición.
         x_seq = np.stack(x_seq, axis=1)
         
         # Limpiar NaNs en la entrada
