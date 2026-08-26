@@ -15,6 +15,10 @@ def compute_derived_features(
 
     Args:
         ds: xarray.Dataset original
+        lst_units: unidades de LST ("K", "C" o "auto"). "auto" resuelve por
+            ds["LST"].max() del chunk; se recomienda fijarlo explícitamente.
+        require: lista de variables que deben quedar derivadas; si falta
+            alguna al terminar, se lanza KeyError.
 
     Returns:
         xarray.Dataset enriquecido

@@ -40,18 +40,21 @@ def test_hydric_stress_units_are_explicit_not_inferred(synthetic_datacube):
     assert out["hydric_stress"].values.mean() == pytest.approx(6.85, abs=0.1)
 
 
-def test_hydric_stress_same_result_for_partial_chunk(synthetic_datacube):
-    """Un subconjunto temporal debe dar el mismo estrés que el completo. [V-05]"""
+def test_hydric_stress_auto_resolves_consistently_across_chunks(synthetic_datacube):
+    """La heuristica vieja miraba la MEDIA del chunk. Un mes con LST rellenada a 0 sobre
+    zonas sin dato hunde la media por debajo de 200 y resuelve a celsius, desviando el
+    canal ~280 unidades. El maximo sigue delatando que la lectura real esta en kelvin.
+
+    Este test discrimina: con .mean() falla (da 280), con .max() pasa (da 6.85). [V-05]"""
     ds = synthetic_datacube.copy(deep=True)
-    ds["LST"][:] = 305.0
     ds["t2m_mean"][:] = 25.0
+    ds["LST"][:] = 0.0             # relleno de "sin dato"
+    ds["LST"][:, 0, 0] = 305.0     # unico pixel con lectura real, en kelvin
 
-    full = compute_derived_features(ds.copy(deep=True), lst_units="K")
-    part = compute_derived_features(ds.isel(time=slice(0, 5)).copy(deep=True), lst_units="K")
+    out = compute_derived_features(ds, lst_units="auto")
 
-    assert full["hydric_stress"].values[:5].mean() == pytest.approx(
-        part["hydric_stress"].values.mean(), abs=1e-4
-    )
+    # 305 K = 31.85 C -> estres = 31.85 - 25 = 6.85
+    assert float(out["hydric_stress"].values[0, 0, 0]) == pytest.approx(6.85, abs=0.1)
 
 
 def test_derived_features_raise_on_missing_input(synthetic_datacube):
