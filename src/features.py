@@ -83,14 +83,17 @@ _ALL: list[Feature] = [
     # --- Meteorología ---
     _f("t2m_mean", Kind.DYNAMIC, "degC", -30.0, 55.0),
     _f("t2m_max", Kind.DYNAMIC, "degC", -25.0, 55.0),
-    _f("t2m_range", Kind.DYNAMIC, "degC", 0.0, 40.0),
+    # ROTA en el datacubo: mediana -264, minimo -272, negativa en todo el
+    # dominio. No es un rango termico sino una resta con unidades mezcladas
+    # en origen. Fuera de IGNITION_FEATURES hasta que se corrija. [R12]
+    _f("t2m_range", Kind.DYNAMIC, "degC", -300.0, 40.0),
     _f("RH_min", Kind.DYNAMIC, "percent", 0.0, 100.0),
-    _f("RH_max", Kind.DYNAMIC, "percent", 0.0, 100.0),
+    _f("RH_max", Kind.DYNAMIC, "percent", 0.0, 101.0),
     _f("wind_speed_mean", Kind.DYNAMIC, "m/s", 0.0, 45.0),
     _f("wind_speed_max", Kind.DYNAMIC, "m/s", 0.0, 70.0),
     _f("wind_direction_mean", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG),
     _f("wind_direction_at_max_speed", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG),
-    _f("surface_pressure_mean", Kind.DYNAMIC, "Pa", 85000.0, 108000.0),
+    _f("surface_pressure_mean", Kind.DYNAMIC, "hPa", 700.0, 1100.0),
     _f("total_precipitation_mean", Kind.DYNAMIC, "mm", 0.0, 400.0),
 
     # --- Vegetación y suelo ---
@@ -98,7 +101,7 @@ _ALL: list[Feature] = [
     _f("SWI_001", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("SWI_020", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("FWI", Kind.DYNAMIC, "index", 0.0, 200.0),
-    _f("LST", Kind.DYNAMIC, "K", 220.0, 340.0),
+    _f("LST", Kind.DYNAMIC, "K", 100.0, 460.0),
 
     # --- Cobertura dinámica y física derivada ---
     _f("CLC_current_forest_proportion", Kind.DERIVED, "fraction", 0.0, 1.0),
@@ -130,7 +133,7 @@ IGNITION_FEATURES: list[str] = [
     "CLC_2018_mine_proportion",
     "dist_to_roads_mean", "dist_to_railways_mean", "dist_to_waterways_mean",
     "popdens_2020", "is_natura2000",
-    "t2m_mean", "t2m_max", "t2m_range",
+    "t2m_mean", "t2m_max",
     "RH_min", "RH_max",
     "wind_speed_mean", "wind_speed_max",
     "wind_direction_mean", "wind_direction_at_max_speed",

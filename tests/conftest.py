@@ -51,7 +51,8 @@ _RANGES = {
     "RH_min": (5.0, 100.0), "RH_max": (20.0, 100.0), "RH_range": (0.0, 80.0),
     "wind_speed_mean": (0.0, 20.0), "wind_speed_max": (0.0, 35.0),
     "wind_direction_mean": (0.0, 360.0), "wind_direction_at_max_speed": (0.0, 360.0),
-    "surface_pressure_mean": (95000.0, 104000.0), "surface_pressure_range": (0.0, 3000.0),
+    # El datacubo real trae la presion en hPa (mediana 947,4), no en Pa. [R11]
+    "surface_pressure_mean": (950.0, 1040.0), "surface_pressure_range": (0.0, 30.0),
     "total_precipitation_mean": (0.0, 60.0),
     "NDVI": (-0.2, 1.0), "FAPAR": (0.0, 1.0), "LAI": (0.0, 7.0),
     "SWI_001": (0.0, 100.0), "SWI_005": (0.0, 100.0),
