@@ -360,6 +360,15 @@ class IgnitionDataset(Dataset):
         if len(no_fire_samples) < n_neg:
             print(f"   ⚠️ Solo {len(no_fire_samples)}/{n_neg} negativos tras {attempts} intentos")
 
+        self.n_positive = len(fire_samples)
+        self.n_negative = len(no_fire_samples)
+        # Ratio realmente conseguido, que puede quedar por debajo del configurado si
+        # el rechazo agota max_attempts. Aguas abajo alimenta pos_weight, asi que un
+        # desajuste invisible acabaria en las metricas del TFG. [R22]
+        self.realized_ratio = (
+            self.n_negative / self.n_positive if self.n_positive else 0.0
+        )
+
         # Combinar
         all_samples = fire_samples + no_fire_samples
         rng.shuffle(all_samples)

@@ -63,3 +63,30 @@ def test_negatives_never_coincide_with_fire(synthetic_datacube):
     for s in dataset.samples:
         if s["label"] == 0.0:
             assert not fire[s["time_index"] + 1, s["y"], s["x"]]
+
+
+def test_sampling_is_reproducible(synthetic_datacube):
+    """Regenerar el dataset con las mismas entradas debe dar las mismas muestras.
+    Sin esto, un default_rng(42) reintroducido dentro de un bucle pasaria inadvertido."""
+    ds = synthetic_datacube
+    mask = ds["is_spain"].values > 0.5
+    idx = _indices(ds)
+
+    a = IgnitionDataset(ds, idx, spatial_mask=mask, samples_per_epoch=0)
+    b = IgnitionDataset(ds, idx, spatial_mask=mask, samples_per_epoch=0)
+
+    assert len(a.samples) == len(b.samples)
+    assert a.samples == b.samples
+
+
+def test_realized_ratio_is_exposed(synthetic_datacube):
+    """El ratio conseguido es un dato consultable, no solo un print. [R22]"""
+    ds = synthetic_datacube
+    mask = ds["is_spain"].values > 0.5
+    dataset = IgnitionDataset(ds, _indices(ds), spatial_mask=mask,
+                              samples_per_epoch=0, balance_ratio=2.0)
+
+    assert dataset.n_positive > 0
+    assert dataset.realized_ratio == pytest.approx(
+        dataset.n_negative / dataset.n_positive
+    )
