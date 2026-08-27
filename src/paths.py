@@ -7,9 +7,22 @@ cualquiera (config, datasets, API) sin riesgo de ciclo de imports.
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# Carga .env aqui y no solo en config.py. Un proceso lanzado en background que no
+# heredara la variable exportada resolvia al disco interno, que tiene 2,6 GB libres
+# frente a los 35-90 GB que ocupan los parches. Paso de verdad: una ejecucion de
+# compute_ignition_stats escribio en el disco equivocado. dotenv es una dependencia
+# externa, no un modulo del proyecto, asi que no rompe la regla de cero imports
+# internos de este archivo. [R26]
+try:
+    from dotenv import load_dotenv
+    load_dotenv(PROJECT_ROOT / ".env")
+except ImportError:
+    pass
 
 PROCESSED_DIR_ENV = "IBERFIRE_PROCESSED_DIR"
 
@@ -40,3 +53,20 @@ def processed_dir() -> Path:
         )
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def require_free_space(gb: float, path: Path | None = None) -> None:
+    """Falla si el volumen de `path` no tiene al menos `gb` gigabytes libres.
+
+    La llaman los scripts que escriben mucho, antes de empezar. Descubrir que no
+    cabe a las diez horas de precomputar parches es la peor forma de descubrirlo,
+    y la variable de entorno se puede no heredar sin que nadie se de cuenta. [R26]
+    """
+    target = path if path is not None else processed_dir()
+    free_gb = shutil.disk_usage(target).free / 1e9
+    if free_gb < gb:
+        raise RuntimeError(
+            f"Se necesitan {gb:.0f} GB libres en {target} y solo hay {free_gb:.1f} GB. "
+            f"Define {PROCESSED_DIR_ENV} apuntando a un volumen con espacio "
+            "(o comprueba que el disco externo esta montado)."
+        )
