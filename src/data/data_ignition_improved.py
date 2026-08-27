@@ -12,6 +12,7 @@ from src.features import (
     REGISTRY,
     Transform,
     apply_transform,
+    channel_names,
 )
 from src.paths import processed_dir
 
@@ -33,28 +34,50 @@ def load_default_stats(stats_path=None):
         return json.load(f)
 
 
+IGNITION_STATS_HINT = "python scripts/compute_ignition_stats.py --end-year 2020"
+
+
+def channel_stats_lists(feature_vars, stats, regen_hint=IGNITION_STATS_HINT):
+    """Listas (means, stds) por CANAL, en el orden de channel_names().
+
+    Antes se iteraba sobre feature_vars (34 nombres) para construir un tensor de
+    36 canales: las dos direcciones de viento se expanden a (sin, cos) y se
+    quedaban sin estadisticas propias, desalineando todos los canales
+    posteriores. Y las variables sin stats se rellenaban con mean=0, std=1
+    avisando solo por print: con popdens (hasta 29768) eso mete un canal tres
+    ordenes de magnitud por encima del resto, que domina la primera convolucion
+    sin que nada falle. Ahora falla ruidosamente. [F-08, V-08]
+    """
+    names = channel_names(feature_vars)
+    missing = [n for n in names if n not in stats]
+    if missing:
+        raise KeyError(
+            f"Faltan estadisticas de normalizacion para {len(missing)} canales: "
+            f"{missing}. Regenera con: {regen_hint}"
+        )
+
+    means, stds = [], []
+    for n in names:
+        s = stats[n]
+        std_val = float(s["std"])
+        if std_val <= 0.0:
+            raise ValueError(f"std no positiva para el canal {n}: {std_val}")
+        means.append(float(s["mean"]))
+        stds.append(std_val)
+    return means, stds
+
+
 def build_normalization_tensors(feature_vars, stats, include_fire_state=False, device=None):
     """
     Construye tensores (1, 1, C, 1, 1) de mean/std listos para normalizar un batch
-    (B, T, C, H, W). Variables sin stats registradas usan mean=0, std=1 con aviso.
-    Para ignición include_fire_state=False por defecto (no se añade canal extra).
+    (B, T, C, H, W). C cuenta canales, no variables. Para ignicion
+    include_fire_state=False por defecto (no se anade canal extra).
+    Lanza KeyError si falta la estadistica de algun canal.
     """
-    means, stds, missing = [], [], []
-    for v in feature_vars:
-        s = stats.get(v)
-        if s is None:
-            missing.append(v)
-            means.append(0.0)
-            stds.append(1.0)
-        else:
-            means.append(float(s['mean']))
-            std_val = float(s['std'])
-            stds.append(std_val if std_val != 0.0 else 1.0)
+    means, stds = channel_stats_lists(feature_vars, stats)
     if include_fire_state:
-        means.append(0.0)
+        means.append(0.0)   # el canal de fire_state no se normaliza
         stds.append(1.0)
-    if missing:
-        print(f"⚠️ Stats faltantes para {len(missing)} vars (se usará mean=0, std=1): {missing}")
     mean_t = torch.tensor(means, dtype=torch.float32).view(1, 1, -1, 1, 1)
     std_t = torch.tensor(stds, dtype=torch.float32).view(1, 1, -1, 1, 1)
     if device is not None:
@@ -68,20 +91,12 @@ def build_channel_stats_arrays(feature_vars, stats):
     Arrays (C,) de mean/std por canal, compatibles con la API
     `PrecomputedIgnitionDataset(stats={'mean': ..., 'std': ...})`.
     """
-    means, stds = [], []
-    for v in feature_vars:
-        s = stats.get(v)
-        if s is None:
-            means.append(0.0)
-            stds.append(1.0)
-        else:
-            means.append(float(s['mean']))
-            std_val = float(s['std'])
-            stds.append(std_val if std_val != 0.0 else 1.0)
+    means, stds = channel_stats_lists(feature_vars, stats)
     return {
         'mean': torch.tensor(means, dtype=torch.float32),
         'std': torch.tensor(stds, dtype=torch.float32),
     }
+
 
 class IgnitionDataset(Dataset):
     """

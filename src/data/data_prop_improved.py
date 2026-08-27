@@ -5,7 +5,7 @@ import numpy as np
 from pathlib import Path
 import hashlib
 from tqdm import tqdm
-from src.data.data_ignition_improved import IgnitionDataset
+from src.data.data_ignition_improved import IgnitionDataset, channel_stats_lists
 from src.features import SPREAD_FEATURES as DEFAULT_FEATURE_VARS
 from src.paths import processed_dir
 
@@ -43,28 +43,20 @@ def get_wind_indices(feature_vars):
     return idx_u, idx_v
 
 
+SPREAD_STATS_HINT = "python scripts/compute_spread_stats.py --end-year 2020"
+
+
 def build_normalization_tensors(feature_vars, stats, include_fire_state=True, device=None):
     """
     Construye tensores (1, 1, C, 1, 1) de mean/std listos para normalizar un batch
-    (B, T, C, H, W). Canal extra de is_fire no se normaliza (mean=0, std=1).
-    Variables sin stats registradas usan mean=0, std=1 con aviso.
+    (B, T, C, H, W). C cuenta canales, no variables. El canal extra de fire_state
+    no se normaliza (mean=0, std=1).
+    Lanza KeyError si falta la estadistica de algun canal. [F-08, V-08]
     """
-    means, stds, missing = [], [], []
-    for v in feature_vars:
-        s = stats.get(v)
-        if s is None:
-            missing.append(v)
-            means.append(0.0)
-            stds.append(1.0)
-        else:
-            means.append(float(s['mean']))
-            std_val = float(s['std'])
-            stds.append(std_val if std_val != 0.0 else 1.0)
+    means, stds = channel_stats_lists(feature_vars, stats, regen_hint=SPREAD_STATS_HINT)
     if include_fire_state:
         means.append(0.0)
         stds.append(1.0)
-    if missing:
-        print(f"⚠️ Stats faltantes para {len(missing)} vars (se usará mean=0, std=1): {missing}")
     mean_t = torch.tensor(means, dtype=torch.float32).view(1, 1, -1, 1, 1)
     std_t = torch.tensor(stds, dtype=torch.float32).view(1, 1, -1, 1, 1)
     if device is not None:
@@ -313,10 +305,14 @@ class SpreadDataset(Dataset):
             ws = self._read_variable_smart('wind_speed_mean', t, y1, y2, x1, x2)
             wd = self._read_variable_smart('wind_direction_mean', t, y1, y2, x1, x2)
             wd_rad = np.deg2rad(wd)
+            # Convencion meteorologica: wind_direction dice de DONDE viene el
+            # viento, asi que el vector de desplazamiento lleva signo negativo.
+            # Sin el, la propagacion avanza 180 grados girada. Mismo criterio que
+            # compute_derived_features en src/data/preprocessing.py. [V-06]
             if var == 'wind_u':
-                return (ws * np.sin(wd_rad)).astype(np.float32)
+                return (-ws * np.sin(wd_rad)).astype(np.float32)
             else: # wind_v
-                return (ws * np.cos(wd_rad)).astype(np.float32)
+                return (-ws * np.cos(wd_rad)).astype(np.float32)
                 
         # 🌡️ Estrés Hídrico
         if var == 'hydric_stress':

@@ -47,7 +47,10 @@ def _compute_virtual(var, ds, t_slice, sp):
         ws = _read_temporal(ds, 'wind_speed_mean', t_slice, sp)
         wd = _read_temporal(ds, 'wind_direction_mean', t_slice, sp)
         wd_rad = np.deg2rad(wd)
-        return ws * np.sin(wd_rad) if var == 'wind_u' else ws * np.cos(wd_rad)
+        # Signo negativo por convencion meteorologica, igual que SpreadDataset
+        # y compute_derived_features. Las stats deben describir el mismo vector
+        # que ve el modelo. [V-06]
+        return -ws * np.sin(wd_rad) if var == 'wind_u' else -ws * np.cos(wd_rad)
 
     if var == 'hydric_stress':
         t2m = _read_temporal(ds, 't2m_mean', t_slice, sp)
