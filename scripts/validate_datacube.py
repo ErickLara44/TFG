@@ -31,15 +31,38 @@ NAN_TOLERANCE = 0.98  # más de un 98 % de NaN se considera variable rota
 # Un validador que ladra en los bordes exactos acaba ignorándose. [R14]
 RTOL = 1e-5
 
+# Fracción de valores fuera de rango que se acepta como ruido de sensor.
+# Sensores como el LST traen valores de relleno extremos en una fracción ínfima
+# de píxeles (nubes, borde de swath). Ensanchar el rango declarado para taparlos
+# era la salida fácil y ciega el validador: con [100, 460] K un error de escala
+# aterrizando en esa banda pasaría inadvertido. Contando la fracción fuera se
+# conserva un rango físico honesto — un error de escala afecta a TODOS los
+# píxeles y se delata igual, mientras que 0,05 % de relleno no dispara. [R17]
+OUTLIER_TOLERANCE = 0.001
 
-def _out_of_range(observed: float, bound: float, side: str) -> bool:
-    """True si `observed` viola `bound` más allá de la precisión de float32."""
-    tol = RTOL * max(abs(bound), 1.0)
-    return observed < bound - tol if side == "low" else observed > bound + tol
+# Un valor que se sale del rango declarado por más de la mitad de su propia
+# anchura no es ruido de sensor: es imposible. Se reporta aunque sea uno solo,
+# porque la tolerancia por fracción no debe tapar un dato absurdo suelto
+# (una elevación de 99999 m en un píxel no es un outlier, es un error). [R17]
+GROSS_FACTOR = 0.5
 
 
-def validate(ds: xr.Dataset, sample_times: int = 50) -> list[str]:
+def _below(values, bound):
+    """Máscara de valores por debajo de `bound`, más allá de la precisión float32."""
+    return values < bound - RTOL * max(abs(bound), 1.0)
+
+
+def _above(values, bound):
+    return values > bound + RTOL * max(abs(bound), 1.0)
+
+
+def validate(ds: xr.Dataset, sample_times: int = 50,
+             warnings: list[str] | None = None) -> list[str]:
+    """Problemas que invalidan el datacubo. Los avisos de relleno declarado
+    (clip_fill) se acumulan en `warnings` si se pasa una lista. [R17]"""
     problems: list[str] = []
+    if warnings is None:
+        warnings = []
 
     for name, feat in REGISTRY.items():
         if feat.kind in (Kind.CALENDAR, Kind.DERIVED):
@@ -60,12 +83,29 @@ def validate(ds: xr.Dataset, sample_times: int = 50) -> list[str]:
             problems.append(f"{name}: {nan_frac:.1%} de NaN")
             continue
 
-        vmin = float(np.nanmin(values))
-        vmax = float(np.nanmax(values))
-        if _out_of_range(vmin, feat.vmin, "low") or _out_of_range(vmax, feat.vmax, "high"):
-            problems.append(
-                f"{name}: rango observado [{vmin:.3f}, {vmax:.3f}] fuera del "
-                f"declarado [{feat.vmin}, {feat.vmax}] ({feat.units})"
+        finite = values[np.isfinite(values)]
+        if finite.size == 0:
+            problems.append(f"{name}: ningun valor finito")
+            continue
+
+        out_frac = float((_below(finite, feat.vmin) | _above(finite, feat.vmax)).mean())
+
+        margin = GROSS_FACTOR * (feat.vmax - feat.vmin)
+        obs_min, obs_max = float(finite.min()), float(finite.max())
+        gross = obs_min < feat.vmin - margin or obs_max > feat.vmax + margin
+
+        if out_frac > OUTLIER_TOLERANCE or gross:
+            motivo = "valor imposible" if gross else f"{out_frac:.3%} de los valores"
+            # clip_fill silencia SOLO los valores imposibles sueltos (relleno de
+            # sensor), nunca una fracción alta fuera de rango: un error de escala
+            # afecta a todos los píxeles y debe seguir siendo un problema aunque
+            # la variable esté declarada con relleno. [R17]
+            es_relleno = feat.clip_fill and out_frac <= OUTLIER_TOLERANCE
+            destino = warnings if es_relleno else problems
+            destino.append(
+                f"{name}: {motivo} fuera del rango declarado "
+                f"[{feat.vmin}, {feat.vmax}] ({feat.units}); "
+                f"observado [{obs_min:.3f}, {obs_max:.3f}]"
             )
 
     return problems
@@ -84,10 +124,16 @@ def main() -> int:
 
     print(f"Validando {args.datacube}")
     ds = xr.open_dataset(args.datacube)
-    problems = validate(ds, sample_times=args.sample)
+    warnings: list[str] = []
+    problems = validate(ds, sample_times=args.sample, warnings=warnings)
+
+    if warnings:
+        print(f"\n{len(warnings)} aviso(s) de relleno declarado (no invalidan el datacubo):\n")
+        for w in warnings:
+            print(f"  ~ {w}")
 
     if not problems:
-        print(f"OK: {len(REGISTRY)} variables dentro de sus rangos declarados")
+        print(f"\nOK: {len(REGISTRY)} variables dentro de sus rangos declarados")
         return 0
 
     print(f"\n{len(problems)} problema(s):\n")

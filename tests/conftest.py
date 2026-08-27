@@ -47,7 +47,8 @@ _RANGES = {
     "dist_to_roads_mean": (0.01, 50.0), "dist_to_railways_mean": (0.0, 50.0),
     "dist_to_waterways_mean": (0.01, 50.0),
     "popdens_2018": (0.0, 5000.0), "popdens_2020": (0.0, 5000.0),
-    "t2m_mean": (-5.0, 40.0), "t2m_max": (0.0, 48.0), "t2m_range": (0.0, 25.0),
+    "t2m_mean": (-5.0, 40.0), "t2m_max": (0.0, 48.0), # t2m_range llega del datacubo desplazada -273.15 (ver src/features.py). [R12]
+    "t2m_range": (-272.5, -252.0),
     "RH_min": (5.0, 100.0), "RH_max": (20.0, 100.0), "RH_range": (0.0, 80.0),
     "wind_speed_mean": (0.0, 20.0), "wind_speed_max": (0.0, 35.0),
     "wind_direction_mean": (0.0, 360.0), "wind_direction_at_max_speed": (0.0, 360.0),

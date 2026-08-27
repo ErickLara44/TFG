@@ -64,5 +64,16 @@ def test_unknown_feature_raises():
 
 def test_channel_counts_are_pinned():
     """Cambiar estos numeros obliga a reentrenar: que no pase por accidente."""
-    assert F.N_IGNITION_CHANNELS == 35
+    assert F.N_IGNITION_CHANNELS == 36
     assert F.N_SPREAD_CHANNELS == 23
+
+
+def test_offset_k_recovers_the_real_thermal_range():
+    """t2m_range llega desplazada -273.15 del datacubo. Corregida da amplitudes
+    diarias plausibles: la mediana observada -264.09 son 9.06 C. [R12]"""
+    assert F.REGISTRY["t2m_range"].transform is F.Transform.OFFSET_K
+    out = F.apply_transform("t2m_range", np.array([-272.57, -264.09, -251.93], dtype=np.float32))
+    assert out[0] == pytest.approx(0.58, abs=0.01)
+    assert out[1] == pytest.approx(9.06, abs=0.01)
+    assert out[2] == pytest.approx(21.22, abs=0.01)
+    assert (out >= 0).all(), "una amplitud termica no puede ser negativa"

@@ -39,6 +39,7 @@ class Transform(str, Enum):
     NONE = "none"
     LOG1P = "log1p"
     CIRCULAR_DEG = "circular_deg"   # ángulo 0-360 -> (sin, cos)
+    OFFSET_K = "offset_k"           # suma 273.15: construida restando K de C
 
 
 @dataclass(frozen=True)
@@ -49,10 +50,15 @@ class Feature:
     vmin: float
     vmax: float
     transform: Transform = Transform.NONE
+    # True si la variable trae valores de relleno de sensor fuera de su rango
+    # fisico. Se recortan al leerla, y el validador los reporta como aviso
+    # informativo en vez de como problema: el rango declarado sigue siendo el
+    # honesto, y el relleno queda documentado en lugar de tapado. [R17]
+    clip_fill: bool = False
 
 
-def _f(name, kind, units, vmin, vmax, transform=Transform.NONE):
-    return Feature(name, kind, units, vmin, vmax, transform)
+def _f(name, kind, units, vmin, vmax, transform=Transform.NONE, clip_fill=False):
+    return Feature(name, kind, units, vmin, vmax, transform, clip_fill)
 
 
 _ALL: list[Feature] = [
@@ -83,10 +89,12 @@ _ALL: list[Feature] = [
     # --- Meteorología ---
     _f("t2m_mean", Kind.DYNAMIC, "degC", -30.0, 55.0),
     _f("t2m_max", Kind.DYNAMIC, "degC", -25.0, 55.0),
-    # ROTA en el datacubo: mediana -264, minimo -272, negativa en todo el
-    # dominio. No es un rango termico sino una resta con unidades mezcladas
-    # en origen. Fuera de IGNITION_FEATURES hasta que se corrija. [R12]
-    _f("t2m_range", Kind.DYNAMIC, "degC", -300.0, 40.0),
+    # Llega del datacubo desplazada exactamente -273.15: se construyo restando un
+    # valor en kelvin de otro en celsius. NO esta rota. Corregida da mediana 9,06 C
+    # de amplitud diaria, 0,0000% negativa y correlacion 0,96 con (t2m_max-t2m_mean).
+    # vmin/vmax declaran el dato CRUDO (observado [-272,57, -251,93]); OFFSET_K lo
+    # corrige al construir el tensor. [R12 revisado]
+    _f("t2m_range", Kind.DYNAMIC, "degC (crudo: desplazado -273.15)", -275.0, -250.0, Transform.OFFSET_K),
     _f("RH_min", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("RH_max", Kind.DYNAMIC, "percent", 0.0, 101.0),
     _f("wind_speed_mean", Kind.DYNAMIC, "m/s", 0.0, 45.0),
@@ -101,7 +109,7 @@ _ALL: list[Feature] = [
     _f("SWI_001", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("SWI_020", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("FWI", Kind.DYNAMIC, "index", 0.0, 200.0),
-    _f("LST", Kind.DYNAMIC, "K", 100.0, 460.0),
+    _f("LST", Kind.DYNAMIC, "K", 170.0, 350.0, clip_fill=True),
 
     # --- Cobertura dinámica y física derivada ---
     _f("CLC_current_forest_proportion", Kind.DERIVED, "fraction", 0.0, 1.0),
@@ -133,7 +141,7 @@ IGNITION_FEATURES: list[str] = [
     "CLC_2018_mine_proportion",
     "dist_to_roads_mean", "dist_to_railways_mean", "dist_to_waterways_mean",
     "popdens_2020", "is_natura2000",
-    "t2m_mean", "t2m_max",
+    "t2m_mean", "t2m_max", "t2m_range",
     "RH_min", "RH_max",
     "wind_speed_mean", "wind_speed_max",
     "wind_direction_mean", "wind_direction_at_max_speed",
@@ -175,8 +183,12 @@ def n_channels(features: list[str]) -> int:
 def apply_transform(name: str, arr: np.ndarray):
     """Aplica la transformación declarada. CIRCULAR_DEG devuelve la tupla (sin, cos)."""
     feat = REGISTRY[name]           # KeyError si la variable no está registrada
+    if feat.clip_fill:
+        arr = np.clip(arr, feat.vmin, feat.vmax)
     if feat.transform is Transform.LOG1P:
         return np.log1p(np.clip(arr, 0.0, None)).astype(np.float32)
+    if feat.transform is Transform.OFFSET_K:
+        return (arr.astype(np.float32) + 273.15).astype(np.float32)
     if feat.transform is Transform.CIRCULAR_DEG:
         rad = np.deg2rad(arr.astype(np.float32))
         return np.sin(rad).astype(np.float32), np.cos(rad).astype(np.float32)
