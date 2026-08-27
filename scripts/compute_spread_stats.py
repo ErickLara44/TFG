@@ -32,6 +32,34 @@ def _time_slice(n_time, n_samples):
     return slice(0, n_time, stride)
 
 
+def _apply_mask(arr, mask):
+    """Restringe `arr` al dominio de `mask`, devolviendo un vector 1D.
+
+    Se comprueba la FORMA, no el numero de dimensiones: algunas variables
+    virtuales (CLC_current_*, vectores de viento) llegan con ejes reordenados o
+    reducidos, y adivinar por ndim fallaba con un IndexError. Si las ultimas
+    dimensiones no encajan con la mascara, la variable no tiene estructura
+    espacial y se devuelve intacta (series de calendario). [R30]
+    """
+    if arr.ndim >= mask.ndim and arr.shape[-mask.ndim:] == mask.shape:
+        return arr[..., mask].ravel()
+    return arr
+
+
+def _spain_mask(ds, sp):
+    """Mascara (y, x) del territorio de estudio, submuestreada igual que los datos.
+
+    Sin ella los momentos se calculan sobre toda la rejilla: el 54% es mar o pais
+    vecino, y las variables estaticas si tienen valores ahi (elevacion 0, poblacion
+    0, is_waterbody 1). Medido: is_waterbody sale con media 0,410 en vez de 0,006
+    (5,05 sigma de desvio) y NDVI 0,616 en vez de 0,423. Es el mismo error
+    conceptual que F-01 en el muestreo, aplicado a la normalizacion. [R30]
+    """
+    if "is_spain" not in ds.data_vars:
+        raise KeyError("is_spain no esta en el datacubo: no se puede acotar el dominio")
+    return ds["is_spain"].isel(y=slice(None, None, sp), x=slice(None, None, sp)).values > 0.5
+
+
 def _read_temporal(ds, name, t_slice, sp):
     return ds[name].isel(time=t_slice,
                          y=slice(None, None, sp),
@@ -104,6 +132,9 @@ def compute_stats(ds, feature_vars,
     print(f"   stride temporal={t_slice.step} → {n_time_used} timesteps; "
           f"stride espacial={sp} → {n_y}×{n_x} px por frame\n")
 
+    mask = _spain_mask(ds, sp)
+    print(f"   dominio: {mask.sum():,} px de {mask.size:,} tras la mascara is_spain")
+
     stats = {}
     for var in feature_vars:
         print(f"  {var:40s} ", end='', flush=True)
@@ -124,6 +155,7 @@ def compute_stats(ds, feature_vars,
             print("no disponible, skip")
             continue
 
+        vals = _apply_mask(vals, mask)
         mean = float(np.nanmean(vals))
         std = float(np.nanstd(vals))
         if not np.isfinite(mean) or not np.isfinite(std) or std <= 0.0:
