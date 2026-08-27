@@ -1,0 +1,46 @@
+📂 Abriendo /Volumes/Crucial X9 Pro For Mac/TFG/iberfire/data/IberFire.nc
+   Recorte temporal: hasta 2020 inclusive (4780 timesteps)
+⚙️  Computando stats para 34 vars (300 timesteps, stride espacial 4)
+   stride temporal=15 -> 319 timesteps; stride espacial=4 -> 230x297 px por frame
+
+   dominio: 31,166 px de 68,310 tras la mascara is_spain
+  elevation_mean                           mean= 686.2649  std= 401.4339
+  slope_mean                               mean= 8.0222  std= 6.5383
+  CLC_2018_forest_proportion               mean= 0.2170  std= 0.3139
+  CLC_2018_scrub_proportion                mean= 0.2502  std= 0.3183
+  CLC_2018_agricultural_proportion         mean= 0.4823  std= 0.4048
+  CLC_2018_urban_fabric_proportion         mean= 0.0147  std= 0.0810
+  CLC_2018_artificial_proportion           mean= 0.0250  std= 0.1103
+  CLC_2018_industrial_proportion           mean= 0.0069  std= 0.0518
+  CLC_2018_mine_proportion                 mean= 0.0022  std= 0.0275
+  dist_to_roads_mean                       mean= 0.7542  std= 0.4875
+  dist_to_railways_mean                    mean= 0.1494  std= 0.1217
+  dist_to_waterways_mean                   mean= 1.0678  std= 0.6296
+  popdens_2020                             mean= 2.2087  std= 1.5515
+  is_natura2000                            mean= 0.3633  std= 0.4810
+  t2m_mean                                 mean= 13.6657  std= 7.5955
+  t2m_max                                  mean= 18.8238  std= 8.4994
+  t2m_range                                mean= 10.0451  std= 3.8126
+  RH_min                                   mean= 46.0908  std= 19.2181
+  RH_max                                   mean= 86.3746  std= 12.9662
+  wind_speed_mean                          mean= 2.4164  std= 1.2240
+  wind_speed_max                           mean= 3.7671  std= 1.6405
+  wind_direction_mean                      
+    wind_direction_mean_sin                mean=-0.1405  std= 0.7240
+    wind_direction_mean_cos                mean= 0.0306  std= 0.6746
+  wind_direction_at_max_speed              
+    wind_direction_at_max_speed_sin        mean=-0.1556  std= 0.7189
+    wind_direction_at_max_speed_cos        mean= 0.0303  std= 0.6768
+  surface_pressure_mean                    mean= 938.7866  std= 38.9545
+  total_precipitation_mean                 mean= 0.8933  std= 2.2795
+  NDVI                                     mean= 0.4235  std= 0.1677
+  SWI_001                                  mean= 32.5423  std= 21.7088
+  SWI_020                                  mean= 32.9612  std= 16.9856
+  FWI                                      mean= 14.9395  std= 16.7962
+  LST                                      mean= 286.5153  std= 9.7201
+  is_holiday                               mean= 0.3120  std= 0.4633
+  is_weekend                               mean= 0.2884  std= 0.4530
+  day_of_year_sin                          mean=-0.0025  std= 0.7051
+  day_of_year_cos                          mean= 0.0072  std= 0.7091
+
+✅ Guardado en /Volumes/Crucial X9 Pro For Mac/TFG/iberfire/data/processed/ignition_stats.json (36/36 canales cubiertos)
