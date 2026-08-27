@@ -59,6 +59,10 @@ def main():
         ds_meta = xr.open_dataset(config.DATACUBE_PATH)
         all_years = sorted(list(set(pd.to_datetime(ds_meta.time.values).year)))
         print(f"📅 Años disponibles en Datacube: {all_years}")
+        # Máscara territorial: sin ella los negativos se muestrean sobre mar y
+        # países vecinos, haciendo la clase negativa trivialmente separable. [F-01]
+        spain_mask = ds_meta["is_spain"].values > 0.5
+        print(f"   Máscara territorial: {spain_mask.sum():,} celdas de {spain_mask.size:,}")
         ds_meta.close()
     except FileNotFoundError:
         print(f"❌ Error: No se encontró el archivo {config.DATACUBE_PATH}")
@@ -207,7 +211,7 @@ def main():
                     samples_val=samples_val_limit,
                     samples_test=samples_val_limit,
                     balance_ratios=balance_ratios,
-                    spatial_masks=None,
+                    spatial_masks={k: spain_mask for k in current_splits},
                     max_fires_per_day=max_fires
                 )
                 

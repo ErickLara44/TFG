@@ -92,9 +92,17 @@ class IgnitionDataset(Dataset):
     Salida:
       - y: [1] (0=no fuego, 1=fuego en el centro del parche en t+1)
     """
+    # Umbrales de física de ignición. Se aplican POR IGUAL a positivos y
+    # negativos: filtrar solo los positivos introducía un sesgo de selección
+    # condicionado a la etiqueta (la clase positiva vivía dentro de la región
+    # del filtro y la negativa no), lo que hacía trivialmente separables
+    # ambas clases con las mismas variables de entrada. [F-02]
+    PHYSICS_RULES = (("FWI", "ge", 1.0), ("SWI_001", "le", 80.0), ("RH_min", "le", 90.0))
+
     def __init__(self, datacube, time_indices, temporal_context=3, mode="convlstm",
                  feature_vars=None, patch_size=64, samples_per_epoch=1000,
-                 balance_ratio=2.0, spatial_mask=None, max_fires_per_day=10):
+                 balance_ratio=2.0, spatial_mask=None, max_fires_per_day=10,
+                 apply_physics_filter=True):
         self.datacube = datacube
         self.valid_time_indices = [t['time_index'] for t in time_indices] # Lista plana de tiempos válidos
         self.temporal_context = temporal_context
@@ -103,7 +111,19 @@ class IgnitionDataset(Dataset):
         self.patch_size = patch_size
         self.samples_per_epoch = samples_per_epoch
         self.balance_ratio = balance_ratio # Ratio neg/pos
+
+        if spatial_mask is None:
+            raise ValueError(
+                "spatial_mask es obligatorio. Sin él, los negativos se muestrean sobre "
+                "toda la rejilla y el 54 % cae en mar o fuera de España, lo que hace "
+                "la clase negativa trivialmente separable. [F-01] "
+                "Usa: ds['is_spain'].values > 0.5"
+            )
+        expected = (datacube.sizes["y"], datacube.sizes["x"])
+        if spatial_mask.shape != expected:
+            raise ValueError(f"spatial_mask debe tener forma {expected}, no {spatial_mask.shape}")
         self.spatial_mask = spatial_mask  # Máscara 2D (True=Valid, False=Invalid)
+        self.apply_physics_filter = apply_physics_filter
         self.max_fires_per_day = max_fires_per_day
 
         # Pre-calcular variables virtuales de calendario (is_weekend, doy_sin, doy_cos)
@@ -141,6 +161,43 @@ class IgnitionDataset(Dataset):
             'day_of_year_cos': np.cos(two_pi * doy / 365.25).astype(np.float32),
         }
 
+    def _physics_mask(self, chunks: dict, local_idx: int, shape) -> np.ndarray:
+        """Máscara booleana vectorizada de píxeles físicamente compatibles con ignición.
+
+        Se aplica por igual a positivos y negativos: ver PHYSICS_RULES. [F-02]
+        """
+        if not self.apply_physics_filter:
+            return np.ones(shape, dtype=bool)
+
+        mask = np.ones(shape, dtype=bool)
+        for var, op, threshold in self.PHYSICS_RULES:
+            arr = chunks.get(var)
+            if arr is None:
+                continue
+            frame = arr[local_idx]
+            mask &= (frame >= threshold) if op == "ge" else (frame <= threshold)
+        return mask
+
+    def _point_passes_physics(self, t: int, y: int, x: int) -> bool:
+        """Versión puntual (escalar) de `_physics_mask`, para el bucle de rechazo
+        de negativos. Debe coincidir exactamente con `_physics_mask`: mismas
+        variables, mismo sentido de comparación, mismos umbrales (PHYSICS_RULES
+        es la fuente única de verdad para ambas). [F-02]
+        """
+        if not self.apply_physics_filter:
+            return True
+        for var, op, threshold in self.PHYSICS_RULES:
+            if var not in self.datacube:
+                continue
+            v = float(self.datacube[var].isel(time=t, y=y, x=x).values)
+            if np.isnan(v):
+                return False
+            if op == "ge" and v < threshold:
+                return False
+            if op == "le" and v > threshold:
+                return False
+        return True
+
     def _generate_spatial_samples(self):
         """
         Genera una lista de muestras (t, y, x) balanceadas.
@@ -149,6 +206,10 @@ class IgnitionDataset(Dataset):
         2. Muestrear aleatoriamente píxeles sin fuego.
         """
         print("📍 Generando muestras espaciales...")
+        # Único generador semillado para todo el muestreo (positivos, negativos
+        # y shuffle final): reproducibilidad — regenerar el dataset debe dar el
+        # mismo resultado. Prohibido usar la API global np.random.*.
+        rng = np.random.default_rng(42)
         fire_samples = []
         # Set de (t_target, y, x) con fuego REAL (sin filtro físico) para rechazar negativos.
         # Clave: spec "no-fire instances que no interfieran con fire instances".
@@ -201,6 +262,8 @@ class IgnitionDataset(Dataset):
             if 'RH_min' in self.datacube:
                  rh_chunk = self.datacube["RH_min"].isel(time=slice(t_start_read, t_end_read)).values
 
+            chunks = {"FWI": fwi_chunk, "SWI_001": swi_chunk, "RH_min": rh_chunk}
+
             for t in chunk_indices:
                 t_target = t + 1
                 if t_target >= len(self.datacube.time):
@@ -219,29 +282,19 @@ class IgnitionDataset(Dataset):
                     for yy, xx in zip(ys_raw, xs_raw):
                         raw_fire_coords.add((t_target, int(yy), int(xx)))
 
-                    # 2. Aplicar Filtros Físicos Vectorizados
+                    # 2. Aplicar Filtros Físicos Vectorizados (misma regla que los
+                    # negativos: PHYSICS_RULES via self._physics_mask). [F-02]
+                    # Y restringir a territorio español (self.spatial_mask). [F-01]
                     if np.sum(fire_mask) > 0:
-                        physics_mask = np.ones_like(fire_mask, dtype=bool)
-                        
-                        # Filtro FWI >= 1.0 (Si hay FWI, el fuego debe tener riesgo mínimo)
-                        if fwi_chunk is not None:
-                            physics_mask &= (fwi_chunk[local_idx] >= 1.0)
-                            
-                        # Filtro Suelo Empapado SWI <= 80%
-                        if swi_chunk is not None:
-                            physics_mask &= (swi_chunk[local_idx] <= 80.0)
-                            
-                        # Filtro Humedad Extrema RH <= 90%
-                        if rh_chunk is not None:
-                             physics_mask &= (rh_chunk[local_idx] <= 90.0)
-                             
-                        # Combina Fuego Real + Física Posible
-                        valid_fire_mask = fire_mask & physics_mask
-                        
+                        physics_ok = self._physics_mask(
+                            chunks, local_idx, fire_mask.shape
+                        )
+                        valid_fire_mask = fire_mask & physics_ok & self.spatial_mask
+
                         # Extraer coordenadas válidas
                         ys, xs = np.where(valid_fire_mask)
                         n_fires = len(ys)
-                        
+
                         if n_fires > 0:
                             # Submuestreo (Max fires per day)
                             limit = self.max_fires_per_day
@@ -250,13 +303,8 @@ class IgnitionDataset(Dataset):
                             else:
                                 n_sample = min(n_fires, limit)
 
-                            indices = np.random.choice(n_fires, size=n_sample, replace=False)
+                            indices = rng.choice(n_fires, size=n_sample, replace=False)
                             for idx in indices:
-                                # Comprobar máscara espacial (Zona de interés)
-                                if self.spatial_mask is not None:
-                                     if not self.spatial_mask[ys[idx], xs[idx]]:
-                                         continue
-                                
                                 fire_samples.append({
                                     "time_index": t,
                                     "y": ys[idx],
@@ -274,74 +322,53 @@ class IgnitionDataset(Dataset):
             n_fire = 100
         
         # 2. Generar muestras negativas (No fuego)
-        # Muestreamos aleatoriamente del espacio-tiempo válido
+        # Muestreamos aleatoriamente del espacio-tiempo válido, restringido al
+        # territorio español (self.spatial_mask, obligatorio) [F-01] y sometido
+        # al MISMO filtro físico que los positivos (_point_passes_physics). [F-02]
         n_neg = int(n_fire * self.balance_ratio)
-        # Si samples_per_epoch está definido, ajustamos
-        if self.samples_per_epoch > 0:
-            # Intentar respetar el total solicitado manteniendo el ratio
-            # O simplemente llenar hasta samples_per_epoch
-            pass 
 
-        no_fire_samples = []
         H, W = self.datacube.sizes['y'], self.datacube.sizes['x']
-        
-        # Mapa de validez para sampling negativo
-        valid_map = np.ones((H, W), dtype=bool)
-        if self.spatial_mask is not None:
-             if self.spatial_mask.shape == (H, W):
-                 valid_map = valid_map & self.spatial_mask
-        
-        valid_y, valid_x = np.where(valid_map)
-        if len(valid_y) == 0:
-            # Fallback
-            valid_y, valid_x = np.where(np.ones((H, W), dtype=bool))
+        valid_y, valid_x = np.where(self.spatial_mask)
         n_valid = len(valid_y)
 
-        # Rechazo por solape: reintenta si el candidato coincide con un fuego real.
-        max_attempts_per_neg = 50
-        rejected_overlap = 0
-        for _ in range(n_neg):
-            accepted = False
-            for _attempt in range(max_attempts_per_neg):
-                t = int(np.random.choice(self.valid_time_indices))
-                idx_pixel = np.random.randint(0, n_valid)
-                y = int(valid_y[idx_pixel])
-                x = int(valid_x[idx_pixel])
-                t_target = t + 1
+        no_fire_samples = []
+        attempts = 0
+        max_attempts = n_neg * 50
 
-                if (t_target, y, x) in raw_fire_coords:
-                    rejected_overlap += 1
+        if n_valid == 0:
+            print("   ⚠️ spatial_mask no tiene celdas válidas: no se pueden generar negativos.")
+        else:
+            while len(no_fire_samples) < n_neg and attempts < max_attempts:
+                attempts += 1
+                t = int(rng.choice(self.valid_time_indices))
+                t_target = t + 1
+                if t_target >= len(self.datacube.time):
                     continue
 
-                no_fire_samples.append({
-                    "time_index": t,
-                    "y": y,
-                    "x": x,
-                    "label": 0.0
-                })
-                accepted = True
-                break
+                idx_pixel = int(rng.integers(0, n_valid))
+                y, x = int(valid_y[idx_pixel]), int(valid_x[idx_pixel])
 
-            if not accepted:
-                # Tras N reintentos, aceptamos el último candidato (eventos raros)
-                no_fire_samples.append({
-                    "time_index": t,
-                    "y": y,
-                    "x": x,
-                    "label": 0.0
-                })
+                if (t_target, y, x) in raw_fire_coords:
+                    continue
+                if not self._point_passes_physics(t_target, y, x):
+                    continue
 
-        if rejected_overlap > 0:
-            print(f"   🚫 {rejected_overlap} candidatos negativos rechazados por solape con fuego real.")
-            
+                no_fire_samples.append(
+                    {"time_index": t, "y": y, "x": x, "label": 0.0}
+                )
+
+        if len(no_fire_samples) < n_neg:
+            print(f"   ⚠️ Solo {len(no_fire_samples)}/{n_neg} negativos tras {attempts} intentos")
+
         # Combinar
         all_samples = fire_samples + no_fire_samples
-        np.random.shuffle(all_samples)
-        
-        # Recortar al límite solicitado si es necesario
-        if self.samples_per_epoch is not None and len(all_samples) > self.samples_per_epoch:
+        rng.shuffle(all_samples)
+
+        # Recortar al límite solicitado si es necesario. samples_per_epoch=0
+        # (o None) significa "sin límite": no truncar a una lista vacía.
+        if self.samples_per_epoch and len(all_samples) > self.samples_per_epoch:
             all_samples = all_samples[:self.samples_per_epoch]
-            
+
         return all_samples
 
     def __len__(self):
