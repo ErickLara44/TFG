@@ -12,6 +12,7 @@ import httpx
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from src.config import DATACUBE_PATH
 from src.api.fwi import compute_fwi
+from src.paths import processed_dir
 
 # Globals
 __datacube = None
@@ -19,8 +20,8 @@ __transformer_to_3035 = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:3035", al
 __transformer_to_4326 = pyproj.Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
 __scaler = None
 
-SCALER_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "scaler.pkl"
-IGNITION_STATS_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "iberfire_normalization_stats.pkl"
+SCALER_PATH = processed_dir() / "scaler.pkl"
+IGNITION_STATS_PATH = processed_dir() / "iberfire_normalization_stats.pkl"
 
 # --- DEFINICIONES DE CANALES (Mapping Oficial del Entrenamiento) ---
 

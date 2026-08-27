@@ -41,12 +41,12 @@ def main():
     print(f"   Modo 'A TOPE' (All Fires): {args.all_fires}")
     print(f"📂 Datacube Source: {config.DATACUBE_PATH}")
     
-    output_dir_base = config.DATA_DIR / "processed" / f"patches_{args.split}"
+    output_dir_base = config.PROCESSED_DIR / f"patches_{args.split}"
     if args.split == "spatial":
-        output_dir_base = config.DATA_DIR / "processed" / f"patches_{args.split}_{args.region}"
-    
+        output_dir_base = config.PROCESSED_DIR / f"patches_{args.split}_{args.region}"
+
     if args.all_fires:
-        output_dir_base = config.DATA_DIR / "processed" / f"patches_{args.split}_FULL"
+        output_dir_base = config.PROCESSED_DIR / f"patches_{args.split}_FULL"
     
     # Limpiar directorio previo para evitar mezclas
     if output_dir_base.exists():

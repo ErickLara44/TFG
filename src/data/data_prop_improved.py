@@ -7,10 +7,11 @@ import hashlib
 from tqdm import tqdm
 from src.data.data_ignition_improved import IgnitionDataset
 from src.features import SPREAD_FEATURES as DEFAULT_FEATURE_VARS
+from src.paths import processed_dir
 
 # Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
 # Se generan con scripts/compute_spread_stats.py a partir del datacube.
-DEFAULT_STATS_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "spread_stats.json"
+DEFAULT_STATS_PATH = processed_dir() / "spread_stats.json"
 
 def load_default_stats(stats_path=None):
     """
