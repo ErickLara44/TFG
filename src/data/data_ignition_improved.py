@@ -9,6 +9,7 @@ from pathlib import Path
 from src.features import (
     IGNITION_FEATURES as DEFAULT_FEATURE_VARS,
     CALENDAR_FEATURES as VIRTUAL_TIME_VARS,
+    IGNITION_CHANNELS,
     REGISTRY,
     Transform,
     apply_transform,
@@ -577,6 +578,53 @@ class IgnitionDataset(Dataset):
         }
 
 
+# Índices de los pares (sin, cos) que hay que transformar junto con el parche.
+_ANGLE_PAIRS = tuple(
+    (IGNITION_CHANNELS.index(f"{name}_sin"), IGNITION_CHANNELS.index(f"{name}_cos"))
+    for name, feat in REGISTRY.items()
+    if feat.transform is Transform.CIRCULAR_DEG
+    and f"{name}_sin" in IGNITION_CHANNELS
+)
+
+
+def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> torch.Tensor:
+    """Flip y rotación del parche, transformando también los canales direccionales.
+
+    Girar la geometría sin girar el ángulo del viento produce muestras físicamente
+    imposibles. El pipeline de propagación ya lo hacía bien; el de ignición no. [F-09]
+
+    Convención de canales: sin -> componente x (este), cos -> componente y (norte).
+    """
+    out = x
+    if flip_x:
+        out = torch.flip(out, dims=[-1])
+    if flip_y:
+        out = torch.flip(out, dims=[-2])
+    if k_rot:
+        out = torch.rot90(out, k_rot, dims=[-2, -1])
+
+    if not _ANGLE_PAIRS:
+        return out
+
+    out = out.clone()
+    for i_sin, i_cos in _ANGLE_PAIRS:
+        s = out[:, i_sin].clone()
+        c = out[:, i_cos].clone()
+
+        if flip_x:
+            s = -s
+        if flip_y:
+            c = -c
+        for _ in range(k_rot % 4):
+            # rot90 en (y, x) con y hacia abajo: (s, c) -> (-c, s)
+            s, c = -c, s
+
+        out[:, i_sin] = s
+        out[:, i_cos] = c
+
+    return out
+
+
 class PrecomputedIgnitionDataset(Dataset):
     """
     Dataset optimizado que lee parches pre-calculados desde disco (.pt).
@@ -590,6 +638,7 @@ class PrecomputedIgnitionDataset(Dataset):
         self.stats = stats
         self.augment = augment
         self.return_meta = return_meta
+        self._rng = np.random.default_rng(42)
 
         # Verificar que existen los archivos
         if not self.patches_dir.exists():
@@ -620,14 +669,13 @@ class PrecomputedIgnitionDataset(Dataset):
 
         # 3. Data Augmentation
         if self.augment:
-            import random
-            if random.random() > 0.5:
-                x = torch.flip(x, dims=[-1])
-            if random.random() > 0.5:
-                x = torch.flip(x, dims=[-2])
-            k = random.randint(0, 3)
-            if k > 0:
-                x = torch.rot90(x, k, dims=[-2, -1])
+            rng = self._rng
+            x = augment_patch(
+                x,
+                flip_x=bool(rng.random() > 0.5),
+                flip_y=bool(rng.random() > 0.5),
+                k_rot=int(rng.integers(0, 4)),
+            )
 
         # Ajustar dimensiones según modo
         if self.mode == "cnn":
