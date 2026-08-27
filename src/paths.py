@@ -12,19 +12,30 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+PROCESSED_DIR_ENV = "IBERFIRE_PROCESSED_DIR"
+
 # Carga .env aqui y no solo en config.py. Un proceso lanzado en background que no
 # heredara la variable exportada resolvia al disco interno, que tiene 2,6 GB libres
 # frente a los 35-90 GB que ocupan los parches. Paso de verdad: una ejecucion de
 # compute_ignition_stats escribio en el disco equivocado. dotenv es una dependencia
 # externa, no un modulo del proyecto, asi que no rompe la regla de cero imports
 # internos de este archivo. [R26]
+_ENV_FILE = PROJECT_ROOT / ".env"
 try:
     from dotenv import load_dotenv
-    load_dotenv(PROJECT_ROOT / ".env")
-except ImportError:
-    pass
+except ImportError:  # pragma: no cover - depende del entorno
+    if _ENV_FILE.exists():
+        # Arreglar un fallo silencioso con otro fallo silencioso no vale. Si hay un
+        # .env que declara donde viven 40 GB de datos y no se puede leer, el proceso
+        # tiene que pararse, no seguir con el destino equivocado. [R28]
+        raise RuntimeError(
+            f"Existe {_ENV_FILE} pero python-dotenv no esta instalado, asi que su "
+            "configuracion no se esta aplicando. Instala python-dotenv o exporta "
+            f"{PROCESSED_DIR_ENV} y DATACUBE_PATH a mano."
+        )
+else:
+    load_dotenv(_ENV_FILE)
 
-PROCESSED_DIR_ENV = "IBERFIRE_PROCESSED_DIR"
 
 
 def processed_dir() -> Path:

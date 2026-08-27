@@ -20,6 +20,7 @@ import xarray as xr
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.data.data_prop_improved import DEFAULT_FEATURE_VARS, DEFAULT_STATS_PATH
+from src.features import SPREAD_CHANNELS
 
 DEFAULT_N_TIME_SAMPLES = 200   # suficiente para mean/std estables con spatial stride
 DEFAULT_SPATIAL_STRIDE = 4     # 1 de cada 16 píxeles (920x1188 → 230x297 ≈ 68k puntos/frame)
@@ -91,7 +92,8 @@ def _compute_virtual(var, ds, t_slice, sp):
 
 def compute_stats(ds, feature_vars,
                   n_time_samples=DEFAULT_N_TIME_SAMPLES,
-                  spatial_stride=DEFAULT_SPATIAL_STRIDE):
+                  spatial_stride=DEFAULT_SPATIAL_STRIDE,
+                  strict=True):
     n_time = ds.sizes['time']
     t_slice = _time_slice(n_time, n_time_samples)
     sp = max(1, int(spatial_stride))
@@ -111,14 +113,24 @@ def compute_stats(ds, feature_vars,
             vals = _read_temporal(ds, var, t_slice, sp) if 'time' in da.dims else _read_static(ds, var, sp)
         else:
             vals = _compute_virtual(var, ds, t_slice, sp)
-            if vals is None:
-                print("⚠️  no disponible, skip")
-                continue
+
+        if vals is None:
+            msg = f"{var} no esta disponible en el datacubo"
+            if strict:
+                raise KeyError(
+                    f"{msg} y --strict esta activo. Las estadisticas quedarian "
+                    "incompletas y la normalizacion fallaria en silencio. [V-08]"
+                )
+            print("no disponible, skip")
+            continue
 
         mean = float(np.nanmean(vals))
         std = float(np.nanstd(vals))
-        if not np.isfinite(mean) or not np.isfinite(std):
-            print(f"⚠️  valores no finitos (mean={mean}, std={std}), skip")
+        if not np.isfinite(mean) or not np.isfinite(std) or std <= 0.0:
+            msg = f"{var}: mean={mean}, std={std} no sirve para normalizar"
+            if strict:
+                raise ValueError(msg)
+            print(f"{msg}, skip")
             continue
         stats[var] = {'mean': mean, 'std': std}
         print(f"mean={mean: .4f}  std={std: .4f}")
@@ -134,16 +146,32 @@ def main():
                         help=f'Número de timesteps a muestrear (default {DEFAULT_N_TIME_SAMPLES})')
     parser.add_argument('--spatial-stride', type=int, default=DEFAULT_SPATIAL_STRIDE,
                         help=f'Stride espacial para subsample (default {DEFAULT_SPATIAL_STRIDE})')
+    parser.add_argument('--end-year', type=int, default=2020,
+                        help='ultimo anyo incluido (debe coincidir con el fin de train)')
+    parser.add_argument('--no-strict', dest='strict', action='store_false',
+                        help='no falla si una variable del registro no se puede calcular')
+    parser.set_defaults(strict=True)
     args = parser.parse_args()
 
     print(f"📂 Abriendo {args.datacube}")
     ds = xr.open_dataset(args.datacube)
 
+    # Solo anyos de train: usar el datacubo entero metia los momentos de 2023-2024,
+    # que son el conjunto de test, en la normalizacion. [F-08]
+    ds = ds.sel(time=slice(None, f"{args.end_year}-12-31"))
+    print(f"   Recorte temporal: hasta {args.end_year} inclusive ({ds.sizes['time']} timesteps)")
+
     print(f"⚙️  Computando stats para {len(DEFAULT_FEATURE_VARS)} vars "
           f"({args.samples} timesteps, stride espacial {args.spatial_stride})")
     stats = compute_stats(ds, DEFAULT_FEATURE_VARS,
                           n_time_samples=args.samples,
-                          spatial_stride=args.spatial_stride)
+                          spatial_stride=args.spatial_stride,
+                          strict=args.strict)
+
+    if args.strict:
+        faltan = sorted(set(SPREAD_CHANNELS) - set(stats))
+        if faltan:
+            raise SystemExit(f"Las estadisticas no cubren el registro. Faltan: {faltan}.")
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
