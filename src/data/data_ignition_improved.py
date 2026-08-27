@@ -595,6 +595,9 @@ def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> to
 
     Convención de canales: sin -> componente x (este), cos -> componente y (norte).
     """
+    if not flip_x and not flip_y and not k_rot:
+        return x
+
     out = x
     if flip_x:
         out = torch.flip(out, dims=[-1])
@@ -660,14 +663,13 @@ class PrecomputedIgnitionDataset(Dataset):
         if torch.isnan(x).any():
             x = torch.nan_to_num(x, nan=0.0)
 
-        # 2. Normalización
-        if self.stats is not None:
-            # stats['mean'] es (C,) -> expandir a (1, C, 1, 1)
-            mean = torch.as_tensor(self.stats['mean'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
-            std = torch.as_tensor(self.stats['std'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
-            x = (x - mean) / std
-
-        # 3. Data Augmentation
+        # 2. Data Augmentation
+        # La augmentacion va ANTES de normalizar: niega valores (s=-s, c=-c,
+        # (s,c)->(-c,s)) y eso solo es correcto sobre sin/cos reales en [-1,1].
+        # Sobre (v-mean)/std no equivale: con mean=-0.1585 y std=0.7228, un rumbo
+        # de 90 grados da -1.1642 por el camino correcto y -1.6029 negando el valor
+        # ya normalizado. El resto de canales conmuta, porque flip y rot no mezclan
+        # canales y la normalizacion es por canal. [R32]
         if self.augment:
             rng = self._rng
             x = augment_patch(
@@ -676,6 +678,13 @@ class PrecomputedIgnitionDataset(Dataset):
                 flip_y=bool(rng.random() > 0.5),
                 k_rot=int(rng.integers(0, 4)),
             )
+
+        # 3. Normalización
+        if self.stats is not None:
+            # stats['mean'] es (C,) -> expandir a (1, C, 1, 1)
+            mean = torch.as_tensor(self.stats['mean'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
+            std = torch.as_tensor(self.stats['std'], dtype=x.dtype, device=x.device).view(1, -1, 1, 1)
+            x = (x - mean) / std
 
         # Ajustar dimensiones según modo
         if self.mode == "cnn":

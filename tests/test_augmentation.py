@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 
 from src.data.data_ignition_improved import augment_patch
@@ -46,3 +47,38 @@ def test_identity_augmentation_is_a_noop():
     x, _, _ = _patch_with_direction(37.0)
     out = augment_patch(x, flip_x=False, flip_y=False, k_rot=0)
     assert torch.equal(out, x)
+
+
+def test_combined_flips_and_rotation_compose_correctly():
+    """flip_x + flip_y + rot90 sobre un rumbo de 37 grados. La composicion es
+    correcta porque el codigo aplica las tres al angulo en el mismo orden que a la
+    geometria; sin test, invertir ese orden pasaria inadvertido."""
+    x, i_sin, i_cos = _patch_with_direction(37.0)
+    out = augment_patch(x, flip_x=True, flip_y=True, k_rot=1)
+
+    rad = np.deg2rad(37.0)
+    assert out[0, i_sin, 0, 0].item() == pytest.approx(float(np.cos(rad)), abs=1e-5)
+    assert out[0, i_cos, 0, 0].item() == pytest.approx(float(-np.sin(rad)), abs=1e-5)
+
+
+def test_augment_then_normalize_matches_normalizing_the_augmented_raw():
+    """Negar un valor ya normalizado no equivale a normalizar el valor negado.
+    Con mean != 0 las dos rutas divergen, y la fisica esta en la cruda. [R32]
+
+    Constantes tomadas de data/processed/ignition_stats.json
+    (wind_direction_mean_sin: mean=-0.15852878987789154, std=0.7228361368179321).
+    """
+    i_sin = F.IGNITION_CHANNELS.index("wind_direction_mean_sin")
+    mean, std = -0.15852878987789154, 0.7228361368179321
+
+    raw = torch.zeros(3, F.N_IGNITION_CHANNELS, 4, 4)
+    raw[:, i_sin] = 1.0  # rumbo 90 grados
+
+    # Camino correcto: augmentar la cruda, luego normalizar.
+    correcto = (augment_patch(raw, flip_x=True, flip_y=False, k_rot=0)[0, i_sin, 0, 0] - mean) / std
+    # Camino incorrecto: normalizar primero, luego augmentar (niega el valor ya normalizado).
+    incorrecto = augment_patch((raw - mean) / std, flip_x=True, flip_y=False, k_rot=0)[0, i_sin, 0, 0]
+
+    assert correcto == pytest.approx(-1.1642, abs=1e-3)
+    assert not np.isclose(float(correcto), float(incorrecto), atol=1e-2), \
+        "si estos coinciden, el test no esta midiendo el problema"
