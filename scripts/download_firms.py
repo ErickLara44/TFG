@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.paths import processed_dir
 
 API = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+STATUS = "https://firms.modaps.eosdis.nasa.gov/mapserver/mapkey_status/"
 BBOX = "-10,35,5,44"          # oeste,sur,este,norte — el mismo recuadro que valida la API
 MAX_WINDOW = 5                # limite duro de la API
 SOURCE_START = {              # primera fecha con datos de cada fuente
@@ -64,10 +65,46 @@ def _windows(start, end, size=MAX_WINDOW):
         cur += timedelta(days=size)
 
 
+def cupo(map_key, session):
+    """Transacciones consumidas y limite, o (None, None) si no se puede saber.
+
+    El limite NO se cuenta en peticiones sino en transacciones, y una peticion
+    de area consume del orden de diez. Medido: 495 ventanas agotaron las 5.000
+    del intervalo. Sin consultar esto, el ritmo se elige a ciegas.
+    """
+    try:
+        d = session.get(STATUS, params={"MAP_KEY": map_key}, timeout=30).json()
+        return int(d["current_transactions"]), int(d["transaction_limit"])
+    except Exception:
+        return None, None
+
+
+def esperar_cupo(map_key, session, margen=300, max_espera=900):
+    """Bloquea hasta que quede sitio en la ventana de 10 minutos."""
+    t0 = time.time()
+    while time.time() - t0 < max_espera:
+        usado, limite = cupo(map_key, session)
+        if usado is None:
+            time.sleep(60)
+            return
+        if usado < limite - margen:
+            return
+        restan = int(max_espera - (time.time() - t0))
+        print(f"    cupo {usado}/{limite}: esperando 60s (quedan {restan}s de margen)")
+        time.sleep(60)
+
+
 def fetch(map_key, source, day, ndays, session, retries=4):
     url = f"{API}/{map_key}/{source}/{BBOX}/{ndays}/{day.isoformat()}"
     for attempt in range(retries):
         r = session.get(url, timeout=120)
+        # El limite de transacciones llega como 400 con el motivo en el cuerpo,
+        # no como 429. Tratarlo como error de cliente aborta la descarga a
+        # mitad; es una espera, no un fallo. [R48]
+        if r.status_code == 400 and "transaction limit" in r.text.lower():
+            print(f"    limite de transacciones alcanzado en {day}")
+            esperar_cupo(map_key, session)
+            continue
         if r.status_code == 200:
             text = r.text.strip()
             # La API devuelve texto plano (no un 4xx) cuando rechaza la peticion.
@@ -131,6 +168,8 @@ def main():
         if destino.exists():
             continue
         ndays = (b - a).days + 1
+        if nuevas and nuevas % 50 == 0:
+            esperar_cupo(map_key, session)
         texto = fetch(map_key, args.source, a, ndays, session)
         destino.write_text(texto)
         nuevas += 1
