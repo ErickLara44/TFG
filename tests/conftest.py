@@ -38,7 +38,7 @@ DYNAMIC_VARS = [
     "total_precipitation_mean",
     "NDVI", "FAPAR", "LAI",
     "SWI_001", "SWI_005", "SWI_010", "SWI_020",
-    "FWI", "LST", "is_holiday", "is_fire", "is_near_fire",
+    "FWI", "LST", "is_holiday", "is_fire_firms", "is_near_fire",
 ]
 
 # Rangos plausibles para que el datacubo sintético pase validate_datacube.
@@ -65,7 +65,7 @@ _RANGES = {
 def _fill(rng, name, shape):
     if name.endswith("_proportion"):
         return rng.uniform(0.0, 1.0, shape).astype(np.float32)
-    if name in ("is_waterbody", "is_natura2000", "is_holiday", "is_fire",
+    if name in ("is_waterbody", "is_natura2000", "is_holiday", "is_fire_firms",
                 "is_near_fire", "is_spain", "is_sea"):
         return (rng.random(shape) < 0.1).astype(np.float32)
     if name == "AutonomousCommunities":
@@ -108,7 +108,7 @@ def synthetic_datacube():
     ds["RH_min"] = rh_lo
     ds["RH_max"] = rh_hi
     ds["RH_range"] = rh_hi - rh_lo
-    ds["is_fire"] = ds["is_fire"] * ds["is_spain"]
+    ds["is_fire_firms"] = ds["is_fire_firms"] * ds["is_spain"]
     return ds
 
 

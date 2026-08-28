@@ -99,6 +99,17 @@ def build_channel_stats_arrays(feature_vars, stats):
     }
 
 
+DEFAULT_FIRE_VAR = "is_fire_firms"
+"""Etiqueta de ignicion por defecto: anomalias termicas FIRMS.
+
+Sustituye a `is_fire` del datacubo, que no es la misma variable a lo largo del
+periodo: cambia de fuente en 2015 (la persistencia salta de ~0% a 31-71%) y en
+2020 (el marcado por hectarea quemada se triplica). Medido contra las hectareas
+de EFFIS, la misma celda quemada permanece marcada 2-3 dias antes de 2015 y
+8-9,5 dias despues de 2020. Con FIRMS el 87% de los positivos son arranques
+reales, frente al 40% de is_fire. [R49]
+"""
+
 class IgnitionDataset(Dataset):
     """
     Dataset para predicción de ignición (clasificación binaria) basado en PARCHES.
@@ -119,8 +130,19 @@ class IgnitionDataset(Dataset):
     def __init__(self, datacube, time_indices, temporal_context=3, mode="convlstm",
                  feature_vars=None, patch_size=64, samples_per_epoch=1000,
                  balance_ratio=2.0, spatial_mask=None, max_fires_per_day=10,
-                 apply_physics_filter=True):
+                 apply_physics_filter=True, fire_var=DEFAULT_FIRE_VAR):
         self.datacube = datacube
+        # Variable de PRESENCIA de fuego. El fuego nuevo se deriva de ella
+        # restando el dia anterior (ver mas abajo), no se lee de otra variable:
+        # una sola implementacion de la definicion de arranque. [R46]
+        if fire_var not in datacube:
+            raise KeyError(
+                f"'{fire_var}' no esta en el datacubo. La etiqueta de FIRMS se genera "
+                f"con scripts/build_firms_label.py y se incorpora con "
+                f"src.firms.abrir_con_etiqueta(). Variables de fuego disponibles: "
+                f"{[v for v in datacube.data_vars if 'fire' in v.lower()]}"
+            )
+        self.fire_var = fire_var
         self.valid_time_indices = [t['time_index'] for t in time_indices] # Lista plana de tiempos válidos
         self.temporal_context = temporal_context
         self.mode = mode
@@ -266,7 +288,7 @@ class IgnitionDataset(Dataset):
                 
             # Cargar chunk de datos (FUEGO + FILTROS FÍSICOS)
             # OPTIMIZACIÓN: Cargar todo de golpe para evitar lecturas lentas en bucle
-            fire_data_chunk = self.datacube["is_fire"].isel(time=slice(t_start_read, t_end_read)).values
+            fire_data_chunk = self.datacube[self.fire_var].isel(time=slice(t_start_read, t_end_read)).values
             
             # Cargar variables de filtro si existen (evita lazy loading repetido)
             fwi_chunk = None
@@ -592,7 +614,7 @@ class IgnitionDataset(Dataset):
             sample_info = self.samples[i]
             t_next = sample_info["time_index"] + 1
             if t_next < len(self.datacube.time):
-                y_map = self.datacube["is_fire"].isel(time=t_next).values
+                y_map = self.datacube[self.fire_var].isel(time=t_next).values
                 fire_areas.append(np.sum(y_map))
         
         print(f"   📐 Shape de entrada: {shapes[0]}")

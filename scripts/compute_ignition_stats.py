@@ -171,6 +171,9 @@ def main():
                         help=f'Número de timesteps a muestrear (default {DEFAULT_N_TIME_SAMPLES})')
     parser.add_argument('--spatial-stride', type=int, default=DEFAULT_SPATIAL_STRIDE,
                         help=f'Stride espacial para subsample (default {DEFAULT_SPATIAL_STRIDE})')
+    parser.add_argument('--start-year', type=int, default=2012,
+                        help='primer anyo incluido (2012: la etiqueta FIRMS empieza '
+                             'el 2012-01-20, asi que train ya no arranca en 2009)')
     parser.add_argument('--end-year', type=int, default=2020,
                         help='ultimo anyo incluido (debe coincidir con el fin de train)')
     parser.add_argument('--no-strict', dest='strict', action='store_false',
@@ -184,8 +187,8 @@ def main():
     # Las estadisticas se calculan SOLO con anyos de train. Usar el datacubo
     # entero metia momentos de primer y segundo orden de 2023-2024 en la
     # normalizacion del conjunto de test. [F-08]
-    ds = ds.sel(time=slice(None, f"{args.end_year}-12-31"))
-    print(f"   Recorte temporal: hasta {args.end_year} inclusive "
+    ds = ds.sel(time=slice(f"{args.start_year}-01-01", f"{args.end_year}-12-31"))
+    print(f"   Recorte temporal: {args.start_year}-{args.end_year} inclusive "
           f"({ds.sizes['time']} timesteps)")
 
     print(f"⚙️  Computando stats para {len(DEFAULT_FEATURE_VARS)} vars "

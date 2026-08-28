@@ -56,7 +56,7 @@ def test_physics_filter_applies_to_negatives_too(synthetic_datacube):
 def test_negatives_never_coincide_with_fire(synthetic_datacube):
     ds = synthetic_datacube
     mask = ds["is_spain"].values > 0.5
-    fire = ds["is_fire"].values > 0
+    fire = ds["is_fire_firms"].values > 0
 
     dataset = IgnitionDataset(ds, _indices(ds), spatial_mask=mask, samples_per_epoch=0)
 
@@ -95,7 +95,7 @@ def test_realized_ratio_is_exposed(synthetic_datacube):
 def _clear_fire(ds):
     """Datacubo sin ningún fuego, para colocar a mano los casos del test."""
     ds = ds.copy(deep=True)
-    ds["is_fire"].values[:] = 0
+    ds["is_fire_firms"].values[:] = 0
     # Condiciones fisicas permisivas: el test mide la definicion de positivo,
     # no el filtro fisico, que ya tiene su propia prueba.
     ds["FWI"].values[:] = 50.0
@@ -117,7 +117,7 @@ def test_a_cell_burning_two_days_counts_as_one_positive(synthetic_datacube):
 
     # La misma celda arde en tres dias consecutivos: 10, 11 y 12.
     for t in (10, 11, 12):
-        ds["is_fire"].values[t, y, x] = 1
+        ds["is_fire_firms"].values[t, y, x] = 1
 
     dataset = IgnitionDataset(
         ds, _indices(ds), spatial_mask=mask,
@@ -140,7 +140,7 @@ def test_a_new_fire_after_a_gap_counts_again(synthetic_datacube):
     y, x = np.argwhere(mask)[0]
 
     for t in (10, 11, 20):        # arde 10-11, se apaga, vuelve a arder el 20
-        ds["is_fire"].values[t, y, x] = 1
+        ds["is_fire_firms"].values[t, y, x] = 1
 
     dataset = IgnitionDataset(
         ds, _indices(ds), spatial_mask=mask,
@@ -163,14 +163,14 @@ def test_negatives_still_avoid_continuation_cells(synthetic_datacube):
     mask = ds["is_spain"].values > 0.5
     y, x = np.argwhere(mask)[0]
     for t in (10, 11, 12):
-        ds["is_fire"].values[t, y, x] = 1
+        ds["is_fire_firms"].values[t, y, x] = 1
 
     dataset = IgnitionDataset(
         ds, _indices(ds), spatial_mask=mask,
         samples_per_epoch=0, apply_physics_filter=True,
     )
 
-    fuego = ds["is_fire"].values
+    fuego = ds["is_fire_firms"].values
     for s in dataset.samples:
         if s["label"] == 0.0:
             assert fuego[s["time_index"] + 1, s["y"], s["x"]] == 0, (

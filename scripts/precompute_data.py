@@ -13,6 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
 from src import config
+from src.firms import abrir_con_etiqueta
 from src.paths import require_free_space
 from src.data.data_prop_improved import create_train_val_test_split, create_year_split, create_spatial_split
 from src.data.data_ignition_improved import create_precomputed_ignition_datasets, create_ignition_datasets # Added create_ignition_datasets
@@ -26,8 +27,8 @@ def main():
     parser.add_argument("--region", type=str, default="east", help="Región de validación para split espacial (default: east)")
     parser.add_argument("--samples_per_year", type=int, default=500, help="Muestras a generar por año/chunk para entrenamiento")
     parser.add_argument("--all_fires", action="store_true", help="Si se activa, guarda TODOS los incendios disponibles (sin límite)")
-    parser.add_argument("--start_year", type=int, default=2009, help="Año de inicio para procesar (default: 2009)")
-    parser.add_argument("--end_year", type=int, default=2022, help="Año de fin para procesar (default: 2022)")
+    parser.add_argument("--start_year", type=int, default=2012, help="Año de inicio (default 2012: la etiqueta FIRMS empieza el 2012-01-20)")
+    parser.add_argument("--end_year", type=int, default=2024, help="Año de fin para procesar (default: 2024)")
     # Ratios neg/pos por split. Default 2:1 (benchmark-style; SOTA usa 1:1 o ligero desbalance).
     parser.add_argument("--train_ratio", type=float, default=2.0, help="Ratio neg/pos en train (default: 2.0)")
     parser.add_argument("--val_ratio", type=float, default=2.0, help="Ratio neg/pos en val (default: 2.0)")
@@ -68,7 +69,7 @@ def main():
 
     # 1. Análisis preliminar de años (Lazy Load)
     try:
-        ds_meta = xr.open_dataset(config.DATACUBE_PATH)
+        ds_meta = abrir_con_etiqueta(config.DATACUBE_PATH, config.PROCESSED_DIR / 'is_fire_firms.nc')
         all_years = sorted(list(set(pd.to_datetime(ds_meta.time.values).year)))
         print(f"📅 Años disponibles en Datacube: {all_years}")
         # Máscara territorial: sin ella los negativos se muestrean sobre mar y
@@ -149,7 +150,7 @@ def main():
 
             try:
                 # Lazy load y slice
-                ds_full = xr.open_dataset(config.DATACUBE_PATH)
+                ds_full = abrir_con_etiqueta(config.DATACUBE_PATH, config.PROCESSED_DIR / 'is_fire_firms.nc')
                 
                 # Verificar si buffer existe
                 available_start = pd.to_datetime(ds_full.time.values[0])

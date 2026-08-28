@@ -147,7 +147,13 @@ def _training_tensor(datacube_path):
     import pyproj
     from src.data.data_ignition_improved import IgnitionDataset, build_channel_stats_arrays
 
-    ds = xr.open_dataset(datacube_path)
+    # Se abre igual que en produccion, con la etiqueta de FIRMS incorporada: el
+    # dataset la exige y abrir el datacubo pelado dejaria de reflejar el camino
+    # real de entrenamiento, que es justo lo que este test compara. [R49]
+    from src.firms import abrir_con_etiqueta
+    from src.paths import processed_dir
+
+    ds = abrir_con_etiqueta(datacube_path, processed_dir() / "is_fire_firms.nc")
     to_3035 = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
     x3035, y3035 = to_3035.transform(LON, LAT)
     cx = int(np.abs(ds.x.values - x3035).argmin())
