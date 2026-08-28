@@ -343,6 +343,19 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
         padded[:, :, dy:dy+H, dx:dx+W] = raw
         raw = padded
 
+    # Limpiar NaNs en unidades crudas, ANTES de normalizar -- igual que hace el
+    # entrenamiento (`IgnitionDataset.__getitem__`, "Limpiar NaNs en la entrada").
+    # Variables con huecos de sensor reales (NDVI bajo nubes, por ejemplo) traen
+    # NaN de verdad, no solo valores de relleno fuera de rango (eso ya lo cubre
+    # `clip_fill`). Limpiar DESPUÉS de normalizar --como hacía antes esta
+    # función-- convierte ese hueco en 0.0 en unidades NORMALIZADAS (z-score),
+    # mientras que el entrenamiento lo deja en 0.0 en unidades CRUDAS (que tras
+    # normalizar es (0-media)/std, un valor distinto de cero). Detectado por el
+    # test de paridad entrenamiento/producción: en el parche de prueba, NDVI
+    # trae 123 NaN de 12288 valores y esa diferencia de orden bastaba para que
+    # la media del canal difiriera en 2.5 sigma en el peor pixel. [F-07]
+    raw = np.nan_to_num(raw, nan=0.0)
+
     # Normalización con las mismas estadísticas que usó el entrenamiento.
     stats = _load_ignition_stats()
     means = np.array([stats[n]["mean"] for n in IGNITION_CHANNELS], dtype=np.float32)
