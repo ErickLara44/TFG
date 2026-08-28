@@ -166,7 +166,7 @@ def test_get_ignition_tensor_shape_and_channel_order(monkeypatch, tmp_path, synt
     tensor, meta = asyncio.run(df.get_ignition_tensor(lat, lon, date_str))
 
     assert tensor.shape == (1, 3, F.N_IGNITION_CHANNELS, 64, 64)
-    assert F.N_IGNITION_CHANNELS == 36
+    assert F.N_IGNITION_CHANNELS == 37
 
     py, px = 32, 32  # (cy, cx) = (40, 40) dentro del parche 64x64 sin padding
     t = 2  # último frame == día objetivo; para features estáticas da igual

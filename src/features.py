@@ -55,10 +55,21 @@ class Feature:
     # informativo en vez de como problema: el rango declarado sigue siendo el
     # honesto, y el relleno queda documentado en lugar de tapado. [R17]
     clip_fill: bool = False
+    nan_neutral: bool = False
+    """El hueco se rellena con la MEDIA del canal, no con 0.0.
+
+    El relleno generico a 0.0 en unidades crudas funciona cuando el cero no
+    significa nada fisico. Para LAI si significa: 0 m^2/m^2 es 'suelo sin una
+    sola hoja'. Como a LAI le falta el 15% de los valores dentro de España
+    (frente al 0,2% de NDVI), rellenar con cero inyectaria 'sin vegetacion' en
+    uno de cada siete casos. Con la media, el valor cae en 0.0 ya normalizado:
+    neutro, que es lo que 'no lo se' deberia valer. [R56]
+    """
 
 
-def _f(name, kind, units, vmin, vmax, transform=Transform.NONE, clip_fill=False):
-    return Feature(name, kind, units, vmin, vmax, transform, clip_fill)
+def _f(name, kind, units, vmin, vmax, transform=Transform.NONE, clip_fill=False,
+       nan_neutral=False):
+    return Feature(name, kind, units, vmin, vmax, transform, clip_fill, nan_neutral)
 
 
 _ALL: list[Feature] = [
@@ -106,6 +117,11 @@ _ALL: list[Feature] = [
 
     # --- Vegetación y suelo ---
     _f("NDVI", Kind.DYNAMIC, "index", -1.0, 1.0),
+    # LAI entra y FAPAR no: medido dentro de España, FAPAR correlaciona 0,946
+    # con NDVI (es casi la misma senyal) mientras LAI se queda en 0,835. A las
+    # dos les falta el 15%, asi que solo compensa pagar ese hueco por la que
+    # aporta algo distinto. [R56]
+    _f("LAI", Kind.DYNAMIC, "m2/m2", 0.0, 8.0, nan_neutral=True),
     _f("SWI_001", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("SWI_020", Kind.DYNAMIC, "percent", 0.0, 100.0),
     _f("FWI", Kind.DYNAMIC, "index", 0.0, 200.0),
@@ -146,7 +162,7 @@ IGNITION_FEATURES: list[str] = [
     "wind_speed_mean", "wind_speed_max",
     "wind_direction_mean", "wind_direction_at_max_speed",
     "surface_pressure_mean", "total_precipitation_mean",
-    "NDVI", "SWI_001", "SWI_020", "FWI", "LST",
+    "NDVI", "LAI", "SWI_001", "SWI_020", "FWI", "LST",
     "is_holiday", "is_weekend", "day_of_year_sin", "day_of_year_cos",
 ]
 
@@ -200,3 +216,27 @@ SPREAD_CHANNELS: list[str] = channel_names(SPREAD_FEATURES)
 
 N_IGNITION_CHANNELS: int = len(IGNITION_CHANNELS)
 N_SPREAD_CHANNELS: int = len(SPREAD_CHANNELS)
+
+
+def nan_fill_values(channels: list[str], stats: dict) -> list[float]:
+    """Valor de relleno por canal, en unidades CRUDAS.
+
+    Existe para que entrenamiento y API rellenen identico: los dos limpian NaN
+    ANTES de normalizar (contrato fijado por el test de paridad, [F-07]), asi
+    que el valor debe expresarse en crudo en ambos sitios. Un canal marcado
+    `nan_neutral` recibe su media, que tras normalizar es exactamente 0.
+    """
+    out = []
+    for name in channels:
+        base = name.rsplit("_sin", 1)[0].rsplit("_cos", 1)[0]
+        feat = REGISTRY.get(base)
+        if feat is not None and feat.nan_neutral:
+            if name not in stats:
+                raise KeyError(
+                    f"{name} necesita su media para rellenar huecos y no esta "
+                    f"en las estadisticas. Recalcula con compute_ignition_stats.py"
+                )
+            out.append(float(stats[name]["mean"]))
+        else:
+            out.append(0.0)
+    return out

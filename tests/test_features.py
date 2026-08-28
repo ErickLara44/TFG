@@ -64,7 +64,7 @@ def test_unknown_feature_raises():
 
 def test_channel_counts_are_pinned():
     """Cambiar estos numeros obliga a reentrenar: que no pase por accidente."""
-    assert F.N_IGNITION_CHANNELS == 36
+    assert F.N_IGNITION_CHANNELS == 37
     assert F.N_SPREAD_CHANNELS == 23
 
 

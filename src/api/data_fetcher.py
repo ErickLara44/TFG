@@ -17,7 +17,7 @@ from src.api.legacy_spread_config import SPREAD_CHANNELS, SPREAD_STATS
 from src.paths import processed_dir
 from src.features import (
     IGNITION_FEATURES, IGNITION_CHANNELS, N_IGNITION_CHANNELS,
-    REGISTRY, Kind, Transform, apply_transform,
+    REGISTRY, Kind, Transform, apply_transform, nan_fill_values,
 )
 
 # Globals
@@ -354,7 +354,12 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
     # test de paridad entrenamiento/producción: en el parche de prueba, NDVI
     # trae 123 NaN de 12288 valores y esa diferencia de orden bastaba para que
     # la media del canal difiriera en 2.5 sigma en el peor pixel. [F-07]
-    raw = np.nan_to_num(raw, nan=0.0)
+    # Relleno POR CANAL, no un 0.0 uniforme: los canales marcados nan_neutral
+    # (LAI) reciben su media, que tras normalizar vale exactamente 0. El
+    # entrenamiento usa el mismo vector desde el mismo registro. [R56]
+    _fill = np.array(nan_fill_values(IGNITION_CHANNELS, _load_ignition_stats()),
+                     dtype=np.float32).reshape(1, -1, 1, 1)
+    raw = np.where(np.isnan(raw), _fill, raw)
 
     # Normalización con las mismas estadísticas que usó el entrenamiento.
     stats = _load_ignition_stats()

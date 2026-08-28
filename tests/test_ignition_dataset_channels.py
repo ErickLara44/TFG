@@ -19,5 +19,5 @@ def test_getitem_emits_one_channel_per_registry_channel(synthetic_datacube):
 
     x, y = dataset[0]
 
-    assert x.shape[1] == F.n_channels(F.IGNITION_FEATURES) == 36
+    assert x.shape[1] == F.n_channels(F.IGNITION_FEATURES) == 37
     assert x.shape[0] == dataset.temporal_context

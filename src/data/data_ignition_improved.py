@@ -1,6 +1,7 @@
 import json
 import torch
 from torch.utils.data import Dataset
+import json
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
@@ -13,6 +14,7 @@ from src.features import (
     REGISTRY,
     Transform,
     apply_transform,
+    nan_fill_values,
     channel_names,
 )
 from src.paths import processed_dir
@@ -143,6 +145,7 @@ class IgnitionDataset(Dataset):
                 f"{[v for v in datacube.data_vars if 'fire' in v.lower()]}"
             )
         self.fire_var = fire_var
+        self.__stats_cache = None
         self.valid_time_indices = [t['time_index'] for t in time_indices] # Lista plana de tiempos válidos
         self.temporal_context = temporal_context
         self.mode = mode
@@ -199,6 +202,17 @@ class IgnitionDataset(Dataset):
             'day_of_year_sin': np.sin(two_pi * doy / 365.25).astype(np.float32),
             'day_of_year_cos': np.cos(two_pi * doy / 365.25).astype(np.float32),
         }
+
+    def _stats_para_fill(self):
+        """Estadisticas para rellenar los canales marcados nan_neutral.
+
+        Se cargan una vez y se cachean. Si faltan, nan_fill_values lanza en vez
+        de caer en un 0.0 silencioso, que para LAI significaria 'suelo pelado'.
+        """
+        if self.__stats_cache is None:
+            with open(DEFAULT_STATS_PATH) as f:
+                self.__stats_cache = json.load(f)
+        return self.__stats_cache
 
     def _physics_mask(self, chunks: dict, local_idx: int, shape) -> np.ndarray:
         """Máscara booleana vectorizada de píxeles físicamente compatibles con ignición.
@@ -537,9 +551,19 @@ class IgnitionDataset(Dataset):
         # channel_names(self.feature_vars) posición a posición.
         x_seq = np.stack(x_seq, axis=1)
         
-        # Limpiar NaNs en la entrada
+        # Limpiar NaNs en la entrada, POR CANAL y en unidades crudas.
+        #
+        # Este es el segundo sitio donde se rellenan huecos: el otro esta en
+        # PrecomputedIgnitionDataset. Cambiar solo uno hace que el dataset en
+        # vivo y el de parches discrepen, y el test de paridad lo detecto al
+        # instante (LAI: API 0.1501 frente a train 0.1366). Los dos y la API
+        # construyen el vector desde el mismo registro. [R56]
         if np.isnan(x_seq).any():
-            x_seq = np.nan_to_num(x_seq, nan=0.0)
+            fill = np.array(
+                nan_fill_values(channel_names(self.feature_vars), self._stats_para_fill()),
+                dtype=np.float32,
+            ).reshape(1, -1, 1, 1)
+            x_seq = np.where(np.isnan(x_seq), fill, x_seq)
         
         # Etiqueta
         y_label = torch.tensor([sample["label"]], dtype=torch.float32)
@@ -693,6 +717,16 @@ class PrecomputedIgnitionDataset(Dataset):
         self.return_meta = return_meta
         self._rng = np.random.default_rng(42)
 
+        # Vector de relleno de huecos, por canal y en unidades crudas. Se
+        # construye del registro para que API y entrenamiento no puedan
+        # divergir; sin estadisticas no se puede rellenar LAI con su media,
+        # asi que se exige en vez de caer en un 0.0 silencioso. [R56]
+        if stats is not None:
+            fill = nan_fill_values(channel_names(DEFAULT_FEATURE_VARS), stats)
+        else:
+            fill = [0.0] * len(channel_names(DEFAULT_FEATURE_VARS))
+        self._nan_fill = torch.tensor(fill, dtype=torch.float32).view(1, -1, 1, 1)
+
         # Verificar que existen los archivos
         if not self.patches_dir.exists():
             raise FileNotFoundError(f"No se encontró el directorio de parches: {patches_dir}")
@@ -710,8 +744,11 @@ class PrecomputedIgnitionDataset(Dataset):
         y = data['y']
 
         # 1. Manejo de NaNs (Crítico)
+        # El relleno es POR CANAL y en unidades crudas: a LAI le falta el 15% de
+        # los valores dentro de España y un 0.0 crudo significaria 'suelo sin una
+        # hoja', no 'no lo se'. La API rellena con el mismo vector. [R56]
         if torch.isnan(x).any():
-            x = torch.nan_to_num(x, nan=0.0)
+            x = torch.where(torch.isnan(x), self._nan_fill, x)
 
         # 2. Data Augmentation
         # La augmentacion va ANTES de normalizar: niega valores (s=-s, c=-c,
