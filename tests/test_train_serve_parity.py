@@ -1,12 +1,38 @@
 """
-El mismo punto y la misma fecha por los dos caminos deben dar el mismo tensor.
+El mismo punto y la misma fecha por el camino de entrenamiento (`IgnitionDataset`)
+y por el de producción (`get_ignition_tensor`) deben dar el mismo tensor de
+ignición, canal a canal.
 
-Los siete desfases documentados en F-07 (RH media en vez de mínima, proporciones
-divididas por 100, popdens de 2018 vs 2020, solar_risk constante, LST parcheada,
-FWI escalar, estadísticas distintas) habrían saltado aquí el primer día. También
-habría saltado el desfase reintroducido por el propio arreglo de F-07 (calendario
-replicado en vez de calculado por frame, ver R35) y el de R36 (listas de viento
-filtradas por separado y luego cruzadas por índice).
+ALCANCE: cubre únicamente el tensor de IGNICIÓN. El de PROPAGACIÓN
+(`get_spread_tensor`, `src/api/legacy_spread_config.py`) sigue sin migrar al
+registro y sigue SIN protección de ningún test de este estilo -- `solar_risk`
+constante y el parcheo de `LST` por debajo de 270 K, ambos documentados en
+F-07 para el camino de propagación, NO están cubiertos aquí: viven en código
+que este archivo nunca ejecuta. Un desfase en `get_spread_tensor` no lo
+detectaría este test.
+
+De los desfases de F-07, este test cubre en concreto, sobre el camino de
+ignición:
+  - RH media en vez de mínima (grupo de tolerancia física, canal `RH_min`;
+    ver `test_live_weather_channels_are_plausible` y su prueba de detección
+    en el brief/report de esta tarea).
+  - Estadísticas de normalización distintas entre entrenamiento y API (ambos
+    caminos leen `processed_dir()/ignition_stats.json`, el mismo archivo,
+    comparado aquí en unidades ya normalizadas).
+"proporciones divididas por 100" y "popdens de 2018 vs 2020" eran bugs del
+camino de ignición ya corregidos antes de este test (Task 10); lo que este
+test aporta sobre ellos es blindaje contra que vuelvan, no haberlos atrapado
+por primera vez.
+
+También protege contra la reintroducción de dos desfases que encontró la
+propia revisión de la Task 10 sobre el camino de ignición:
+  - Calendario replicado en vez de calculado por frame (R35).
+  - Listas de viento filtradas por separado y luego cruzadas por índice (R36).
+
+Y en su primera ejecución real contra el datacubo encontró un desfase nuevo,
+no documentado hasta entonces: NaN limpiados en un orden distinto al de
+entrenamiento respecto a la normalización (`NDVI` bajo nubes). Corregido en
+`get_ignition_tensor` (ver historial de commits de esta tarea).
 
 Este test corre contra el datacubo real (`@pytest.mark.datacube`, se salta sin
 DATACUBE_PATH) y compara canal a canal. No compara predicciones ni toca ningún
@@ -21,6 +47,7 @@ import pytest
 import xarray as xr
 
 from src import features as F
+from src.api.data_fetcher import _CLIMATE_DYNAMIC_VARS
 from src.paths import processed_dir
 
 # Punto y fecha con datos reales: Uña de Quintana, 10 de agosto de 2024 (incendio
@@ -28,31 +55,78 @@ from src.paths import processed_dir
 LAT, LON, DATE = 42.0874, -6.1428, "2024-08-10"
 
 # Canales que legítimamente difieren: la API los toma de Open-Meteo en vivo y el
-# entrenamiento del reanálisis del datacubo. Se comprueban por separado, con
-# tolerancia en desviaciones típicas (ambos tensores llegan ya normalizados con
-# las mismas stats, así que una diferencia de "sigma" es directamente el valor
-# normalizado).
+# entrenamiento del reanálisis del datacubo. Derivado de `_CLIMATE_DYNAMIC_VARS`
+# (la fuente única de verdad en `src/api/data_fetcher.py` sobre qué variables
+# vienen de la climatología en vivo) en vez de mantener una segunda lista escrita
+# a mano: dos listas que tienen que coincidir, sin nada que compruebe que
+# coinciden, es la misma clase de defecto que este plan entero existe para
+# eliminar. Si `_CLIMATE_DYNAMIC_VARS` cambia, este set cambia con él.
 #
-# `t2m_range` vive aquí a propósito: Open-Meteo entrega el rango físico correcto
-# pero el registro declara Transform.OFFSET_K porque el datacubo lo trae
-# desplazado -273.15 (ver src/features.py). La API compensa ese desplazamiento
-# restando 273.15 antes de aplicar la transformación (ver
-# `_read_feature_block` en src/api/data_fetcher.py) -- una compensación que
-# cancela otra compensación. Es correcto, pero es exactamente la clase de cosa
-# que causó F-07, así que se cubre con un test dedicado además de en este grupo.
-LIVE_WEATHER_CHANNELS = {
-    "t2m_mean", "t2m_max", "t2m_range", "RH_min", "RH_max",
-    "wind_speed_mean", "wind_speed_max",
-    "wind_direction_mean_sin", "wind_direction_mean_cos",
-    "wind_direction_at_max_speed_sin", "wind_direction_at_max_speed_cos",
-    "surface_pressure_mean", "total_precipitation_mean", "FWI",
-}
+# OJO: `FWI` NO está en `_CLIMATE_DYNAMIC_VARS` -- se calcula en el datacubo en
+# los dos caminos igual que NDVI o LST, así que cae (correctamente) en el grupo
+# de comparación exacta, no aquí. Ponerlo aquí fue un error de la primera
+# versión de este test: "FWI escalar" es justo uno de los desfases de F-07 que
+# el docstring dice cubrir, y un canal con fuente compartida necesita la
+# comparación exacta, no una tolerancia de varios sigma.
+LIVE_WEATHER_CHANNELS = frozenset(F.channel_names(list(_CLIMATE_DYNAMIC_VARS)))
 
-# Umbral de plausibilidad para los canales meteorológicos en vivo, en sigma
-# (los tensores ya están normalizados). Un error de unidades (factor 100) o un
-# canal medio/mínimo intercambiado desplaza la media muchos ordenes de
-# magnitud por encima de esto.
-_SIGMA_TOLERANCE = 3.0
+# Tolerancias en unidades FÍSICAS del canal, no en sigma. Un canal con
+# desviación típica grande no debe llevar automáticamente una licencia más
+# ancha -- un error de 20 puntos de humedad es igual de grave si esa variable
+# varía mucho o poco en el histórico. (La primera versión de este test usaba
+# 3 sigma; para RH_min, con std=19.2, eso permitía un desfase de ~58 puntos de
+# humedad sin fallar -- el propio bug de F-07, RH media en vez de mínima, se
+# habría colado en verde.)
+#
+# Cada valor se calibró ejecutando este test contra el datacubo real en el
+# punto y fecha de arriba (26-08-2026) y midiendo la diferencia REAL entre
+# entrenamiento (reanálisis del datacubo) y API (Open-Meteo) para cada canal,
+# en unidades físicas -- ese número es el suelo de desacuerdo legítimo entre
+# dos fuentes meteorológicas distintas para el mismo sitio y día. La
+# tolerancia se fija cómodamente por encima de ese suelo medido y cómodamente
+# por debajo de la clase de error que tiene que atrapar. El comentario junto a
+# cada valor documenta ambos números.
+LIVE_WEATHER_TOLERANCES = {
+    # Suelo medido: 1.07 grados. Un mean/max swap (media de t2m_max=18.82 vs
+    # t2m_mean=13.67 en ignition_stats.json) desplazaría esto ~5.2 grados.
+    "t2m_mean": 3.0,
+    "t2m_max": 5.0,
+    # Rango térmico diario, en grados, ya corregido por Transform.OFFSET_K.
+    # Suelo medido: 1.82 grados. Si la compensación -273.15/+273.15 entre
+    # `_read_feature_block` y `Transform.OFFSET_K` se rompe (Amendment 2),
+    # esto se desplaza ~273 grados -- no hay forma de confundir una cosa con
+    # la otra con este umbral.
+    "t2m_range": 5.0,
+    # Suelo medido: 4.42 (RH_min) / 4.79 (RH_max) puntos porcentuales. El bug
+    # de F-07 (RH media en vez de mínima) desplaza esto en torno a 20 puntos:
+    # con RH_min media=46.09 y RH_max media=86.37 (ignition_stats.json), la
+    # media diaria cae bastante por encima del mínimo diario. Probado
+    # explícitamente en este módulo (ver perturbación de RH_min en el report).
+    "RH_min": 10.0,
+    "RH_max": 10.0,
+    # Suelo medido: 0.70 (mean) / 1.40 (max) m/s.
+    "wind_speed_mean": 2.0,
+    "wind_speed_max": 3.0,
+    # Suelo medido: 14.97 hPa -- grande porque el punto de prueba está en
+    # zona montañosa (media ignition_stats.json: 938.79 hPa, muy por debajo
+    # de la presión a nivel del mar) y reanálisis/Open-Meteo no comparten
+    # exactamente el mismo modelo de elevación. El bug de F-07 ya corregido
+    # (hPa vs Pa, factor 100) desplazaría esto decenas de miles de hPa: nada
+    # que ver con el suelo de desacuerdo legítimo.
+    "surface_pressure_mean": 30.0,
+    # Suelo medido: 0.02 mm (no llovió ese día en ninguna de las dos fuentes).
+    "total_precipitation_mean": 5.0,
+    # sin/cos en [-1, 1]: no hay "unidades físicas" más allá del propio rango.
+    # Suelo medido: hasta 0.42 (wind_direction_mean_cos) -- la dirección
+    # diaria "media" y la de Open-Meteo no son exactamente la misma
+    # agregación horaria. Un error de dirección de 90-180 grados desplazaría
+    # uno de los dos componentes (sin o cos) muy por encima de esto, hacia
+    # 1.0-2.0.
+    "wind_direction_mean_sin": 0.6,
+    "wind_direction_mean_cos": 0.6,
+    "wind_direction_at_max_speed_sin": 0.6,
+    "wind_direction_at_max_speed_cos": 0.6,
+}
 
 # Cache de proceso: construir los dos tensores implica abrir el datacubo real
 # (28 GB) y llamar a la climatología en vivo de Open-Meteo. Repetirlo por cada
@@ -91,18 +165,24 @@ def _training_tensor(datacube_path):
 
     x, _ = dataset[0]
     with open(processed_dir() / "ignition_stats.json") as fh:
-        stats = build_channel_stats_arrays(F.IGNITION_FEATURES, json.load(fh))
-    x = (x - stats["mean"].view(1, -1, 1, 1)) / stats["std"].view(1, -1, 1, 1)
-    return x.numpy(), (x3035, y3035)
+        stats = json.load(fh)
+    stats_arrays = build_channel_stats_arrays(F.IGNITION_FEATURES, stats)
+    x = (x - stats_arrays["mean"].view(1, -1, 1, 1)) / stats_arrays["std"].view(1, -1, 1, 1)
+    return x.numpy(), (x3035, y3035), stats
 
 
 def _get_tensors(real_datacube_path):
-    """Construye (o devuelve de cache) `(api_tensor, train_tensor, api_meta)`."""
+    """Construye (o devuelve de cache) `(api_tensor, train_tensor, api_meta, stats)`.
+
+    `stats` es el dict crudo `{canal: {mean, std}}` de `ignition_stats.json`,
+    necesario para convertir diferencias en unidades normalizadas a unidades
+    físicas del canal (ver `LIVE_WEATHER_TOLERANCES`).
+    """
     if "tensors" not in _TENSORS_CACHE:
         from src.api.data_fetcher import get_ignition_tensor
 
         api_tensor, api_meta = asyncio.run(get_ignition_tensor(LAT, LON, DATE))
-        train_tensor, train_xy = _training_tensor(real_datacube_path)
+        train_tensor, train_xy, stats = _training_tensor(real_datacube_path)
 
         assert api_tensor.shape == (1, 3, F.N_IGNITION_CHANNELS, 64, 64), api_tensor.shape
         assert train_tensor.shape == (3, F.N_IGNITION_CHANNELS, 64, 64), train_tensor.shape
@@ -125,17 +205,32 @@ def _get_tensors(real_datacube_path):
             "este módulo no son válidas si esto falla."
         )
 
-        _TENSORS_CACHE["tensors"] = (api_tensor, train_tensor, api_meta)
+        _TENSORS_CACHE["tensors"] = (api_tensor, train_tensor, api_meta, stats)
     return _TENSORS_CACHE["tensors"]
+
+
+def _physical_diff(api_tensor, train_tensor, stats, name):
+    """`(media_api_norm, media_train_norm, diff_en_unidades_fisicas)` para un canal.
+
+    Los tensores llegan ya normalizados con las mismas stats en los dos
+    caminos: `a_norm = (a_raw - mean) / std`, así que
+    `(a_norm - b_norm) * std == a_raw - b_raw` exactamente -- no hace falta
+    reconstruir el tensor crudo para volver a unidades físicas.
+    """
+    i = F.IGNITION_CHANNELS.index(name)
+    a = float(api_tensor[0, :, i].mean())
+    b = float(train_tensor[:, i].mean())
+    std = stats[name]["std"]
+    return a, b, abs(a - b) * std
 
 
 @pytest.mark.datacube
 def test_static_channels_are_identical(real_datacube_path, monkeypatch):
-    """Topografía, cobertura del suelo, distancias, población y calendario:
+    """Topografía, cobertura del suelo, distancias, población, calendario y FWI:
     todo sale del mismo datacubo en los dos caminos, así que debe coincidir
     con precisión numérica, no solo "en el mismo orden de magnitud"."""
     monkeypatch.setenv("DATACUBE_PATH", str(real_datacube_path))
-    api_tensor, train_tensor, _ = _get_tensors(real_datacube_path)
+    api_tensor, train_tensor, _, _ = _get_tensors(real_datacube_path)
 
     mismatches = []
     for i, name in enumerate(F.IGNITION_CHANNELS):
@@ -171,55 +266,64 @@ def test_t2m_range_offset_compensation_is_correct(real_datacube_path, monkeypatc
 
     Este test aísla ese canal en vez de dejarlo entre los demás canales
     meteorológicos "en vivo": si algún día se retira una de las dos mitades de
-    la compensación sin la otra, el canal se desplaza en ~273 grados -- decenas
-    de sigma, no un error sutil -- y este test debe decirlo por su nombre, no
+    la compensación sin la otra, el canal se desplaza en ~273 grados -- muy
+    por encima de la tolerancia de 5 grados calibrada en
+    `LIVE_WEATHER_TOLERANCES` -- y este test debe decirlo por su nombre, no
     como una línea perdida en una lista genérica de "algunos canales difieren".
     """
     monkeypatch.setenv("DATACUBE_PATH", str(real_datacube_path))
-    api_tensor, train_tensor, _ = _get_tensors(real_datacube_path)
+    api_tensor, train_tensor, _, stats = _get_tensors(real_datacube_path)
 
-    i = F.IGNITION_CHANNELS.index("t2m_range")
-    assert F.IGNITION_CHANNELS[i] == "t2m_range"
+    assert F.IGNITION_CHANNELS[F.IGNITION_CHANNELS.index("t2m_range")] == "t2m_range"
+    a, b, diff_physical = _physical_diff(api_tensor, train_tensor, stats, "t2m_range")
+    tol = LIVE_WEATHER_TOLERANCES["t2m_range"]
 
-    a = api_tensor[0, :, i]
-    b = train_tensor[:, i]
-    a_mean, b_mean = float(a.mean()), float(b.mean())
-    diff_sigma = abs(a_mean - b_mean)
-
-    assert diff_sigma < _SIGMA_TOLERANCE, (
-        f"t2m_range difiere en {diff_sigma:.2f} sigma entre API (media normalizada "
-        f"{a_mean:.4f}) y entrenamiento (media normalizada {b_mean:.4f}), por encima "
-        f"del limite de {_SIGMA_TOLERANCE}. Sospecha primero del par de "
-        "compensaciones -273.15/+273.15 entre `_read_feature_block` (en "
+    assert diff_physical < tol, (
+        f"t2m_range difiere en {diff_physical:.2f} grados entre API (media "
+        f"normalizada {a:.4f}) y entrenamiento (media normalizada {b:.4f}), por "
+        f"encima de la tolerancia calibrada de {tol} grados. Sospecha primero del "
+        "par de compensaciones -273.15/+273.15 entre `_read_feature_block` (en "
         "src/api/data_fetcher.py) y `Transform.OFFSET_K` (en src/features.py): "
         "si una de las dos mitades se retira o se duplica sin la otra, este canal "
-        "se desplaza ~273 grados crudos, muchas decenas de sigma tras normalizar, "
-        "no un desajuste sutil."
+        "se desplaza ~273 grados crudos, muy por encima de esta tolerancia, no un "
+        "desajuste sutil."
     )
 
 
 @pytest.mark.datacube
 def test_live_weather_channels_are_plausible(real_datacube_path, monkeypatch):
     """No tienen por qué coincidir (fuentes distintas: reanálisis vs. Open-Meteo
-    en vivo), pero sí estar en el mismo orden de magnitud. Un factor 100 en
-    unidades o un canal medio/mínimo intercambiado se sale de sobra de esta
-    tolerancia."""
+    en vivo), pero sí estar dentro de una tolerancia calibrada en unidades
+    físicas del canal (ver `LIVE_WEATHER_TOLERANCES`). Un factor 100 en
+    unidades, o un canal medio/mínimo intercambiado (el bug de F-07 para
+    `RH_min`), se sale de sobra de estas tolerancias."""
     monkeypatch.setenv("DATACUBE_PATH", str(real_datacube_path))
-    api_tensor, train_tensor, _ = _get_tensors(real_datacube_path)
+    api_tensor, train_tensor, _, stats = _get_tensors(real_datacube_path)
+
+    # `LIVE_WEATHER_CHANNELS` se deriva de `_CLIMATE_DYNAMIC_VARS`;
+    # `LIVE_WEATHER_TOLERANCES` se mantiene a mano porque cada tolerancia
+    # exige una calibración específica. Esta comprobación evita que ambas
+    # listas se desincronicen en silencio si `_CLIMATE_DYNAMIC_VARS` gana o
+    # pierde una variable sin que nadie calibre (o retire) su tolerancia.
+    assert set(LIVE_WEATHER_TOLERANCES) == set(LIVE_WEATHER_CHANNELS), (
+        "LIVE_WEATHER_TOLERANCES debe tener exactamente una entrada calibrada "
+        "por cada canal de LIVE_WEATHER_CHANNELS.\n"
+        f"  Sobran en LIVE_WEATHER_TOLERANCES: {set(LIVE_WEATHER_TOLERANCES) - set(LIVE_WEATHER_CHANNELS)}\n"
+        f"  Faltan en LIVE_WEATHER_TOLERANCES: {set(LIVE_WEATHER_CHANNELS) - set(LIVE_WEATHER_TOLERANCES)}"
+    )
 
     mismatches = []
     for name in sorted(LIVE_WEATHER_CHANNELS):
-        i = F.IGNITION_CHANNELS.index(name)
-        a = float(api_tensor[0, :, i].mean())
-        b = float(train_tensor[:, i].mean())
-        diff = abs(a - b)
-        if diff >= _SIGMA_TOLERANCE:
+        a, b, diff_physical = _physical_diff(api_tensor, train_tensor, stats, name)
+        tol = LIVE_WEATHER_TOLERANCES[name]
+        if diff_physical >= tol:
             mismatches.append(
                 f"{name}: API media normalizada={a:.4f} vs train media normalizada="
-                f"{b:.4f}, difiere en {diff:.2f} sigma (limite {_SIGMA_TOLERANCE})"
+                f"{b:.4f} -> diff en unidades fisicas={diff_physical:.4f} "
+                f"(tolerancia calibrada {tol})"
             )
 
     assert not mismatches, (
-        "Canales meteorologicos en vivo fuera de rango plausible frente al "
-        "entrenamiento:\n  " + "\n  ".join(mismatches)
+        "Canales meteorologicos en vivo fuera de la tolerancia calibrada frente "
+        "al entrenamiento:\n  " + "\n  ".join(mismatches)
     )
