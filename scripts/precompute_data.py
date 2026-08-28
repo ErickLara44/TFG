@@ -6,6 +6,7 @@ import argparse
 import numpy as np
 import pandas as pd
 import gc
+import json
 import shutil
 
 # Add src to path
@@ -13,11 +14,36 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
 from src import config
+from src.features import CALENDAR_FEATURES, IGNITION_FEATURES
 from src.firms import abrir_con_etiqueta
 from src.paths import require_free_space
+
+BUFFER_DIAS = config.MODEL_CONFIG['temporal_context'] + 2
 from src.data.data_prop_improved import create_train_val_test_split, create_year_split, create_spatial_split
 from src.data.data_ignition_improved import create_precomputed_ignition_datasets, create_ignition_datasets # Added create_ignition_datasets
 from src.data.preprocessing import compute_derived_features
+
+def variables_necesarias(ds):
+    """Nombres a cargar en RAM: todas las estaticas y solo las temporales usadas.
+
+    El chunk se cargaba con `.load()` sobre las 261 variables del datacubo. De
+    las 29 con eje temporal solo se usan 18; las otras 11 (FAPAR, LAI, RH_mean,
+    RH_range, SWI_005, SWI_010, is_fire, t2m_min y los tres extras de presion)
+    ocupaban RAM sin que nadie las leyera. Medido: 46 dias x 29 variables son
+    5,8 GB solo de temporales, y la maquina tiene 16 GB con el swap ya cargado.
+    La generacion murio por esto, sin excepcion de Python: la mato el sistema.
+
+    Las estaticas se conservan enteras a proposito: son 1,0 GB en total sea cual
+    sea el chunk, y filtrarlas arriesga dejar fuera alguna que use el CLC
+    dinamico sin que el fallo se note hasta horas despues. [R54]
+    """
+    temporales = (set(IGNITION_FEATURES) - set(CALENDAR_FEATURES)) | {
+        "is_near_fire",     # entra en is_near_fire_lag1
+        "is_fire_firms",    # la etiqueta
+    }
+    return [v for v in ds.data_vars
+            if "time" not in ds[v].dims or v in temporales]
+
 
 def main():
     parser = argparse.ArgumentParser(description="Pre-computar datasets para entrenamiento (Chunked)")
@@ -26,6 +52,8 @@ def main():
                         help="Estrategia de split: random, temporal_strict (2018-2021 vs 2022), spatial (West vs East)")
     parser.add_argument("--region", type=str, default="east", help="Región de validación para split espacial (default: east)")
     parser.add_argument("--samples_per_year", type=int, default=500, help="Muestras a generar por año/chunk para entrenamiento")
+    parser.add_argument("--resume", action="store_true",
+                        help="continua una generacion interrumpida en vez de empezar de cero")
     parser.add_argument("--all_fires", action="store_true", help="Si se activa, guarda TODOS los incendios disponibles (sin límite)")
     parser.add_argument("--start_year", type=int, default=2012, help="Año de inicio (default 2012: la etiqueta FIRMS empieza el 2012-01-20)")
     parser.add_argument("--end_year", type=int, default=2024, help="Año de fin para procesar (default: 2024)")
@@ -61,8 +89,23 @@ def main():
     # arrancar un trabajo de 24 h que muere con el disco lleno a mitad. [R45]
     require_free_space(260, output_dir_base.parent)
 
+    # Estado para reanudar. Una generacion completa son ~145.000 parches y
+    # varias horas; sin esto, cualquier corte (y ya hubo uno por memoria)
+    # obliga a repetirlo todo desde 2012. [R55]
+    estado_path = output_dir_base / "estado.json"
+    meses_hechos, indices_previos = set(), None
+    if args.resume and estado_path.exists():
+        with open(estado_path) as f:
+            est = json.load(f)
+        meses_hechos = {tuple(m) for m in est["meses_hechos"]}
+        indices_previos = est["indices"]
+        print(f"↩️  Reanudando: {len(meses_hechos)} meses ya generados, "
+              f"siguiente id train={indices_previos.get('train', 0)}")
+    elif args.resume:
+        print("↩️  --resume sin estado previo: se genera desde el principio")
+
     # Limpiar directorio previo para evitar mezclas
-    if output_dir_base.exists():
+    if not args.resume and output_dir_base.exists():
         print(f"🧹 Limpiando directorio de salida: {output_dir_base}")
         shutil.rmtree(output_dir_base)
     output_dir_base.mkdir(parents=True, exist_ok=True)
@@ -115,6 +158,8 @@ def main():
 
     # Contadores globales de índices para no sobreescribir archivos
     global_indices = {'train': 0, 'val': 0, 'test': 0}
+    if indices_previos:
+        global_indices.update(indices_previos)
     # Ratios por split y deployment split opcional
     balance_ratios = {'train': args.train_ratio, 'val': args.val_ratio, 'test': args.test_ratio}
     include_deployment = args.test_deployment_ratio is not None
@@ -140,12 +185,20 @@ def main():
             start_date = f"{year}-{month:02d}-01"
             end_date = f"{year}-{month:02d}-{last_day}"
             
-            # Margen: 15 días antes del inicio del mes
-            # (Calculado con pandas para facilitar resta de fechas)
+            # Margen antes del inicio del mes. Eran 15 dias fijos, con un
+            # comentario que solo repetia el numero. Lo que realmente necesita
+            # historia es el contexto temporal del parche (lee t-2..t para
+            # predecir t+1) y el shift de un dia de is_near_fire_lag1. Con
+            # BUFFER_DIAS = contexto + 2 sobra margen, y el chunk baja de 46 a
+            # 35 dias: una cuarta parte menos de RAM. [R54]
             start_dt = pd.to_datetime(start_date)
-            buffer_dt = start_dt - pd.Timedelta(days=15)
+            buffer_dt = start_dt - pd.Timedelta(days=BUFFER_DIAS)
             buffer_date = str(buffer_dt).split(" ")[0]
             
+            if (year, month) in meses_hechos:
+                print(f"   ⏭️  {year}-{month:02d} ya generado, saltando.")
+                continue
+
             print(f"   📅 Procesando Mes: {year}-{month:02d} (Buffer desde {buffer_date})")
 
             try:
@@ -168,7 +221,9 @@ def main():
                 # Cargar chunk MENSUAL (+ buffer)
                 # -------------------------------------
                 print(f"   ⏳ Cargando chunk {slice_start} a {end_date} en memoria RAM...")
-                ds_chunk = ds_full.sel(time=slice(slice_start, end_date)).load()
+                ds_chunk = (ds_full[variables_necesarias(ds_full)]
+                            .sel(time=slice(slice_start, end_date))
+                            .load())
                 ds_full.close()
                 
                 if len(ds_chunk.time) == 0:
@@ -261,6 +316,12 @@ def main():
                 del ds_chunk
                 del datasets_dict
                 gc.collect()
+
+                meses_hechos.add((year, month))
+                output_dir_base.mkdir(parents=True, exist_ok=True)
+                with open(estado_path, "w") as f:
+                    json.dump({"meses_hechos": sorted(meses_hechos),
+                               "indices": global_indices}, f)
                 
             except Exception as e:
                 print(f"   ❌ Error procesando mes {year}-{month}: {e}")
