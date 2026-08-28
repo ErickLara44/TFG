@@ -90,3 +90,90 @@ def test_realized_ratio_is_exposed(synthetic_datacube):
     assert dataset.realized_ratio == pytest.approx(
         dataset.n_negative / dataset.n_positive
     )
+
+
+def _clear_fire(ds):
+    """Datacubo sin ningún fuego, para colocar a mano los casos del test."""
+    ds = ds.copy(deep=True)
+    ds["is_fire"].values[:] = 0
+    # Condiciones fisicas permisivas: el test mide la definicion de positivo,
+    # no el filtro fisico, que ya tiene su propia prueba.
+    ds["FWI"].values[:] = 50.0
+    ds["SWI_001"].values[:] = 10.0
+    ds["RH_min"].values[:] = 20.0
+    return ds
+
+
+def test_a_cell_burning_two_days_counts_as_one_positive(synthetic_datacube):
+    """Positivo = arde en t+1 y NO ardía en t.
+
+    is_fire marca presencia de fuego, no arranque. Sin esta distinción el 60 %
+    de los positivos eran celdas que ya ardían el día anterior: el modelo
+    aprende persistencia de un incendio activo, no riesgo de ignición. [R46]
+    """
+    ds = _clear_fire(synthetic_datacube)
+    mask = ds["is_spain"].values > 0.5
+    y, x = np.argwhere(mask)[0]
+
+    # La misma celda arde en tres dias consecutivos: 10, 11 y 12.
+    for t in (10, 11, 12):
+        ds["is_fire"].values[t, y, x] = 1
+
+    dataset = IgnitionDataset(
+        ds, _indices(ds), spatial_mask=mask,
+        samples_per_epoch=0, apply_physics_filter=True,
+    )
+
+    positivos = [s for s in dataset.samples
+                 if s["label"] == 1.0 and s["y"] == y and s["x"] == x]
+    dias = sorted(s["time_index"] + 1 for s in positivos)
+
+    assert dias == [10], (
+        f"solo el dia 10 es un arranque; 11 y 12 son continuaciones. Salieron: {dias}"
+    )
+
+
+def test_a_new_fire_after_a_gap_counts_again(synthetic_datacube):
+    """Dos episodios separados en la misma celda son dos positivos. [R46]"""
+    ds = _clear_fire(synthetic_datacube)
+    mask = ds["is_spain"].values > 0.5
+    y, x = np.argwhere(mask)[0]
+
+    for t in (10, 11, 20):        # arde 10-11, se apaga, vuelve a arder el 20
+        ds["is_fire"].values[t, y, x] = 1
+
+    dataset = IgnitionDataset(
+        ds, _indices(ds), spatial_mask=mask,
+        samples_per_epoch=0, apply_physics_filter=True,
+    )
+
+    dias = sorted(s["time_index"] + 1 for s in dataset.samples
+                  if s["label"] == 1.0 and s["y"] == y and s["x"] == x)
+    assert dias == [10, 20], f"esperaba dos arranques, salieron: {dias}"
+
+
+def test_negatives_still_avoid_continuation_cells(synthetic_datacube):
+    """Una celda que arde no puede ser negativo aunque su fuego no sea nuevo.
+
+    El cambio de definición afecta a los POSITIVOS. Si se hubiera propagado a
+    raw_fire_coords, las continuaciones habrían quedado disponibles como
+    negativos: la misma celda ardiendo, etiquetada 0. [R46]
+    """
+    ds = _clear_fire(synthetic_datacube)
+    mask = ds["is_spain"].values > 0.5
+    y, x = np.argwhere(mask)[0]
+    for t in (10, 11, 12):
+        ds["is_fire"].values[t, y, x] = 1
+
+    dataset = IgnitionDataset(
+        ds, _indices(ds), spatial_mask=mask,
+        samples_per_epoch=0, apply_physics_filter=True,
+    )
+
+    fuego = ds["is_fire"].values
+    for s in dataset.samples:
+        if s["label"] == 0.0:
+            assert fuego[s["time_index"] + 1, s["y"], s["x"]] == 0, (
+                f"negativo en celda con fuego: t+1={s['time_index']+1}, "
+                f"({s['y']},{s['x']})"
+            )

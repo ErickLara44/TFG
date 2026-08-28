@@ -255,8 +255,10 @@ class IgnitionDataset(Dataset):
             t_min = min(chunk_indices)
             t_max = max(chunk_indices)
             
-            # Leer rango [t_min+1, t_max+2)
-            t_start_read = t_min + 1
+            # Leer rango [t_min, t_max+2): un dia MAS al principio de lo que
+            # necesitan los objetivos, porque un positivo ahora exige conocer el
+            # estado de fuego del dia anterior (t_target-1). [R46]
+            t_start_read = max(0, t_min)
             t_end_read = min(t_max + 2, len(self.datacube.time))
             
             if t_start_read >= len(self.datacube.time):
@@ -293,6 +295,28 @@ class IgnitionDataset(Dataset):
                     # 1. Máscara de Fuego Crudo
                     fire_mask = fire_data_chunk[local_idx] > 0
 
+                    # 1b. Fuego NUEVO: arde en t+1 y no ardia en t.
+                    #
+                    # is_fire marca "hay fuego en la celda", no "empieza fuego en
+                    # la celda". Medido sobre 2009-2024: el 60% de los pixeles-dia
+                    # con fuego ya ardian el dia anterior, y la proporcion salta
+                    # de ~0% (2009-2014) a 31-71% (2015-2024) porque la fuente de
+                    # datos cambia en 2015. Entrenar sobre eso es predecir que un
+                    # incendio activo sigue activo -- persistencia, no ignicion --
+                    # y ademas con una etiqueta que no significa lo mismo en los
+                    # primeros anyos de train que en val/test.
+                    #
+                    # OJO: raw_fire_coords (abajo) sigue usando fire_mask ENTERA.
+                    # Un negativo no puede caer en una celda que arde, sea el
+                    # fuego nuevo o una continuacion. [R46]
+                    if local_idx - 1 >= 0:
+                        prev_fire = fire_data_chunk[local_idx - 1] > 0
+                    else:
+                        # Sin dia anterior en el chunk no se puede distinguir
+                        # arranque de continuacion: se descarta en vez de asumir.
+                        prev_fire = np.ones_like(fire_mask)
+                    new_fire_mask = fire_mask & ~prev_fire
+
                     # Registrar TODAS las coordenadas con fuego real (sin filtro físico)
                     # para rechazar negativos que solapen con cualquier fuego.
                     ys_raw, xs_raw = np.where(fire_mask)
@@ -302,11 +326,11 @@ class IgnitionDataset(Dataset):
                     # 2. Aplicar Filtros Físicos Vectorizados (misma regla que los
                     # negativos: PHYSICS_RULES via self._physics_mask). [F-02]
                     # Y restringir a territorio español (self.spatial_mask). [F-01]
-                    if np.sum(fire_mask) > 0:
+                    if np.sum(new_fire_mask) > 0:
                         physics_ok = self._physics_mask(
                             chunks, local_idx, fire_mask.shape
                         )
-                        valid_fire_mask = fire_mask & physics_ok & self.spatial_mask
+                        valid_fire_mask = new_fire_mask & physics_ok & self.spatial_mask
 
                         # Extraer coordenadas válidas
                         ys, xs = np.where(valid_fire_mask)
@@ -331,7 +355,7 @@ class IgnitionDataset(Dataset):
 
         
         n_fire = len(fire_samples)
-        print(f"   🔥 Encontrados {n_fire} puntos de ignición.")
+        print(f"   🔥 Encontrados {n_fire} puntos de ignición (fuego nuevo).")
         
         if n_fire == 0:
             # Sin positivos no se generan negativos. El fallback anterior inventaba
