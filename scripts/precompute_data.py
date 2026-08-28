@@ -13,6 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
 from src import config
+from src.paths import require_free_space
 from src.data.data_prop_improved import create_train_val_test_split, create_year_split, create_spatial_split
 from src.data.data_ignition_improved import create_precomputed_ignition_datasets, create_ignition_datasets # Added create_ignition_datasets
 from src.data.preprocessing import compute_derived_features
@@ -48,6 +49,17 @@ def main():
     if args.all_fires:
         output_dir_base = config.PROCESSED_DIR / f"patches_{args.split}_FULL"
     
+    # Un parche son 1,69 MB (36 canales x 3 pasos x 64x64 float32) y esto genera
+    # decenas de miles. Comprobarlo AHORA y no a las diez horas: el disco interno
+    # tiene 2,6 GB libres, asi que un IBERFIRE_PROCESSED_DIR mal puesto o un disco
+    # externo sin montar reventaria a mitad. [R26]
+    #
+    # El margen de 60 GB era una estimacion hecha cuando el tope por mes seguia
+    # activo. Medido ya sin tope: 2019 da 8.499 parches = 14,4 GB en un solo anyo,
+    # asi que 2009-2024 pide del orden de 230 GB. Un guardia de 60 GB habria dejado
+    # arrancar un trabajo de 24 h que muere con el disco lleno a mitad. [R45]
+    require_free_space(260, output_dir_base.parent)
+
     # Limpiar directorio previo para evitar mezclas
     if output_dir_base.exists():
         print(f"🧹 Limpiando directorio de salida: {output_dir_base}")
@@ -197,8 +209,17 @@ def main():
                 # Distribuir muestras proporcionalmente (aprox 500/12 por mes si es random, o todo si es a tope)
                 # Si es ALL FIRES, el limite no importa.
                 # Si es fixed samples, dividimos entre 12.
-                samples_train_limit = max(1, args.samples_per_year // 12)
-                samples_val_limit = max(1, (args.samples_per_year // 4) // 12)
+                # Con --all_fires no hay tope: 0 significa "sin cap" (ver
+                # _generate_spatial_samples). Antes se pasaba siempre el limite por
+                # mes, asi que --all_fires solo quitaba max_fires_per_day y el corte
+                # total seguia tirando hasta el 75% de las muestras — y tiraba MAS
+                # cuanto mas fuego habia, sub-representando la temporada. [R44]
+                if args.all_fires:
+                    samples_train_limit = 0
+                    samples_val_limit = 0
+                else:
+                    samples_train_limit = max(1, args.samples_per_year // 12)
+                    samples_val_limit = max(1, (args.samples_per_year // 4) // 12)
                 
                 # SI ES ALL FIRES, PASAMOS None
                 max_fires = None if args.all_fires else 10

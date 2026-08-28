@@ -334,9 +334,13 @@ class IgnitionDataset(Dataset):
         print(f"   🔥 Encontrados {n_fire} puntos de ignición.")
         
         if n_fire == 0:
-            print("   ⚠️ No se encontraron fuegos. Generando muestras aleatorias.")
-            # Fallback a random sampling
-            n_fire = 100
+            # Sin positivos no se generan negativos. El fallback anterior inventaba
+            # 100 "fuegos" y pedia 200 negativos, que en la practica son meses de
+            # invierno sin contrapartida positiva: desequilibra el ratio que alimenta
+            # pos_weight y sesga la composicion de la clase negativa por estacion,
+            # que es F-02 reintroducido por otra puerta. [R43]
+            print("   Sin puntos de ignicion en este chunk: 0 muestras.")
+            return []
         
         # 2. Generar muestras negativas (No fuego)
         # Muestreamos aleatoriamente del espacio-tiempo válido, restringido al
