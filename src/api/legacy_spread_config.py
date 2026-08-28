@@ -8,12 +8,23 @@ físicas distintas, ninguna de ellas estas construcciones ad-hoc.
 
 Task 10 reescribe el fetcher de ignición sobre el registro (F-07) pero deja
 el camino de propagación intacto: migrarlo (reentrenar sobre
-`SPREAD_FEATURES`, `SPREAD_CHANNELS`) es una tarea posterior. Hasta entonces,
-estas dos constantes viven aisladas en su propio módulo en vez de repetidas
-sueltas dentro de `data_fetcher.py`, precisamente para que
+`SPREAD_FEATURES`, `SPREAD_CHANNELS`) requiere un nuevo checkpoint, igual
+que la Task 14 hace para ignición con `IGNITION_NUM_CHANNELS` en
+`inference.py`. A diferencia de esa, en
+`docs/superpowers/plans/2026-08-26-correccion-iberfire.md` (Tasks 0-19,
+verificado en el seguimiento de la Task 10) NO hay todavía una tarea
+numerada que cubra esto -- si se planifica una, su número va aquí y este
+módulo se retira junto con `get_spread_tensor`'s uso de estas constantes.
+
+Hasta entonces, estas dos constantes viven aisladas en su propio módulo en
+vez de repetidas sueltas dentro de `data_fetcher.py`, precisamente para que
 `tests/test_no_duplicate_feature_lists.py` siga vigilando `data_fetcher.py`
 e `inference.py` sin que este legado, todavía necesario y todavía sin
-migrar, la haga saltar en falso.
+migrar, la haga saltar en falso. El propio archivo SÍ está en la lista de
+ese test (con `xfail(strict=True)`, no omitido): 9 de las 12 entradas de
+`SPREAD_CHANNELS` son claves de `REGISTRY`, así que el detector por
+contenido lo marca a propósito, en vez de darle un pase libre por vivir
+fuera de la lista de archivos vigilados.
 """
 
 SPREAD_CHANNELS = [

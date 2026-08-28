@@ -71,6 +71,21 @@ def _coalesce(value, default):
     return default if value is None else value
 
 
+def _paired_hourly(speeds, dirs):
+    """Empareja velocidad y dirección hora a hora; descarta la hora entera
+    si a cualquiera de las dos le falta el dato.
+
+    Filtrarlas por separado (`[v for v in speeds if v is not None]` y lo
+    mismo para `dirs`) las desalinea si una hora tiene velocidad nula pero
+    dirección presente, o al revés: el índice N de la lista de velocidades
+    filtrada deja de corresponder al índice N de la de direcciones
+    filtrada, y `dirs[argmax(spd)]` apunta a la dirección de una hora
+    distinta a la de la velocidad máxima real. [R36]
+    """
+    pairs = [(s, d) for s, d in zip(speeds, dirs) if s is not None and d is not None]
+    return [s for s, _ in pairs], [d for _, d in pairs]
+
+
 def _circular_mean_deg(angles_deg):
     """Media de ángulos vía componentes. La aritmética de 350 y 10 daba 180. [V-06]"""
     if not angles_deg:
@@ -119,8 +134,9 @@ async def fetch_climate_window(lat: float, lon: float, end_date: str, n_days: in
 
     records = []
     for i, d in enumerate(dates):
-        spd = [v for v in h_spd[i * 24:(i + 1) * 24] if v is not None]
-        dirs = [v for v in h_dir[i * 24:(i + 1) * 24] if v is not None]
+        spd, dirs = _paired_hourly(
+            h_spd[i * 24:(i + 1) * 24], h_dir[i * 24:(i + 1) * 24]
+        )
         tmax = _coalesce(t_max[i], 25.0)
         tmin = _coalesce(t_min[i], 15.0)
         records.append({
@@ -134,7 +150,7 @@ async def fetch_climate_window(lat: float, lon: float, end_date: str, n_days: in
             "wind_speed_max": float(np.max(spd)) if spd else 8.0,
             "wind_direction_mean": _coalesce(_circular_mean_deg(dirs), 0.0),
             "wind_direction_at_max_speed": (
-                float(dirs[int(np.argmax(spd))]) if spd and dirs else 0.0
+                float(dirs[int(np.argmax(spd))]) if spd else 0.0
             ),
             # Open-Meteo devuelve hPa. El datacubo también: ver
             # surface_pressure_mean en src/features.py (mediana medida
@@ -172,6 +188,35 @@ _CLIMATE_DYNAMIC_VARS = frozenset({
 })
 
 
+def _calendar_block(var: str, date, n_frames: int) -> np.ndarray:
+    """Serie `(n_frames,)`: un valor de calendario por día, uno por frame.
+
+    El frame `n_frames - 1` es `date`; el frame 0 es `date - (n_frames-1)`
+    días; los de en medio son los días intermedios. El entrenamiento calcula
+    el calendario día a día dentro de la ventana temporal
+    (`data_ignition_improved.py`, `_precompute_virtual_vars` +
+    `__getitem__`), no solo desde el día objetivo -- calcular un único valor
+    desde `date` y replicarlo en los tres frames aplana `is_weekend` a
+    `[0, 0, 0]` para cualquier ventana que cruce un fin de semana, aunque
+    entrenamiento viera `[1, 1, 0]`. Es la misma clase de divergencia que
+    F-07 documenta, reintroducida por el propio arreglo de F-07. [R35]
+    """
+    d0 = datetime.date.fromisoformat(date) if isinstance(date, str) else date
+    two_pi = 2.0 * np.pi
+    values = np.empty(n_frames, dtype=np.float32)
+    for t in range(n_frames):
+        d = d0 - datetime.timedelta(days=(n_frames - 1 - t))
+        if var == "is_weekend":
+            values[t] = 1.0 if d.weekday() >= 5 else 0.0
+        elif var == "day_of_year_sin":
+            values[t] = np.sin(two_pi * d.timetuple().tm_yday / 365.25)
+        elif var == "day_of_year_cos":
+            values[t] = np.cos(two_pi * d.timetuple().tm_yday / 365.25)
+        else:
+            raise KeyError(f"variable de calendario desconocida: {var}")
+    return values
+
+
 def _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, T):
     """Bloque `(T, H, W)` en unidades CRUDAS (antes de `apply_transform`).
 
@@ -183,7 +228,8 @@ def _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, 
         relleno por repetición del primer frame si esa ventana empieza
         antes del principio del datacubo) -- igual que hace el
         entrenamiento en data_ignition_improved.py.
-      - CALENDAR: se calcula desde `date`.
+      - CALENDAR: un valor por frame vía `_calendar_block`, no uno solo
+        replicado (ver su docstring).
     """
     H, W = y_e - y_s, x_e - x_s
 
@@ -194,18 +240,8 @@ def _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, 
         return np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy()
 
     if feat.kind is Kind.CALENDAR:
-        d = datetime.date.fromisoformat(date)
-        doy = d.timetuple().tm_yday
-        two_pi = 2.0 * np.pi
-        if var == "is_weekend":
-            value = 1.0 if d.weekday() >= 5 else 0.0
-        elif var == "day_of_year_sin":
-            value = float(np.sin(two_pi * doy / 365.25))
-        elif var == "day_of_year_cos":
-            value = float(np.cos(two_pi * doy / 365.25))
-        else:
-            raise KeyError(f"variable de calendario desconocida: {var}")
-        return np.full((T, H, W), value, dtype=np.float32)
+        values = _calendar_block(var, date, T)
+        return np.broadcast_to(values[:, None, None], (T, H, W)).astype(np.float32).copy()
 
     # DYNAMIC
     if var in _CLIMATE_DYNAMIC_VARS:

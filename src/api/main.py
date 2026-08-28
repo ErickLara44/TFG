@@ -1,8 +1,16 @@
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from .data_fetcher import get_features_for_point, get_tensor_for_point, get_spread_tensor_for_point
 from .inference import predict_ignition, predict_spread
+
+# Mensaje devuelto cuando Open-Meteo falla (timeout, caído, error HTTP).
+# fetch_climate_window ya no absorbe estos fallos en un registro plausible
+# (eso era el propio patrón que este proyecto está eliminando); el punto
+# donde SÍ deben convertirse en algo legible para el frontend es aquí, en
+# el borde de la API -- no antes. [F-07]
+_WEATHER_UNAVAILABLE = "El servicio meteorológico (Open-Meteo) no está disponible ahora mismo. Inténtalo de nuevo en unos minutos."
 
 app = FastAPI(title="IberFire API", description="API para predicción de ignición y propagación de incendios en España.")
 
@@ -56,6 +64,9 @@ async def ignition(req: IgnitionRequest):
         tensor_np, features = await get_tensor_for_point(req.lat, req.lon, req.date)
     except ValueError as exc:
         return {"error": str(exc)}
+    except httpx.HTTPError as exc:
+        print(f"[API ERROR] Open-Meteo no respondió (ignición): {exc}")
+        return {"error": _WEATHER_UNAVAILABLE}
     if "error" in features:
         return features
         
@@ -88,7 +99,11 @@ async def spread(req: SpreadRequest):
         return {"error": "Las coordenadas ingresadas están fuera de la Península Ibérica."}
         
     # 1. Fetch features and build tensor
-    tensor_np, features = await get_spread_tensor_for_point(req.lat, req.lon, req.date)
+    try:
+        tensor_np, features = await get_spread_tensor_for_point(req.lat, req.lon, req.date)
+    except httpx.HTTPError as exc:
+        print(f"[API ERROR] Open-Meteo no respondió (propagación): {exc}")
+        return {"error": _WEATHER_UNAVAILABLE}
     if "error" in features:
         return features
         

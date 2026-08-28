@@ -97,6 +97,30 @@ def _assigned_list_names(path: Path) -> set[str]:
     # -- ver el docstring de _assigned_list_names. [F-07, Amendment 3]
     "src/api/data_fetcher.py",
     "src/api/inference.py",
+    # NO exenta por omisión: se enumera aquí a propósito, con xfail(strict=True),
+    # para que el detector la siga mirando. src/api/legacy_spread_config.py
+    # declara SPREAD_CHANNELS/SPREAD_STATS del ConvLSTM de propagación
+    # heredado (best_convlstm_v4_spread.pth, 12 canales): 9 de sus 12
+    # entradas SÍ son claves de REGISTRY, así que el detector la marca, y
+    # está bien que lo haga -- es, literalmente, una lista de features
+    # declarada fuera de src/features.py. La razón por la que sigue viva es
+    # que ese checkpoint usa canales sintéticos (hydric_stress, solar_risk,
+    # fire_state) sin equivalente en REGISTRY, así que sustituir su lista
+    # por SPREAD_CHANNELS del registro alimentaría al modelo con los
+    # canales equivocados. A fecha de esta nota (Task 10, seguimiento) el
+    # plan en docs/superpowers/plans/2026-08-26-correccion-iberfire.md NO
+    # tiene todavía una tarea numerada que reentrene o migre este modelo de
+    # propagación al registro -- a diferencia de IGNITION_NUM_CHANNELS en
+    # inference.py, que sí apunta a la Task 14. Si se planifica esa tarea,
+    # su número va aquí y este xfail se borra junto con el archivo. Si
+    # este test empieza a pasar sin que eso haya ocurrido, es que alguien
+    # reescribió legacy_spread_config.py de forma que el detector ya no lo
+    # ve -- hay que revisar ese cambio, no borrar el xfail sin más.
+    # [Amendment 3, follow-up Fix 4]
+    pytest.param("src/api/legacy_spread_config.py", marks=pytest.mark.xfail(
+        reason="lista de canales del ConvLSTM de propagacion heredado, "
+               "deliberadamente fuera del registro -- ver comentario arriba",
+        strict=True)),
 ])
 def test_module_declares_no_own_feature_list(relpath):
     """Solo src/features.py declara variables. El resto importa. [V-01]"""
