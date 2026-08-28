@@ -52,7 +52,10 @@ async def ignition(req: IgnitionRequest):
         return {"error": "Formato de fecha inválido. Debe ser YYYY-MM-DD."}
 
     # 1. Fetch features and build tensor
-    tensor_np, features = await get_tensor_for_point(req.lat, req.lon, req.date)
+    try:
+        tensor_np, features = await get_tensor_for_point(req.lat, req.lon, req.date)
+    except ValueError as exc:
+        return {"error": str(exc)}
     if "error" in features:
         return features
         

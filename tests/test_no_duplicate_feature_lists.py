@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from src.features import REGISTRY
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # El único archivo autorizado a declarar listas de variables.
@@ -14,16 +16,71 @@ FORBIDDEN_NAMES = {
     "SPREAD_CHANNELS",
 }
 
+# Cuántas entradas de un literal de lista tienen que coincidir con una clave
+# de REGISTRY para considerarlo una lista de features duplicada, sea cual sea
+# el nombre de la variable a la que se asigna. Por debajo de esto, una lista
+# de 1-2 strings que casualmente coinciden con nombres de features no basta
+# para acusar duplicación (demasiados falsos positivos). [Amendment 3]
+_CONTENT_MATCH_THRESHOLD = 3
+
+
+def _string_list_elements(node: ast.List) -> list[str] | None:
+    """Strings literales de una ast.List. None si no son todos strings simples.
+
+    Deliberadamente solo listas, no dicts: un dict con 2-3 claves que
+    coinciden con REGISTRY puede ser perfectamente legítimo (p.ej. un cache
+    `{"FWI": ..., "SWI_001": ..., "RH_min": ...}` de un par de arrays ya
+    leídos, no una declaración paralela de "estas son las features del
+    modelo"). Una lista de muchos nombres de variable es la forma que toma
+    específicamente ese antipatrón. [Amendment 3]
+    """
+    values = []
+    for elt in node.elts:
+        if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+            values.append(elt.value)
+        else:
+            return None
+    return values
+
 
 def _assigned_list_names(path: Path) -> set[str]:
-    """Nombres asignados a un literal de lista o dict en el módulo."""
+    """Nombres de variable que declaran una lista/dict de features.
+
+    Dos formas de detección, para no depender de cómo se llame la variable
+    ni de en qué ámbito viva:
+
+    1. Por nombre: una asignación a nivel de módulo cuyo target es uno de
+       FORBIDDEN_NAMES (IGNITION_CHANNELS, SPREAD_CHANNELS, ...).
+    2. Por contenido: un literal de lista/dict, en CUALQUIER ámbito —
+       incluidas variables locales dentro de una función, como el
+       `var_names` que vivía dentro de `predict_spread()` en inference.py —
+       donde varias de sus entradas son claves de REGISTRY. Eso es una
+       lista de features duplicada aunque se llame de otra forma. Usar
+       `ast.walk` en vez de solo `tree.body` es lo que hace visible el
+       segundo caso: una asignación local dentro de una función no aparece
+       en `tree.body` (eso solo enumera las sentencias de nivel de módulo),
+       así que un `_assigned_list_names` que recorriera solo `tree.body`
+       nunca vería un `var_names` local y el test "pasaría" sin que el
+       archivo estuviera realmente limpio. [Amendment 3, V-01]
+    """
     tree = ast.parse(path.read_text())
-    names = set()
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Dict)):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    names.add(target.id)
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Dict))):
+            continue
+        target_names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+
+        if isinstance(node.value, ast.List):
+            elements = _string_list_elements(node.value)
+            if elements is not None:
+                matches = sum(1 for e in elements if e in REGISTRY)
+                if matches >= _CONTENT_MATCH_THRESHOLD:
+                    names.update(target_names)
+                    continue
+
+        for target in target_names:
+            if target in FORBIDDEN_NAMES:
+                names.add(target)
     return names
 
 
@@ -31,21 +88,21 @@ def _assigned_list_names(path: Path) -> set[str]:
     "src/config.py",
     "src/data/data_ignition_improved.py",
     "src/data/data_prop_improved.py",
-    pytest.param("src/api/data_fetcher.py", marks=pytest.mark.xfail(
-        reason="lo arregla la Task 10 [F-07]", strict=True)),
-    # src/api/inference.py NO declara IGNITION_CHANNELS/SPREAD_CHANNELS/DEFAULT_VARIABLES
-    # como lista/dict a nivel de módulo (solo un comentario que menciona
-    # DEFAULT_FEATURE_VARS). El caso ya pasa hoy; un xfail(strict=True) aquí
-    # rompería la suite por XPASS. Amendment 2 asumía que este caso seguía
-    # fallando igual que data_fetcher.py — no es así, se deja sin marcar.
+    # Ambos quedaron limpios en la Task 10: data_fetcher.py reconstruye el
+    # tensor de ignición recorriendo IGNITION_FEATURES/REGISTRY en vez de
+    # declarar su propia copia de la lista de canales, e inference.py ya no
+    # tiene el `var_names` local de predict_spread(). Antes uno llevaba un
+    # xfail(strict=True) (Task 4) y el otro pasaba de casualidad porque el
+    # detector original no veía asignaciones locales a variables de función
+    # -- ver el docstring de _assigned_list_names. [F-07, Amendment 3]
+    "src/api/data_fetcher.py",
     "src/api/inference.py",
 ])
 def test_module_declares_no_own_feature_list(relpath):
     """Solo src/features.py declara variables. El resto importa. [V-01]"""
     declared = _assigned_list_names(PROJECT_ROOT / relpath)
-    offenders = declared & FORBIDDEN_NAMES
-    assert not offenders, (
-        f"{relpath} declara {offenders}. Debe importarlo de src.features."
+    assert not declared, (
+        f"{relpath} declara {declared}. Debe importarlo de src.features."
     )
 
 

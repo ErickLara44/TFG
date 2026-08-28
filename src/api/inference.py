@@ -6,12 +6,17 @@ import os
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from src.config import MODEL_SAVE_PATH
+from src.features import SPREAD_CHANNELS
 
 # Try to load models lazily to avoid delay at startup if not used
 _ignition_model = None
 __spread_model = None
 
-IGNITION_NUM_CHANNELS = 18  # TEMPORAL: lo fija src/features.py a partir de la Task 3
+# El checkpoint servido hoy es un modelo de 18 canales, anterior al registro
+# de src.features (36 canales para ignición). Repuntar esto a
+# N_IGNITION_CHANNELS ahora rompería la carga de ese checkpoint -- Task 14
+# lo cambia junto con el checkpoint reentrenado. [Amendment 1, F-07]
+IGNITION_NUM_CHANNELS = 18
 IGNITION_TEMPORAL_CONTEXT = 3
 
 
@@ -132,12 +137,7 @@ async def predict_spread(tensor_np: np.ndarray, features: dict) -> dict:
             channel_maxes = input_tensor.max(dim=0)[0].max(dim=0)[0].max(dim=1)[0].max(dim=1)[0]
             max_idx = torch.argmax(channel_maxes).item()
             
-            var_names = [
-                'elevation_mean', 'slope_mean', 'wind_u', 'wind_v',
-                'hydric_stress', 'solar_risk', 'forest_prop', 'scrub_prop',
-                'FWI', 'NDVI', 'dist_to_roads', 'fire_state'
-            ]
-            max_var = var_names[max_idx] if max_idx < len(var_names) else f"Unknown ({max_idx})"
+            max_var = SPREAD_CHANNELS[max_idx] if max_idx < len(SPREAD_CHANNELS) else f"Unknown ({max_idx})"
             fwi_norm = input_tensor[0, 2, 8, 32, 32].item() # FWI is channel 8 in Spread
             fire_state_norm = input_tensor[0, 2, 11, 32, 32].item() # Fire state is channel 11
 
