@@ -75,3 +75,30 @@ def test_estadisticas_incompletas_fallan(monkeypatch, tmp_path):
     monkeypatch.setattr(train, "DEFAULT_STATS_PATH", p)
     with pytest.raises(SystemExit, match="no cubren"):
         cargar_stats()
+
+
+def test_los_parches_ilegibles_se_descartan(tmp_path, monkeypatch):
+    """El disco tiene bloques danyados; un parche ilegible reventaria el
+    entrenamiento a mitad de epoca. Se descartan y se informa. [R58]"""
+    import src.train as train
+
+    split = tmp_path / "train"
+    split.mkdir()
+    for i in range(5):
+        (split / f"patch_{i}.pt").write_bytes(b"x")
+    # el 2 figura en la lista de exclusiones que escribio la verificacion
+    (tmp_path / train.FICHERO_EXCLUSIONES).write_text('{"train": [2]}')
+
+    idx = indices_existentes(split, verbose=False)
+
+    assert idx == [0, 1, 3, 4], f"el 2 debia descartarse, salio {idx}"
+
+
+def test_sin_lista_de_exclusiones_no_falla(tmp_path):
+    """La lista es opcional: si no se ha corrido la verificacion, se usa solo
+    el filtro por stat()."""
+    split = tmp_path / "train"
+    split.mkdir()
+    (split / "patch_7.pt").write_bytes(b"x")
+
+    assert indices_existentes(split, verbose=False) == [7]

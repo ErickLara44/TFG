@@ -20,20 +20,51 @@ from src.features import IGNITION_CHANNELS, N_IGNITION_CHANNELS
 from src.models.ignition import RobustFireIgnitionModel
 
 
-def indices_existentes(split_dir):
-    """Numeros de los parches que EXISTEN, no un range(n_ficheros).
+FICHERO_EXCLUSIONES = "parches_ilegibles.json"
 
-    El codigo anterior hacia `range(len(ficheros))` dando por hecho que van del
-    0 al n-1 sin saltos. No es cierto: la generacion deja huecos (medido, 3.577
-    de 94.365 en train), asi que `range` pedia ficheros inexistentes y ademas
-    dejaba fuera los de indice alto. Se leen los nombres reales. [R57]
+
+def indices_existentes(split_dir, verbose=True):
+    """Numeros de los parches utilizables. Ni supuestos, ni danyados.
+
+    Dos correcciones sobre el codigo anterior:
+
+    1. Hacia `range(len(ficheros))` dando por hecho numeracion contigua. No lo
+       es: la generacion deja huecos (medido, 3.577 de 94.365 en train), asi que
+       pedia ficheros inexistentes y dejaba fuera los de indice alto. [R57]
+
+    2. El disco externo tiene bloques danyados. Se descartan los parches que no
+       se pueden leer, en dos capas porque una sola no basta:
+         - `stat()` falla en 262 de los 263 danyados y cuesta 6 segundos
+         - el que queda pasa el stat y revienta al cargarlo, ya en mitad del
+           entrenamiento, asi que se lee de una lista de exclusiones que escribe
+           scripts/verify_patches.py
+       Se descarta explicitamente y se informa del recuento: saltarlos en
+       silencio dejaria un dataset de tamanyo desconocido. [R58]
     """
-    idx = []
+    excl = set()
+    f_excl = split_dir.parent / FICHERO_EXCLUSIONES
+    if f_excl.exists():
+        excl = set(json.loads(f_excl.read_text()).get(split_dir.name, []))
+
+    idx, ilegibles = [], 0
     for f in split_dir.glob("patch_*.pt"):
         try:
-            idx.append(int(f.stem.split("_")[1]))
+            n = int(f.stem.split("_")[1])
         except (IndexError, ValueError):
             continue
+        if n in excl:
+            ilegibles += 1
+            continue
+        try:
+            f.stat()
+        except OSError:
+            ilegibles += 1
+            continue
+        idx.append(n)
+
+    if ilegibles and verbose:
+        print(f"   ⚠️  {split_dir.name}: {ilegibles} parches ilegibles descartados "
+              f"(disco danyado)")
     return sorted(idx)
 
 

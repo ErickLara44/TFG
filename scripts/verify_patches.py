@@ -23,6 +23,7 @@ dentro de rango pasa el filtro; esto no es una garantia, es el limite de lo que
 se puede comprobar sin haber guardado una suma de verificacion al generar.
 """
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -69,6 +70,7 @@ def main():
     print(f"canales esperados: {len(IGNITION_CHANNELS)}\n")
 
     total_mal = 0
+    exclusiones = {}
     for split in ("train", "val", "test"):
         d = base / split
         if not d.is_dir():
@@ -99,6 +101,16 @@ def main():
                 c = int(malos[0])
                 fuera.append((f.name, nombres[c], float(mn[c]), float(mx[c])))
 
+        # La lista se escribe para que el entrenamiento pueda descartarlos sin
+        # repetir esta pasada, que son 230 GB de lectura. [R58]
+        malos_ids = []
+        for lista in (ilegibles, forma_mal):
+            malos_ids += [int(x[0].split("_")[1].split(".")[0]) for x in lista]
+        malos_ids += [int(n.split("_")[1].split(".")[0]) for n in no_finitos]
+        malos_ids += [int(x[0].split("_")[1].split(".")[0]) for x in fuera]
+        if malos_ids:
+            exclusiones[split] = sorted(set(malos_ids))
+
         mal = len(ilegibles) + len(forma_mal) + len(no_finitos) + len(fuera)
         total_mal += mal
         print(f"\n{split}: {len(ficheros):,} parches, {mal} con problemas")
@@ -109,6 +121,11 @@ def main():
                 for x in lista[:5]:
                     print(f"     {x}")
         print()
+
+    if exclusiones:
+        destino = base / "parches_ilegibles.json"
+        destino.write_text(json.dumps(exclusiones, indent=2))
+        print(f"📝 Lista de exclusiones escrita en {destino}")
 
     print("=" * 60)
     print("✅ Sin problemas detectados." if total_mal == 0
