@@ -757,7 +757,14 @@ class PrecomputedIgnitionDataset(Dataset):
     # enterarse, no seguir entrenando sobre un dataset que se deshace.
     MAX_FRACCION_SUSTITUIDA = 0.01
 
-    def _cargar_con_reintento(self, idx, max_saltos=50):
+    # Saltos consecutivos permitidos. Eran 50 y se agotaron: el disco pierde
+    # zonas CONTIGUAS, no ficheros sueltos, y una franja muerta mas larga que
+    # el tope aborta el entrenamiento aunque el dataset siga siendo utilizable.
+    # El limite que de verdad importa es MAX_FRACCION_SUSTITUIDA, que mira el
+    # total; este solo debe ser lo bastante grande para cruzar un agujero. [R61]
+    MAX_SALTOS = 2000
+
+    def _cargar_con_reintento(self, idx, max_saltos=None):
         """Carga un parche; si el disco no lo entrega, usa el siguiente.
 
         El soporte externo pierde bloques de forma progresiva: 263 parches
@@ -772,6 +779,7 @@ class PrecomputedIgnitionDataset(Dataset):
         proyecto lleva corrigiendo. [R60]
         """
         n = len(self.indices)
+        max_saltos = max_saltos or self.MAX_SALTOS
         for salto in range(max_saltos):
             real_idx = self.indices[(idx + salto) % n]
             try:
