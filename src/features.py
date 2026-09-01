@@ -171,9 +171,24 @@ SPREAD_FEATURES: list[str] = [
     "aspect_4", "aspect_5", "aspect_6",
     "CLC_current_forest_proportion", "CLC_current_scrub_proportion",
     "CLC_current_agricultural_proportion",
-    "dist_to_waterways_mean", "is_waterbody",
+    # Barreras. Las tres codifican cosas distintas y ninguna sale de las otras:
+    #   - dist_to_roads_mean: cortafuegos de facto y via de acceso de los medios.
+    #     Presente en agosto igual que en enero, a diferencia de la red de drenaje.
+    #     Es la barrera que usa Mesogeos, la referencia mediterranea mas cercana.
+    #     Estaba en los 12 canales del modelo heredado que sirve la API y la lista
+    #     de la auditoria la habia perdido.
+    #   - dist_to_waterways_mean: buena parte de la red son ramblas SECAS en agosto,
+    #     asi que como barrera fisica es debil. Se conserva porque la vegetacion de
+    #     ribera sigue mas humeda aunque el cauce no lleve agua: mide humedad de
+    #     combustible, no solo obstaculo.
+    #   - is_waterbody: agua permanente. Barrera real. Ver la nota de cabecera.
+    "dist_to_roads_mean", "dist_to_waterways_mean", "is_waterbody",
     "t2m_mean", "t2m_max", "RH_min",
-    "wind_speed_mean", "wind_speed_max", "wind_u", "wind_v",
+    # wind_speed_mean NO va aqui: wind_u y wind_v se construyen como
+    # (-ws*sin(theta), -ws*cos(theta)), asi que u^2 + v^2 = wind_speed_mean^2 de
+    # forma exacta. Es redundancia algebraica, no correlacion alta. wind_speed_max
+    # SI se queda: las rachas no son recuperables de la media.
+    "wind_speed_max", "wind_u", "wind_v",
     "total_precipitation_mean", "FWI", "NDVI",
     "SWI_001", "SWI_020", "LST",
 ]

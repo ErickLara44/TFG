@@ -19,6 +19,18 @@ __spread_model = None
 IGNITION_NUM_CHANNELS = 18
 IGNITION_TEMPORAL_CONTEXT = 3
 
+# Horizonte de la prediccion de propagacion, EN DIAS.
+#
+# El modelo se entrena contra is_fire(t+1): un dia. El T=3 que aparece por todo
+# el pipeline es el contexto de ENTRADA (tres dias de historia meteorologica),
+# y se confundio con el horizonte de SALIDA en dos sitios de este fichero: la
+# etiqueta "3-Day Cumulative" del log y el divisor del ROS, que repartia el
+# avance del frente entre 4320 minutos en vez de 1440 y devolvia al usuario una
+# velocidad tres veces menor que la que el modelo predice.
+#
+# Si se entrena un modelo con horizonte mayor, este es el unico numero a tocar.
+SPREAD_HORIZON_DAYS = 1
+
 
 def get_ignition_model():
     """Carga perezosa del modelo de ignición. Lanza RuntimeError si no se puede cargar."""
@@ -154,24 +166,34 @@ async def predict_spread(tensor_np: np.ndarray, features: dict) -> dict:
 
             out = model(input_tensor)
             
-            # Handle different output shapes (B, T, 1, H, W) or (B, 1, H, W)
             if isinstance(out, dict):
-                logits = out['spread_probability']
+                spread_prob = out['spread_probability']
             else:
-                logits = out
-                
-            # If we have multiple timesteps (T > 1), we take the MAX probability 
-            # for each pixel across time. This gives the cumulative burned area.
-            # IN THIS MODEL: T=3 represents 3 DAYS of propagation.
-            if logits.dim() == 5: # (B, T, 1, H, W)
-                spread_prob = torch.max(logits, dim=1)[0]
-            else:
-                spread_prob = logits
-                
+                spread_prob = out
+
+            # HORIZONTE: UN DIA. El modelo se entrena contra is_fire(t+1) y
+            # devuelve (B, 1, H, W) -- sin eje temporal de salida.
+            #
+            # Aqui habia una rama `if logits.dim() == 5` que tomaba el maximo
+            # sobre el tiempo y llamaba al resultado "3-Day Cumulative". Nunca
+            # se ejecutaba, porque el modelo devuelve 4 dimensiones, y la
+            # etiqueta llegaba igualmente al log y al usuario: el T=3 es el
+            # contexto de ENTRADA (tres dias de historia), no tres dias de
+            # prediccion. Se retira la rama muerta y se corrige el horizonte.
+            # tests/test_spread_outputs.py fija la forma de salida para que, si
+            # algun dia el modelo emite una serie temporal, este supuesto salte.
+            if spread_prob.dim() != 4:
+                raise ValueError(
+                    f"spread_probability deberia ser (B, 1, H, W) y llego con "
+                    f"{spread_prob.dim()} dimensiones. Si el modelo pasa a emitir "
+                    f"un eje temporal, hay que decidir como se acumula y cambiar "
+                    f"SPREAD_HORIZON_DAYS: servir esto como un dia seria mentir."
+                )
+
             # Squeeze to get a 2D map (H, W)
             spread_prob_2d = spread_prob.squeeze().cpu().numpy()
-            
-            print(f"[SPREAD DEBUG] Prediction Stats (3-Day Cumulative): min={spread_prob_2d.min():.4f}, max={spread_prob_2d.max():.4f}, mean={spread_prob_2d.mean():.4f}")
+
+            print(f"[SPREAD DEBUG] Prediction Stats (horizonte {SPREAD_HORIZON_DAYS} dia): min={spread_prob_2d.min():.4f}, max={spread_prob_2d.max():.4f}, mean={spread_prob_2d.mean():.4f}")
                 
             # Binarize for the area calculation
             mask = (spread_prob_2d > 0.5).astype(np.uint8)
@@ -224,14 +246,17 @@ async def predict_spread(tensor_np: np.ndarray, features: dict) -> dict:
         # Distancia de avance del frente de llamas
         avance_frente_m = max(0, radio_final_m - radio_inicial_m)
 
-        # El modelo predice propagación acumulada a 3 DÍAS (T=3 temporal context)
-        duracion_minutos = 3 * 24 * 60  # 3 días = 4320 minutos
+        # El horizonte es de UN dia, no de tres. Ver SPREAD_HORIZON_DAYS.
+        duracion_minutos = SPREAD_HORIZON_DAYS * 24 * 60
         ros_m_min = avance_frente_m / duracion_minutos if duracion_minutos > 0 else 0
-        
+
         return {
             "geojson_polygon": geojson_polygon,
             "area_hectares": round(area_hectares, 2),
             "ros_m_min": round(ros_m_min, 2),
+            # El frontend necesita saber a cuantos dias corresponde el poligono
+            # para no volver a etiquetarlo por su cuenta.
+            "horizon_days": SPREAD_HORIZON_DAYS,
             "raw_mask_pixels": pixels_burned,
             "debug_max_prob": float(spread_prob.max().item())
         }

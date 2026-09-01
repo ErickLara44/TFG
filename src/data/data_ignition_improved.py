@@ -90,14 +90,24 @@ def build_normalization_tensors(feature_vars, stats, include_fire_state=False, d
 
 
 def build_channel_stats_arrays(feature_vars, stats):
-    """
-    Arrays (C,) de mean/std por canal, compatibles con la API
-    `PrecomputedIgnitionDataset(stats={'mean': ..., 'std': ...})`.
+    """Arrays (C,) de mean, std y relleno por canal.
+
+    Conversor unico entre el JSON por canal (`{canal: {mean, std}}`, que es como
+    lo guarda compute_ignition_stats.py) y el formato que consumen los datasets.
+    Todos los scripts pasan por aqui, asi que anyadir el vector de relleno en
+    este punto lo hace llegar a todos sin que ninguno tenga que saber como se
+    calcula.
+
+    `fill` sale de nan_fill_values: 0.0 para casi todo, y la media del canal
+    para los marcados nan_neutral. Sin el, PrecomputedIgnitionDataset rellenaba
+    los huecos de LAI con 0.0 crudo, que significa 'suelo sin una hoja'. [R59]
     """
     means, stds = channel_stats_lists(feature_vars, stats)
     return {
         'mean': torch.tensor(means, dtype=torch.float32),
         'std': torch.tensor(stds, dtype=torch.float32),
+        'fill': torch.tensor(nan_fill_values(channel_names(feature_vars), stats),
+                             dtype=torch.float32),
     }
 
 
@@ -717,15 +727,22 @@ class PrecomputedIgnitionDataset(Dataset):
         self.return_meta = return_meta
         self._rng = np.random.default_rng(42)
 
-        # Vector de relleno de huecos, por canal y en unidades crudas. Se
-        # construye del registro para que API y entrenamiento no puedan
-        # divergir; sin estadisticas no se puede rellenar LAI con su media,
-        # asi que se exige en vez de caer en un 0.0 silencioso. [R56]
-        if stats is not None:
-            fill = nan_fill_values(channel_names(DEFAULT_FEATURE_VARS), stats)
+        # Vector de relleno de huecos, por canal y en unidades crudas. Viene ya
+        # calculado en `stats`, junto a mean y std, porque los tres salen del
+        # mismo registro y separarlos fue lo que rompio el entrenamiento: el
+        # constructor esperaba el JSON por canal y __getitem__ los arrays. [R59]
+        n_ch = len(channel_names(DEFAULT_FEATURE_VARS))
+        if stats is not None and 'fill' in stats:
+            fill = torch.as_tensor(stats['fill'], dtype=torch.float32)
         else:
-            fill = [0.0] * len(channel_names(DEFAULT_FEATURE_VARS))
-        self._nan_fill = torch.tensor(fill, dtype=torch.float32).view(1, -1, 1, 1)
+            fill = torch.zeros(n_ch, dtype=torch.float32)
+        if fill.numel() != n_ch:
+            raise ValueError(
+                f"El vector de relleno trae {fill.numel()} canales y el registro "
+                f"declara {n_ch}. Reconstruye con build_channel_stats_arrays()."
+            )
+        self._nan_fill = fill.view(1, -1, 1, 1)
+        self._sustituidos = set()
 
         # Verificar que existen los archivos
         if not self.patches_dir.exists():
@@ -734,12 +751,57 @@ class PrecomputedIgnitionDataset(Dataset):
     def __len__(self):
         return len(self.indices)
 
+    # Tope de sustituciones antes de dar el dataset por inservible. 1 de cada
+    # 100 es mucho mas de lo que el disco ha perdido hasta ahora (381 de 90.788
+    # = 0,4%), asi que si se alcanza es que ha empeorado de golpe y hay que
+    # enterarse, no seguir entrenando sobre un dataset que se deshace.
+    MAX_FRACCION_SUSTITUIDA = 0.01
+
+    def _cargar_con_reintento(self, idx, max_saltos=50):
+        """Carga un parche; si el disco no lo entrega, usa el siguiente.
+
+        El soporte externo pierde bloques de forma progresiva: 263 parches
+        ilegibles al verificar, 349 tras un entrenamiento y 381 unas horas
+        despues sin actividad. Los que ya se sabian estan excluidos de
+        `indices`, pero aparecen nuevos DURANTE la epoca, y un OSError en un
+        lector paralelo mata el proceso entero: asi se perdieron dos horas de
+        computo en la epoca 3.
+
+        La sustitucion se CUENTA y se avisa. Saltarla en silencio dejaria un
+        dataset de tamanyo efectivo desconocido, que es justo lo que este
+        proyecto lleva corrigiendo. [R60]
+        """
+        n = len(self.indices)
+        for salto in range(max_saltos):
+            real_idx = self.indices[(idx + salto) % n]
+            try:
+                # El try envuelve SOLO la carga. Un fichero que no se puede
+                # convertir en tensor falla de muchas formas segun donde este
+                # el danyo -- OSError si el disco no entrega el bloque,
+                # IndexError o UnpicklingError si los bytes llegan alterados --
+                # y enumerarlas seria frágil. Como aqui dentro no hay codigo
+                # propio, cualquier excepcion significa "este fichero no sirve"
+                # y no puede enmascarar un fallo mio.
+                datos = torch.load(self.patches_dir / f"patch_{real_idx}.pt")
+            except Exception as e:
+                self._sustituidos.add(real_idx)
+                if len(self._sustituidos) > max(1, int(n * self.MAX_FRACCION_SUSTITUIDA)):
+                    raise RuntimeError(
+                        f"{len(self._sustituidos)} parches ilegibles de {n} en "
+                        f"{self.patches_dir.name}: mas del "
+                        f"{100*self.MAX_FRACCION_SUSTITUIDA:.0f}% del conjunto. "
+                        f"El soporte se esta degradando demasiado deprisa para "
+                        f"que el entrenamiento sea reproducible."
+                    ) from e
+                continue
+            return datos, real_idx
+        raise RuntimeError(
+            f"{max_saltos} parches ilegibles consecutivos desde el indice {idx}."
+        )
+
     def __getitem__(self, idx):
         # Usar el índice mapeado real en lugar del índice 0..N
-        real_idx = self.indices[idx]
-        file_path = self.patches_dir / f"patch_{real_idx}.pt"
-
-        data = torch.load(file_path)
+        data, real_idx = self._cargar_con_reintento(idx)
         x = data['x']  # (T, C, H, W)
         y = data['y']
 

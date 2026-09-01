@@ -15,8 +15,10 @@ sys.path.append(str(PROJECT_ROOT))
 
 from src import config
 from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
-                                             PrecomputedIgnitionDataset)
-from src.features import IGNITION_CHANNELS, N_IGNITION_CHANNELS
+                                             PrecomputedIgnitionDataset,
+                                             build_channel_stats_arrays)
+from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
+                          N_IGNITION_CHANNELS)
 from src.models.ignition import RobustFireIgnitionModel
 
 
@@ -164,6 +166,11 @@ def main():
                     help="dias de contexto a usar (ablacion). Por defecto, los "
                          "que traiga el parche")
     ap.add_argument("--epochs", type=int, default=None)
+    ap.add_argument("--batch-size", type=int, default=None,
+                    help="por defecto el de config, que se fijo cuando el "
+                         "dataset tenia ~430 parches y ahora tiene 90.000")
+    ap.add_argument("--workers", type=int, default=None,
+                    help="lectores en paralelo; el cuello de botella es el disco")
     ap.add_argument("--etiqueta", default="",
                     help="sufijo para el fichero del modelo, util en ablaciones")
     args = ap.parse_args()
@@ -184,8 +191,11 @@ def main():
         )
     print(f"📂 Parches: {PATCHES_DIR}")
 
-    stats = cargar_stats()
-    print(f"📊 Estadísticas: {DEFAULT_STATS_PATH} ({len(stats)} canales)")
+    stats_json = cargar_stats()
+    # mean, std y relleno salen del mismo conversor: es lo que evita
+    # que constructor y __getitem__ esperen formatos distintos. [R59]
+    stats = build_channel_stats_arrays(IGNITION_FEATURES, stats_json)
+    print(f"📊 Estadísticas: {DEFAULT_STATS_PATH} ({len(stats_json)} canales)")
 
     datasets = {}
     for split in ['train', 'val']:
@@ -213,11 +223,16 @@ def main():
         sys.exit(1)
 
     # Dataloaders
-    train_loader = DataLoader(datasets['train'], batch_size=config.TRAINING_CONFIG['batch_size'], shuffle=True)
+    bs = args.batch_size or config.TRAINING_CONFIG['batch_size']
+    nw = args.workers if args.workers is not None else config.TRAINING_CONFIG['num_workers']
+    print(f"📦 batch_size={bs}, workers={nw}")
+    train_loader = DataLoader(datasets['train'], batch_size=bs, shuffle=True,
+                              num_workers=nw, persistent_workers=nw > 0)
     
     val_loader = None
     if 'val' in datasets:
-        val_loader = DataLoader(datasets['val'], batch_size=config.TRAINING_CONFIG['batch_size'], shuffle=False)
+        val_loader = DataLoader(datasets['val'], batch_size=bs, shuffle=False,
+                                num_workers=nw, persistent_workers=nw > 0)
     else:
         print("⚠️ Advertencia: No hay dataset de validación. Se saltará la validación.")
     

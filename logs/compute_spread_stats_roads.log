@@ -1,0 +1,20 @@
+📂 Abriendo /Volumes/Crucial X9 Pro For Mac/TFG/iberfire/data/IberFire.nc
+   Recorte temporal: hasta 2020 inclusive (4780 timesteps)
+⚙️  Computando stats para 23 vars (200 timesteps, stride espacial 4)
+   stride temporal=23 → 208 timesteps; stride espacial=4 → 230×297 px por frame
+
+   dominio: 31,166 px de 68,310 tras la mascara is_spain
+  elevation_mean                           mean= 686.2649  std= 401.4339
+  slope_mean                               mean= 8.0222  std= 6.5383
+  aspect_4                                 mean= 0.1511  std= 0.1110
+  aspect_5                                 mean= 0.1532  std= 0.1131
+  aspect_6                                 mean= 0.1021  std= 0.0789
+  CLC_current_forest_proportion            mean= 0.1504  std= 0.2776
+  CLC_current_scrub_proportion             mean= 0.1476  std= 0.2730
+  CLC_current_agricultural_proportion      mean= 0.3104  std= 0.3934
+  dist_to_roads_mean                       mean= 1.4252  std= 1.4381
+  dist_to_waterways_mean                   mean= 2.5753  std= 2.5033
+  is_waterbody                             mean= 0.0064  std= 0.0799
+  t2m_mean                                 mean= 13.5156  std= 7.5095
+  t2m_max                                  mean= 18.6239  std= 8.4684
+  RH_min                                   

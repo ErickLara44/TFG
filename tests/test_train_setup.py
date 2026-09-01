@@ -102,3 +102,71 @@ def test_sin_lista_de_exclusiones_no_falla(tmp_path):
     (split / "patch_7.pt").write_bytes(b"x")
 
     assert indices_existentes(split, verbose=False) == [7]
+
+
+def test_el_conversor_da_los_tres_vectores():
+    """mean, std y fill salen del mismo sitio.
+
+    Tenerlos separados fue lo que rompio el entrenamiento: el constructor de
+    PrecomputedIgnitionDataset esperaba el JSON por canal y __getitem__ los
+    arrays, asi que el primer parche reventaba con KeyError('mean'). [R59]
+    """
+    from src.data.data_ignition_improved import build_channel_stats_arrays
+    from src.features import IGNITION_FEATURES
+
+    stats = {c: {"mean": 1.0, "std": 2.0} for c in IGNITION_CHANNELS}
+    out = build_channel_stats_arrays(IGNITION_FEATURES, stats)
+
+    assert set(out) == {"mean", "std", "fill"}
+    for k in out:
+        assert len(out[k]) == N_IGNITION_CHANNELS, f"{k} no cubre todos los canales"
+
+
+def test_lai_se_rellena_con_su_media_y_el_resto_con_cero():
+    """LAI es el unico canal marcado nan_neutral: 0 m2/m2 es un valor fisico
+    real ('suelo sin una hoja'), no un 'no lo se'. [R56]"""
+    from src.data.data_ignition_improved import build_channel_stats_arrays
+    from src.features import IGNITION_FEATURES
+
+    stats = {c: {"mean": 7.0, "std": 1.0} for c in IGNITION_CHANNELS}
+    fill = build_channel_stats_arrays(IGNITION_FEATURES, stats)["fill"]
+
+    i_lai = IGNITION_CHANNELS.index("LAI")
+    assert float(fill[i_lai]) == 7.0, "LAI debe recibir la media del canal"
+    otros = [float(v) for j, v in enumerate(fill) if j != i_lai]
+    assert set(otros) == {0.0}, "el resto de canales se rellena con 0.0 crudo"
+
+
+def _dataset_falso(tmp_path, n=20):
+    """Parches minimos con la forma real, para probar la sustitucion."""
+    import torch
+    from src.data.data_ignition_improved import PrecomputedIgnitionDataset
+
+    for i in range(n):
+        torch.save({"x": torch.zeros(3, N_IGNITION_CHANNELS, 64, 64),
+                    "y": torch.tensor([0.0])}, tmp_path / f"patch_{i}.pt")
+    return PrecomputedIgnitionDataset(tmp_path, list(range(n)), stats=None)
+
+
+def test_un_parche_ilegible_no_mata_el_entrenamiento(tmp_path):
+    """El disco pierde bloques DURANTE la epoca. Un OSError en un lector
+    paralelo mataba el proceso entero: asi se perdieron dos horas. [R60]"""
+    ds = _dataset_falso(tmp_path)
+    (tmp_path / "patch_5.pt").write_bytes(b"basura que no es un tensor")
+
+    x, y = ds[5]                      # antes: excepcion y proceso muerto
+
+    assert x.shape == (3, N_IGNITION_CHANNELS, 64, 64)
+    assert 5 in ds._sustituidos, "la sustitucion debe quedar registrada"
+
+
+def test_demasiados_ilegibles_paran_el_entrenamiento(tmp_path):
+    """Sustituir sin limite daria un dataset de tamanyo efectivo desconocido.
+    Pasado el umbral hay que enterarse, no seguir. [R60]"""
+    ds = _dataset_falso(tmp_path, n=20)
+    for i in range(10):
+        (tmp_path / f"patch_{i}.pt").write_bytes(b"basura")
+
+    with pytest.raises(RuntimeError, match="degradando"):
+        for i in range(20):
+            ds[i]

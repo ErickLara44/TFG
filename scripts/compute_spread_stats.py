@@ -19,6 +19,7 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.config import DATACUBE_PATH
 from src.data.data_prop_improved import DEFAULT_FEATURE_VARS, DEFAULT_STATS_PATH
 from src.features import SPREAD_CHANNELS
 
@@ -172,7 +173,11 @@ def compute_stats(ds, feature_vars,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--datacube', default='data/IberFire.nc')
+    # El defecto sale de config (que lee DATACUBE_PATH del .env), no de una ruta
+    # relativa fija: 'data/IberFire.nc' no existe en el repo -- el datacubo vive
+    # en el disco externo -- y el defecto viejo fallaba con un "no such file"
+    # que no decia que la ruta configurable era la buena.
+    parser.add_argument('--datacube', default=DATACUBE_PATH)
     parser.add_argument('--output', default=str(DEFAULT_STATS_PATH))
     parser.add_argument('--samples', type=int, default=DEFAULT_N_TIME_SAMPLES,
                         help=f'Número de timesteps a muestrear (default {DEFAULT_N_TIME_SAMPLES})')
