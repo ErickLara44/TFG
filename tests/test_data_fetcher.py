@@ -215,3 +215,63 @@ def test_get_ignition_tensor_raises_on_out_of_range_date(monkeypatch, tmp_path, 
 
     with pytest.raises(ValueError, match="fuera del datacubo"):
         asyncio.run(df.get_ignition_tensor(40.30245750624371, -5.105215995054989, future))
+
+
+# --- C2: el cuadrado que se dibuja tiene que ser la celda que se evalua ---
+
+def test_bordes_celda_se_centra_en_el_centro_de_celda(synthetic_datacube):
+    """El cuadrado iba centrado en el punto pedido, no en la celda.
+
+    El modelo evalua el parche centrado en `argmin |ds.x - x_3035|`, asi que
+    habia hasta 500 m de desfase en cada eje entre lo que se dibujaba y lo que
+    se predecia. Con la malla EPSG:3035 dibujada encima se ve a simple vista.
+    """
+    from pyproj import Transformer
+
+    from src.api.data_fetcher import _bordes_celda
+
+    ds = synthetic_datacube
+    centro_x = float(ds.x.values[10])
+    centro_y = float(ds.y.values[10])
+
+    # Un punto descentrado 400 m dentro de esa misma celda.
+    bordes = _bordes_celda(ds, centro_x + 400.0, centro_y - 400.0)
+
+    assert len(bordes) == 5
+    assert bordes[0] == bordes[-1], "el anillo tiene que cerrar"
+
+    a3035 = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+    xs, ys = [], []
+    for lat, lon in bordes[:-1]:
+        x, y = a3035.transform(lon, lat)
+        xs.append(x)
+        ys.append(y)
+
+    assert np.mean(xs) == pytest.approx(centro_x, abs=1.0)
+    assert np.mean(ys) == pytest.approx(centro_y, abs=1.0)
+    assert max(xs) - min(xs) == pytest.approx(1000.0, abs=2.0)
+    assert max(ys) - min(ys) == pytest.approx(1000.0, abs=2.0)
+
+
+def test_bordes_celda_ignora_lo_que_sobra_del_punto(synthetic_datacube):
+    """Dos puntos de la misma celda dan el mismo cuadrado."""
+    from src.api.data_fetcher import _bordes_celda
+
+    ds = synthetic_datacube
+    centro_x = float(ds.x.values[10])
+    centro_y = float(ds.y.values[10])
+
+    assert _bordes_celda(ds, centro_x + 400.0, centro_y) == \
+           _bordes_celda(ds, centro_x - 400.0, centro_y)
+
+
+# --- C3: la precipitacion se recoge y se tiraba ---
+
+def test_la_precipitacion_esta_en_la_ventana_climatica():
+    """El collar la muestra; `ext_feat` no la incluia, aunque el valor ya estaba."""
+    import inspect
+
+    from src.api import data_fetcher as df
+
+    fuente = inspect.getsource(df.get_ignition_tensor)
+    assert '"precipitation": today["total_precipitation_mean"]' in fuente
