@@ -1,35 +1,358 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* ===========================================================================
+   El panel es el monte.
+
+   La unica fuente de color de la interfaz es el dato: no hay color
+   corporativo. Lo observado se dibuja sin croma y el color pertenece a la
+   salida del modelo -- en un trabajo sobre prediccion, confundir lo medido
+   con lo predicho es el error que no se puede cometer, y aqui lo impide la
+   construccion, no la disciplina.
+
+   Sin tarjetas: filetes y alineacion hacen el trabajo que hacian las cajas.
+   =========================================================================== */
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+    --monte-hondo: #0e2315;
+    --monte: #16341f;
+    --monte-alto: #1e4429;
+    --linea: #2f5c3c;
+    --hueso: #e5ece2;
+    --apagado: #93ad96;
+    --tenue: #6b8570;
+
+    /* Escala de peligro. Los cortes los fija src/api/inference.py:87-94 y los
+       lee src/web/lib/riesgo.ts. Aqui solo estan los colores. */
+    --bajo: #6f9c78;
+    --moderado: #d2b34c;
+    --alto: #d4823a;
+    --extremo: #c2412c;
+
+    --collar: 296px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* `inline` hace que las utilidades de Tailwind apunten a la variable y no a
+   una copia de su valor, asi que los nombres del spec siguen siendo los
+   nombres de verdad. */
+@theme inline {
+    --color-monte-hondo: var(--monte-hondo);
+    --color-monte: var(--monte);
+    --color-monte-alto: var(--monte-alto);
+    --color-linea: var(--linea);
+    --color-hueso: var(--hueso);
+    --color-apagado: var(--apagado);
+    --color-tenue: var(--tenue);
+    --font-sans: var(--font-archivo), system-ui, sans-serif;
+}
+
+html,
+body {
+    height: 100%;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  overflow: hidden; /* Prevent body scroll, layout handles it */
+    margin: 0;
+    overflow: hidden;
+    background: var(--monte-hondo);
+    color: var(--hueso);
+    font-family: var(--font-archivo), system-ui, sans-serif;
+    /* Cifras de ancho fijo: una columna de lecturas que baila al actualizarse
+       no se puede escanear en vertical. No hace falta monoespaciada. */
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
 }
 
-/* Fix for Leaflet controls on top of Sidebar */
+/* --- Disposicion: collar a la izquierda, mapa a la derecha --------------- */
+
+.tablero {
+    display: grid;
+    grid-template-columns: var(--collar) 1fr;
+    height: 100vh;
+}
+
+.collar {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-content: start;
+    padding: 20px 18px;
+    overflow-y: auto;
+    background: var(--monte);
+    /* Filete, no sombra: el collar se separa del mapa por una linea. */
+    border-right: 1px solid var(--linea);
+}
+
+.marca h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+/* --- Rotulos de margen --------------------------------------------------- */
+
+/* Condensado, como rotula un mapa: estrecho donde no cabe. El eje `wdth` de
+   Archivo lleva el significado, no un cambio de familia. */
+.rotulo {
+    margin: 0;
+    font-stretch: 75%;
+    font-size: 11px;
+    line-height: 1.5;
+    letter-spacing: 0.045em;
+    color: var(--tenue);
+    text-transform: lowercase;
+}
+
+.filete {
+    height: 0;
+    margin: 2px 0;
+    border: 0;
+    border-top: 1px solid var(--linea);
+}
+
+.bloque {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* --- Hoja de condiciones ------------------------------------------------- */
+
+/* Nombre, valor y unidad en tres columnas. El valor va a la derecha con
+   tabular-nums y decimales fijos, asi que las comas caen alineadas; la unidad
+   tiene columna propia para poder leer la hoja en vertical, como un parte de
+   observacion. */
+.pareja {
+    display: grid;
+    grid-template-columns: 1fr auto 44px;
+    gap: 0 8px;
+    align-items: baseline;
+    padding: 2px 0;
+}
+
+.pareja-nombre {
+    font-stretch: 75%;
+    font-size: 12px;
+    color: var(--apagado);
+}
+
+.pareja-valor {
+    font-size: 13px;
+    text-align: right;
+    color: var(--hueso);
+}
+
+.pareja-unidad {
+    font-stretch: 75%;
+    font-size: 11px;
+    color: var(--tenue);
+}
+
+/* --- Consulta: fecha y coordenadas --------------------------------------- */
+
+.consulta-fila {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 8px;
+    align-items: center;
+    padding: 2px 0;
+}
+
+.consulta-coords {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    width: 150px;
+}
+
+/* --- El foco de atencion: la lectura sobre la escala --------------------- */
+
+.lectura {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    margin: 0;
+}
+
+.lectura-cifra {
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+}
+
+.lectura-nivel {
+    font-stretch: 75%;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+}
+
+.escala {
+    position: relative;
+    display: flex;
+    height: 9px;
+    margin-top: 4px;
+    overflow: visible;
+}
+
+.escala-banda {
+    height: 100%;
+}
+
+/* La aguja: un triangulo apuntando hacia arriba, justo debajo de la banda. */
+.escala-aguja {
+    position: absolute;
+    top: 100%;
+    width: 0;
+    height: 0;
+    margin-top: 2px;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid var(--hueso);
+    border-left: 4px solid transparent;
+    transform: translateX(-4px);
+}
+
+.escala-pie {
+    display: flex;
+    margin-top: 9px;
+}
+
+/* --- Accion -------------------------------------------------------------- */
+
+.accion {
+    padding: 8px 10px;
+    font: inherit;
+    font-stretch: 75%;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: var(--hueso);
+    text-transform: lowercase;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--linea);
+    transition: background-color 120ms ease;
+}
+
+.accion:hover:not(:disabled) {
+    background: var(--monte-alto);
+}
+
+.accion:disabled {
+    color: var(--tenue);
+    cursor: progress;
+}
+
+/* --- Campos -------------------------------------------------------------- */
+
+.campo {
+    width: 100%;
+    padding: 5px 7px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--hueso);
+    background: var(--monte-hondo);
+    border: 1px solid var(--linea);
+}
+
+.campo:focus {
+    outline: 1px solid var(--apagado);
+    outline-offset: -1px;
+}
+
+/* --- Aviso --------------------------------------------------------------- */
+
+/* Un aviso no es un resultado y no se parece a uno: filete a la izquierda en
+   el color de peligro maximo, sin cifra, sin caja. */
+.aviso {
+    padding: 4px 0 4px 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--apagado);
+    border-left: 2px solid var(--extremo);
+}
+
+/* Cuando no hay consulta hecha la mitad inferior del collar queda vacia. Es
+   correcto y no se rellena. */
+.vacio {
+    flex: 1;
+}
+
+/* --- Mapa ---------------------------------------------------------------- */
+
+.mapa {
+    position: relative;
+    height: 100%;
+}
+
 .leaflet-container {
-  z-index: 1;
+    z-index: 0;
+    background: var(--monte-hondo);
 }
 
-.leaflet-control-container .leaflet-routing-container,
-.leaflet-control-container .leaflet-bar {
-  z-index: 5 !important;
+/* El mando de calibracion: el mapa tiene que quedar por debajo del collar en
+   valor. Por debajo de .5 de brillo pierde la geografia. */
+.leaflet-tile-pane {
+    filter: brightness(0.66) saturate(0.42) contrast(1.08);
+}
+
+.leaflet-control-attribution {
+    font-stretch: 75%;
+    font-size: 10px;
+    color: var(--tenue);
+    background: rgb(14 35 21 / 82%);
+}
+
+.leaflet-control-attribution a {
+    color: var(--apagado);
+}
+
+/* Leaflet pinta los trazos como ATRIBUTOS DE PRESENTACION SVG (`stroke="..."`),
+   y ahi `var(--x)` no se resuelve: el navegador lo descarta y sale el azul por
+   defecto. Por eso el color de las capas va por clase CSS --que si gana al
+   atributo-- y nunca por `pathOptions.color`. */
+.celda-trazo {
+    stroke: var(--hueso);
+}
+
+.avance-trazo {
+    stroke: var(--extremo);
+    fill: var(--extremo);
+}
+
+/* El margen de la hoja: proyeccion, paso de la rejilla y capas conmutables. */
+.margen-mapa {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 400;
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    padding: 7px 14px 22px;
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(14 35 21 / 88%), transparent);
+}
+
+.margen-mapa > * {
+    pointer-events: auto;
+}
+
+.conmutador {
+    padding: 0;
+    font: inherit;
+    font-stretch: 75%;
+    font-size: 11px;
+    letter-spacing: 0.045em;
+    color: var(--tenue);
+    text-transform: lowercase;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid transparent;
+}
+
+.conmutador[aria-pressed="true"] {
+    color: var(--hueso);
+    border-bottom-color: var(--linea);
 }
