@@ -92,6 +92,7 @@ describe("consultarAvance", () => {
         respondeCon({ error: "Spread model not loaded. Weights may be missing." });
         const r = await consultarAvance(40.25, -5.14, "2024-08-14");
         expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.aviso).toContain("Spread model not loaded");
     });
 });
 
