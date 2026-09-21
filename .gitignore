@@ -26,3 +26,6 @@ outputs_spread/
 
 # Workspace del skill subagent-driven-development
 .superpowers/
+
+# Worktrees creados por Claude Code
+.claude/worktrees/
