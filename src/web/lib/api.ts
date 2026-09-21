@@ -84,6 +84,11 @@ async function pedir<T>(
         return { ok: false, aviso: "La API devolvió algo que no es JSON." };
     }
 
+    // Un null o un escalar dejaría al caller colgado. Raro pero posible.
+    if (datos === null || typeof datos !== "object") {
+        return { ok: false, aviso: "La API devolvió una respuesta que no se entiende." };
+    }
+
     if (!respuesta.ok) {
         return { ok: false, aviso: `La API respondió ${respuesta.status}.` };
     }

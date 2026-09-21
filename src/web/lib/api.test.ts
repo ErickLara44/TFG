@@ -35,6 +35,7 @@ describe("consultarIgnicion", () => {
         respondeCon({ detail: "boom" }, 500);
         const r = await consultarIgnicion(40.25, -5.14, "2024-08-14");
         expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.aviso).toContain("500");
     });
 
     it("devuelve el resultado cuando la respuesta es buena", async () => {
@@ -57,6 +58,18 @@ describe("consultarIgnicion", () => {
     it("rechaza una respuesta 200 sin probabilidad", async () => {
         // Un 200 con el cuerpo cambiado no puede convertirse en "undefined%".
         respondeCon({ risk_level: "Extreme" });
+        const r = await consultarIgnicion(40.25, -5.14, "2024-08-14");
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.aviso).toContain("incompleta");
+    });
+
+    it("rechaza un cuerpo null sin lanzar excepcion", async () => {
+        // Si respuesta.json() resuelve a null, leer datos.error lanzaria TypeError.
+        // Eso dejaria al caller (que espera Promise<Respuesta>) colgando sin try/catch.
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("null", { status: 200 })),
+        );
         const r = await consultarIgnicion(40.25, -5.14, "2024-08-14");
         expect(r.ok).toBe(false);
     });
