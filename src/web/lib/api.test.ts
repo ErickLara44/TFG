@@ -79,9 +79,11 @@ describe("consultarAvance", () => {
     it("no manda duration_hours", async () => {
         // El campo no existe en SpreadRequest: el backend lo ignoraba y el
         // boton anunciaba 48 h sobre un modelo de horizonte 1 dia.
-        const espia = vi.fn(async () => new Response(JSON.stringify({
-            geojson_polygon: [], area_hectares: 1842, ros_m_min: 2.4, horizon_days: 1,
-        })));
+        const espia = vi.fn(async (url: string, init: RequestInit) =>
+            new Response(JSON.stringify({
+                geojson_polygon: [], area_hectares: 1842, ros_m_min: 2.4, horizon_days: 1,
+            })),
+        );
         vi.stubGlobal("fetch", espia);
         await consultarAvance(40.25, -5.14, "2024-08-14");
         const cuerpo = JSON.parse(espia.mock.calls[0][1].body as string);
