@@ -500,7 +500,26 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
         "scrub_prop": float(ds['CLC_2018_scrub_proportion'].sel(x=x_3035, y=y_3035, method="nearest").values),
     }
 
-    cell_bounds = _bordes_celda(ds, x_3035, y_3035)
+    # OJO: aqui NO va `_bordes_celda`. Este `cell_bounds` no es la casilla
+    # resaltada -- es el marco de georreferenciacion de todo el parche 64x64
+    # que devuelve el modelo. `inference.py:205-221` divide este marco entre
+    # 64 para sacar el tamano de un pixel (`lat_step`/`lon_step`), asumiendo
+    # que el marco cubre el parche entero (64 km) y no una sola celda (1 km).
+    # Usar `_bordes_celda` aqui encoge el marco a 1 km: cada paso pasaria de
+    # 1 km a 15.6 m y el perimetro de incendio dibujado saldria 64 veces mas
+    # pequeno en cada eje (4096 veces menos area) que el real -- mientras que
+    # `area_hectares` (inference.py:233-235) se calcula aparte a partir de
+    # `pixels_burned` y seguiria dando la cifra correcta. Un numero correcto
+    # junto a un poligono 4096 veces mas pequeno, sin que nada avise: el tipo
+    # de discrepancia silenciosa que este proyecto esta quitando, no anadiendo.
+    #
+    # Calculate cell bounds (64km patch para mapear 64x64 a 1km/pixel)
+    res = 32000
+    p1 = __transformer_to_4326.transform(x_3035 - res, y_3035 - res)
+    p2 = __transformer_to_4326.transform(x_3035 - res, y_3035 + res)
+    p3 = __transformer_to_4326.transform(x_3035 + res, y_3035 + res)
+    p4 = __transformer_to_4326.transform(x_3035 + res, y_3035 - res)
+    cell_bounds = [[p1[1], p1[0]], [p2[1], p2[0]], [p3[1], p3[0]], [p4[1], p4[0]], [p1[1], p1[0]]]
 
     return np.nan_to_num(raw[np.newaxis, ...], nan=0.0), {
         "features": ext_feat,
