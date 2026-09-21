@@ -41,6 +41,9 @@ def _bordes_celda(ds, x_3035: float, y_3035: float) -> list[list[float]]:
     ella: es la casilla que evalua el modelo, no la que rodea al raton.
 
     Anillo cerrado de 5 puntos, en el mismo orden que src/web/lib/laea.ts.
+
+    `mitad` sale del espaciado de `ds.x` y se usa para los dos ejes: asume
+    celda cuadrada (el datacubo es 1 km x 1 km), no rectangular.
     """
     cx = int(np.abs(ds.x.values - x_3035).argmin())
     cy = int(np.abs(ds.y.values - y_3035).argmin())
