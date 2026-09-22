@@ -1,179 +1,122 @@
-import sys
-import os
-import torch
-from torch.utils.data import DataLoader
+#!/usr/bin/env python3
+"""Evalua la ConvLSTM de ignicion en TEST, con el umbral que trae el checkpoint.
+
+El umbral se elige en VALIDACION (src/train.py, `elegir_umbral`) y viaja dentro
+del checkpoint. Aqui solo se lee. La version anterior barria umbrales sobre el
+propio test, lo que convertia el conjunto reservado en un segundo validacion.
+
+Reporta tambien TPR y FPR, que son condicionales a la clase verdadera y por
+tanto NO dependen de la prevalencia: src/metrics.py los usa para dar la
+precision a prevalencia de despliegue sin generar un split gigante.
+"""
 import argparse
-from pathlib import Path
 import json
+import sys
+from pathlib import Path
+
 import numpy as np
-from sklearn.metrics import roc_auc_score, precision_recall_curve, confusion_matrix, classification_report
-import matplotlib.pyplot as plt
-import seaborn as sns
+import torch
+from sklearn.metrics import average_precision_score, roc_auc_score
+from torch.utils.data import DataLoader
 
-# Agregar raíz del proyecto al path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src import config
+from src.data.data_ignition_improved import (PrecomputedIgnitionDataset,
+                                             build_channel_stats_arrays)
+from src.features import IGNITION_FEATURES, N_IGNITION_CHANNELS
 from src.models.ignition import RobustFireIgnitionModel
-from src.data.data_ignition_improved import (
-    DEFAULT_FEATURE_VARS,
-    PrecomputedIgnitionDataset,
-    load_default_stats,
-    build_channel_stats_arrays,
-)
+from src.train import cargar_stats, indices_existentes
+
+
+def cargar_modelo(path, device):
+    """Construye el modelo con la arquitectura que declara el propio checkpoint."""
+    ck = torch.load(path, map_location=device, weights_only=False)
+    for clave in ("model_state_dict", "umbral", "n_channels", "temporal_context"):
+        if clave not in ck:
+            raise SystemExit(
+                f"{path} no trae la clave '{clave}'. Es un checkpoint anterior al "
+                f"contrato de src/train.py: reentrena con el entrenador actual."
+            )
+    if ck["n_channels"] != N_IGNITION_CHANNELS:
+        raise SystemExit(
+            f"El checkpoint declara {ck['n_channels']} canales y el registro "
+            f"{N_IGNITION_CHANNELS}. No son el mismo modelo."
+        )
+    model = RobustFireIgnitionModel(
+        num_input_channels=ck["n_channels"],
+        temporal_context=ck["temporal_context"],
+        hidden_dims=ck.get("hidden_dims", [64, 128]),
+    )
+    model.load_state_dict(ck["model_state_dict"])
+    model.to(device).eval()
+    return model, ck
+
 
 def main():
-    parser = argparse.ArgumentParser(description="Evaluar modelo de ignición (Test Set)")
-    parser.add_argument("--data_dir", type=str, default="data/processed/patches_temporal_strict", help="Directorio con parches")
-    parser.add_argument("--model_path", type=str, default="best_robust_ignition_model.pth", help="Path al modelo entrenado")
-    parser.add_argument("--batch_size", type=int, default=16, help="Tamaño de batch")
-    parser.add_argument("--device", type=str, default="auto", help="Dispositivo")
-    parser.add_argument("--convlstm_hidden", nargs='+', type=int, default=[64, 128], help="Dimensiones ocultas de ConvLSTM")
-    
-    args = parser.parse_args()
-    
-    # Dispositivo
-    if args.device == 'auto':
-        device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    else:
-        device = torch.device(args.device)
-        
-    print(f"🖥️ Usando dispositivo: {device}")
-    
-    # 1. Cargar Test Dataset
-    test_dir = Path(args.data_dir) / 'test'
-    if not test_dir.exists():
-        print(f"❌ Error: No existe {test_dir}")
-        sys.exit(1)
-        
-    test_files = sorted(list(test_dir.glob("patch_*.pt")))
-    
-    # Extraer índices
-    def get_indices(files):
-        indices = []
-        for f in files:
-            try:
-                indices.append(int(f.stem.split('_')[1]))
-            except: pass
-        return sorted(indices)
-        
-    test_indices = get_indices(test_files)
-    print(f"📂 Cargando {len(test_indices)} muestras de test desde {test_dir}")
-    
-    if len(test_indices) == 0:
-        print("❌ Error: No hay muestras de test")
-        sys.exit(1)
-    
-    # Cargar stats centralizadas (scripts/compute_ignition_stats.py)
-    raw_stats = load_default_stats()
-    if not raw_stats:
-        print("⚠️ No se encontraron stats de normalización. Evaluando con datos RAW (peligroso).")
-        print("   Ejecuta: python scripts/compute_ignition_stats.py")
-        stats = None
-    else:
-        stats = build_channel_stats_arrays(DEFAULT_FEATURE_VARS, raw_stats)
-        print(f"✅ Estadísticas de normalización cargadas ({len(raw_stats)} vars).")
-        
-    test_ds = PrecomputedIgnitionDataset(test_dir, indices=test_indices, stats=stats) 
-    test_loader = DataLoader(test_ds, batch_size=args.batch_size, shuffle=False)
-    
-    # 2. Cargar Modelo
-    print(f"🏗️ Cargando modelo desde {args.model_path}...")
-    
-    # Inferir dimensiones de entrada
-    x0, _ = test_ds[0]
-    T, C, H, W = x0.shape
-    
-    model = RobustFireIgnitionModel(
-        num_input_channels=C,
-        temporal_context=T,
-        hidden_dims=args.convlstm_hidden
-    )
-    
-    checkpoint = torch.load(args.model_path, map_location=device, weights_only=False)
-    model.load_state_dict(checkpoint['model_state_dict'])
-    model.to(device)
-    model.eval()
-    
-    print(f"✅ Modelo cargado (Epoch {checkpoint['epoch']}, Best F1: {checkpoint.get('f1_score', '?'):.3f})")
-    
-    # 3. Evaluar
-    all_targets = []
-    all_probs = []
-    all_preds_risk = []
-    
-    print("🚀 Evaluando...")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--data_dir",
+                    default=str(config.PROCESSED_DIR / "patches_temporal_strict_FULL"))
+    ap.add_argument("--model_path",
+                    default=str(config.MODELS_DIR / "ignition_convlstm_v2.pth"))
+    ap.add_argument("--batch_size", type=int, default=32)
+    ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "test_results_v2.json"))
+    args = ap.parse_args()
+
+    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    model, ck = cargar_modelo(args.model_path, device)
+    umbral = float(ck["umbral"])
+    print(f"📐 Umbral leido del checkpoint (elegido en validacion): {umbral:.4f}")
+
+    test_dir = Path(args.data_dir) / "test"
+    idx = indices_existentes(test_dir)
+    if not idx:
+        raise SystemExit(f"No hay parches de test en {test_dir}")
+
+    stats = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())
+    ds = PrecomputedIgnitionDataset(test_dir, indices=idx, stats=stats, augment=False)
+    loader = DataLoader(ds, batch_size=args.batch_size, shuffle=False)
+    print(f"📂 {len(idx):,} muestras de test")
+
+    ys, ps = [], []
     with torch.no_grad():
-        for x, y in test_loader:
-            x = x.to(device)
-            outputs = model(x)
-            
-            probs = torch.sigmoid(outputs['ignition']).cpu().numpy()
-            targets = y.cpu().numpy().flatten()
-            
-            all_probs.extend(probs)
-            all_targets.extend(targets)
-            
-    all_probs = np.array(all_probs)
-    all_targets = np.array(all_targets)
-    
-    # 4. Métricas
-    try:
-        auroc = roc_auc_score(all_targets, all_probs)
-    except: 
-        auroc = 0.5
-        
-    # Buscar mejor threshold
-    precision, recall, thresholds = precision_recall_curve(all_targets, all_probs)
-    f1_scores = 2 * (precision * recall) / (precision + recall + 1e-8)
-    best_idx = np.argmax(f1_scores)
-    best_thr = thresholds[best_idx]
-    
-    preds = (all_probs > best_thr).astype(int)
-    
-    print("\n📊 RESULTADOS EN TEST SET (2023):")
-    print(f"   AUROC: {auroc:.4f}")
-    print(f"   Best Threshold: {best_thr:.4f}")
-    print("\n" + classification_report(all_targets, preds, target_names=['No Fire', 'Fire']))
-    
-    cm = confusion_matrix(all_targets, preds)
-    print("Matriz de Confusión:")
-    print(cm)
-    
-    # Guardar reporte
-    results = {
-        "auroc": auroc,
-        "classification_report": classification_report(all_targets, preds, output_dict=True),
-        "confusion_matrix": cm.tolist()
+        for x, y in loader:
+            logits = model(x.to(device))["ignition"]
+            ys.append(y.squeeze(1).numpy())
+            ps.append(torch.sigmoid(logits).cpu().numpy())
+    y_true = np.concatenate(ys)
+    probs = np.concatenate(ps)
+
+    pred = (probs >= umbral).astype(int)
+    tp = int(((pred == 1) & (y_true == 1)).sum())
+    fp = int(((pred == 1) & (y_true == 0)).sum())
+    fn = int(((pred == 0) & (y_true == 1)).sum())
+    tn = int(((pred == 0) & (y_true == 0)).sum())
+
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    tpr = recall
+    fpr = fp / (fp + tn) if fp + tn else 0.0
+
+    res = {
+        "n": int(len(y_true)), "positivos": int(y_true.sum()),
+        "umbral": umbral,
+        "auprc": float(average_precision_score(y_true, probs)),
+        "auroc": float(roc_auc_score(y_true, probs)),
+        "precision": precision, "recall": recall, "f1": f1,
+        "tpr": tpr, "fpr": fpr,
+        "tp": tp, "fp": fp, "fn": fn, "tn": tn,
+        "prevalencia_del_conjunto": float(y_true.mean()),
     }
-    with open("test_results.json", "w") as f:
-        json.dump(results, f, indent=4)
-        
-    print("\n✅ Resultados guardados en test_results.json")
-    
-    print("\n" + "="*60)
-    print("🔬 ANÁLISIS DE SENSIBILIDAD (Threshold vs Precision/Recall)")
-    print("="*60)
-    print(f"{'Threshold':<10} | {'Precision':<10} | {'Recall':<10} | {'F1-Score':<10} | {'False Pos':<10}")
-    print("-" * 65)
-    
-    # Probar varios umbrales manuales
-    thresholds_to_test = [0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
-    if best_thr not in thresholds_to_test:
-        thresholds_to_test.append(best_thr)
-    thresholds_to_test.sort()
-    
-    for thr in thresholds_to_test:
-        preds_t = (all_probs > thr).astype(int)
-        cm_t = confusion_matrix(all_targets, preds_t)
-        tn, fp, fn, tp = cm_t.ravel()
-        
-        prec = tp / (tp + fp + 1e-8)
-        rec = tp / (tp + fn + 1e-8)
-        f1 = 2 * (prec * rec) / (prec + rec + 1e-8)
-        
-        star = "*" if abs(thr - best_thr) < 1e-4 else ""
-        print(f"{thr:<10.4f} | {prec:<10.3f} | {rec:<10.3f} | {f1:<10.3f} | {fp:<10d} {star}")
-    print("="*60 + "\n")
+    for k, v in res.items():
+        print(f"   {k:26s} {v}")
+
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    with open(args.out, "w") as f:
+        json.dump(res, f, indent=2)
+    print(f"\n✅ {args.out}")
+
 
 if __name__ == "__main__":
     main()
