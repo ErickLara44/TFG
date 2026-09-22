@@ -1148,7 +1148,10 @@ from src.train import cargar_stats, indices_existentes
 def cargar_modelo(path, device):
     """Construye el modelo con la arquitectura que declara el propio checkpoint."""
     ck = torch.load(path, map_location=device, weights_only=False)
-    for clave in ("model_state_dict", "umbral", "n_channels", "temporal_context"):
+    # `hidden_dims` es obligatoria: un `.get` con [64, 128] por defecto seria la
+    # arquitectura del entrenador disfrazada de dato del checkpoint. [R15]
+    for clave in ("model_state_dict", "umbral", "n_channels", "temporal_context",
+                  "hidden_dims"):
         if clave not in ck:
             raise SystemExit(
                 f"{path} no trae la clave '{clave}'. Es un checkpoint anterior al "
@@ -1162,7 +1165,7 @@ def cargar_modelo(path, device):
     model = RobustFireIgnitionModel(
         num_input_channels=ck["n_channels"],
         temporal_context=ck["temporal_context"],
-        hidden_dims=ck.get("hidden_dims", [64, 128]),
+        hidden_dims=ck["hidden_dims"],
     )
     model.load_state_dict(ck["model_state_dict"])
     model.to(device).eval()
@@ -1401,8 +1404,12 @@ def get_ignition_model():
     from src.models.ignition import RobustFireIgnitionModel
 
     ck = torch.load(MODEL_SAVE_PATH, map_location="cpu", weights_only=False)
+    # `hidden_dims` entra en la lista de obligatorias: leerlo con
+    # `ck.get("hidden_dims", [64, 128])` seria un valor por defecto plausible --
+    # justo la arquitectura por defecto del entrenador -- y un checkpoint de otra
+    # version reconstruiria el modelo equivocado sin que nada fallase. [R15]
     faltan = [k for k in ("model_state_dict", "umbral", "n_channels",
-                          "temporal_context") if k not in ck]
+                          "temporal_context", "hidden_dims") if k not in ck]
     if faltan:
         raise RuntimeError(
             f"{MODEL_SAVE_PATH} no trae {faltan}. Es un checkpoint anterior al "
@@ -1419,7 +1426,7 @@ def get_ignition_model():
     model = RobustFireIgnitionModel(
         num_input_channels=ck["n_channels"],
         temporal_context=ck["temporal_context"],
-        hidden_dims=ck.get("hidden_dims", [64, 128]),
+        hidden_dims=ck["hidden_dims"],
         dropout=0.2,
     )
     model.load_state_dict(ck["model_state_dict"])
@@ -1516,21 +1523,49 @@ def test_sin_checkpoint_falla_ruidosamente(monkeypatch, tmp_path):
 Al final de `tests/test_train_serve_parity.py`:
 
 ```python
+# Tarifa. Medido: cae en la celda (fil=910, col=236) de una rejilla de 920x1188,
+# es decir a 9 celdas del borde sur -- dentro de las 32 que obligan a desplazar la
+# ventana. El primer candidato fue Cabo de Gata y NO servia: sale a distancia 32
+# EXACTA, la ventana [cy-32, cy+32] cabe justo, no hay desplazamiento y el test
+# habria pasado sin pisar el camino de borde. [R16]
+TARIFA = (36.01, -5.61)
+
+
 @pytest.mark.datacube
-def test_un_punto_de_borde_no_rompe_la_paridad(real_datacube_path, monkeypatch):
+def test_un_punto_de_borde_no_rompe_la_paridad(real_datacube_path):
     """El entrenamiento DESPLAZA la ventana en los bordes; la API RELLENA con
     ceros en unidades crudas y luego normaliza, lo que convierte el relleno en
     un z-score muy negativo. El test de paridad usaba un punto interior (Unya de
     Quintana) y nunca pisaba ese camino.
 
-    Cabo de Gata esta en el extremo sureste del dominio.
+    El test comprueba PRIMERO que el punto esta de verdad en el borde. Sin esa
+    comprobacion, un cambio futuro en la extension de la rejilla lo convertiria
+    en un punto interior y el test seguiria verde sin verificar nada. [R16]
     """
     import asyncio
+
+    import xarray as xr
+    from pyproj import Transformer
 
     from src.api.data_fetcher import get_ignition_tensor
     from src.features import N_IGNITION_CHANNELS
 
-    tensor, _ = asyncio.run(get_ignition_tensor(36.73, -2.19, "2024-08-10"))
+    # Precondicion: el punto debe estar a menos de 32 celdas de algun borde.
+    with xr.open_dataset(real_datacube_path) as ds:
+        alto, ancho = ds.sizes["y"], ds.sizes["x"]
+        tr = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+        x_3035, y_3035 = tr.transform(TARIFA[1], TARIFA[0])
+        cx = int(np.abs(ds.x.values - x_3035).argmin())
+        cy = int(np.abs(ds.y.values - y_3035).argmin())
+
+    distancia = min(cy, alto - 1 - cy, cx, ancho - 1 - cx)
+    assert distancia < 32, (
+        f"el punto de prueba esta a {distancia} celdas del borde, asi que la "
+        f"ventana de 64x64 cabe sin desplazarse y este test no ejercita el "
+        f"camino de borde. Elige otro punto."
+    )
+
+    tensor, _ = asyncio.run(get_ignition_tensor(TARIFA[0], TARIFA[1], "2024-08-10"))
     assert tensor.shape == (1, 3, N_IGNITION_CHANNELS, 64, 64)
     assert not np.isnan(tensor).any(), "el borde deja NaN en el tensor servido"
 ```
