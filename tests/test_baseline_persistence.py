@@ -50,3 +50,39 @@ def test_todo_vacio_no_divide_por_cero():
     z = np.zeros((2, 2), dtype=bool)
     m = metricas_binarias(z, z)
     assert all(np.isnan(v) for v in m.values())
+
+
+def test_ignicion_sin_prediccion():
+    """Dia de ignicion: fuego aparece pero el modelo no lo predice.
+
+    Sin prediccion positiva, precision es indefinida (NaN)—no hay nada que
+    haya sido predicho correctamente o no. Recall es 0: no capturamos nada
+    del fuego que aparecio. IoU tambien 0: sin interseccion.
+
+    Si retornara precision=1.0 seria falso: inventar que todo lo predicho fue
+    correcto cuando no se predijo nada.
+    """
+    pred = np.zeros((2, 2), dtype=bool)
+    real = np.array([[1, 0], [0, 1]], dtype=bool)
+    m = metricas_binarias(pred, real)
+    assert np.isnan(m["precision"])
+    assert m["recall"] == 0.0
+    assert m["iou"] == 0.0
+
+
+def test_extincion_falsa_alarma():
+    """Dia de extincion: el modelo predice fuego donde se apago.
+
+    Sin fuego real, recall es indefinida (NaN)—no hay objetivo que capturar.
+    Precision es 0: nada de lo predicho fue correcto. IoU tambien 0: sin
+    interseccion.
+
+    Si retornara recall=1.0 seria falso: inventar que capturamos todo el fuego
+    real cuando no habia fuego real que capturar.
+    """
+    pred = np.array([[1, 0], [0, 1]], dtype=bool)
+    real = np.zeros((2, 2), dtype=bool)
+    m = metricas_binarias(pred, real)
+    assert m["precision"] == 0.0
+    assert np.isnan(m["recall"])
+    assert m["iou"] == 0.0
