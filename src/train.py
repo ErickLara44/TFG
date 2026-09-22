@@ -1,47 +1,104 @@
+"""Entrenador unico de la ConvLSTM de ignicion.
+
+Sustituye a `train_robust_ignition_model` (que vivia en src/models/ignition.py)
+y a scripts/train_ignition.py. Habia tres entrenadores divergentes en scheduler,
+metricas y criterio de guardado.
+
+Separa tres decisiones que estaban fundidas en una:
+
+  elegir el modelo   -> AUPRC en validacion, que no depende de ningun umbral
+  elegir el umbral   -> UNA vez, en validacion, sobre el modelo ya elegido
+  reportar           -> en test, LEYENDO ese umbral (ver scripts/evaluate_ignition.py)
+
+Antes, el umbral se reajustaba sobre validacion en cada epoca y el modelo se
+elegia por el F1 resultante. Eso enmascaro un sobreajuste evidente: la val_loss
+minima estaba en la epoca 3 y el checkpoint guardado fue el de la epoca 20, un
+46% peor, con el F1 plano porque el umbral se movia para sostenerlo.
+"""
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
+
+import numpy as np
 import torch
-from torch.utils.data import DataLoader
 import torch.nn as nn
 import torch.optim as optim
+from sklearn.metrics import average_precision_score, precision_recall_curve
+from torch.utils.data import DataLoader
 from tqdm import tqdm
-import numpy as np
 
-# Add src to path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
 from src import config
 from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
                                              PrecomputedIgnitionDataset,
-                                             build_channel_stats_arrays)
+                                             build_channel_stats_arrays,
+                                             semilla_de_worker)
 from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
                           N_IGNITION_CHANNELS)
 from src.models.ignition import RobustFireIgnitionModel
 
-
 FICHERO_EXCLUSIONES = "parches_ilegibles.json"
+SEMILLA = 42
+
+
+def sembrar(semilla: int = SEMILLA) -> None:
+    """Semilla global. Sin esto el entrenamiento no es reproducible, que para
+    un TFG es un problema de defensa, no de ingenieria."""
+    random.seed(semilla)
+    np.random.seed(semilla)
+    torch.manual_seed(semilla)
+
+
+def elegir_umbral(y_true, probs):
+    """Umbral que maximiza F1, y su F1. En unidades de probabilidad.
+
+    `precision_recall_curve` devuelve `thresholds` con longitud n-1 y
+    `precision`/`recall` con longitud n: el ultimo punto de la curva es
+    (precision=1, recall=0) y no tiene umbral asociado. Se recorta el F1 a n-1
+    antes del argmax, que es lo que evita el IndexError cuando el maximo cae al
+    final.
+    """
+    precision, recall, thresholds = precision_recall_curve(y_true, probs)
+    f1 = 2 * precision * recall / (precision + recall + 1e-12)
+    f1 = f1[:-1]
+    if len(f1) == 0:
+        return 0.5, 0.0
+    i = int(np.argmax(f1))
+    return float(thresholds[i]), float(f1[i])
+
+
+def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
+    """El checkpoint lleva su propia arquitectura.
+
+    La API construia el modelo con un numero de canales hardcodeado (18) que no
+    tenia por que coincidir con el del checkpoint ni con el del registro (37).
+    Guardandolo aqui, el consumidor no tiene que adivinarlo.
+    """
+    torch.save({
+        "model_state_dict": model.state_dict(),
+        "umbral": float(umbral),
+        "auprc": float(auprc),
+        "epoch": int(epoch),
+        "cuantiles": {k: float(v) for k, v in cuantiles.items()},
+        "n_channels": int(model.num_input_channels),
+        "temporal_context": int(model.temporal_context),
+        "hidden_dims": list(model.multi_scale_lstm.hidden_dims),
+        "canales": list(IGNITION_CHANNELS),
+    }, path)
 
 
 def indices_existentes(split_dir, verbose=True):
     """Numeros de los parches utilizables. Ni supuestos, ni danyados.
 
-    Dos correcciones sobre el codigo anterior:
-
-    1. Hacia `range(len(ficheros))` dando por hecho numeracion contigua. No lo
-       es: la generacion deja huecos (medido, 3.577 de 94.365 en train), asi que
-       pedia ficheros inexistentes y dejaba fuera los de indice alto. [R57]
-
-    2. El disco externo tiene bloques danyados. Se descartan los parches que no
-       se pueden leer, en dos capas porque una sola no basta:
-         - `stat()` falla en 262 de los 263 danyados y cuesta 6 segundos
-         - el que queda pasa el stat y revienta al cargarlo, ya en mitad del
-           entrenamiento, asi que se lee de una lista de exclusiones que escribe
-           scripts/verify_patches.py
-       Se descarta explicitamente y se informa del recuento: saltarlos en
-       silencio dejaria un dataset de tamanyo desconocido. [R58]
+    La generacion deja huecos en la numeracion, asi que no se puede asumir
+    `range(len(ficheros))`. Y el disco externo pierde bloques: los parches ya
+    conocidos como ilegibles se leen de la lista que escribe
+    scripts/verify_patches.py y se descartan explicitamente, informando del
+    recuento. [R57, R58]
     """
     excl = set()
     f_excl = split_dir.parent / FICHERO_EXCLUSIONES
@@ -65,20 +122,12 @@ def indices_existentes(split_dir, verbose=True):
         idx.append(n)
 
     if ilegibles and verbose:
-        print(f"   ⚠️  {split_dir.name}: {ilegibles} parches ilegibles descartados "
-              f"(disco danyado)")
+        print(f"   ⚠️  {split_dir.name}: {ilegibles} parches ilegibles descartados")
     return sorted(idx)
 
 
 def cargar_stats():
-    """Estadisticas por canal. Falla si faltan, en vez de seguir sin normalizar.
-
-    Antes buscaba un .pkl de otro modelo y, si no estaba, avisaba y continuaba
-    con stats=None. Eso tiene dos consecuencias silenciosas: el tensor entra sin
-    normalizar, y PrecomputedIgnitionDataset pierde las medias con las que
-    rellena los huecos de LAI, cayendo al 0.0 generico que significa 'suelo sin
-    una hoja'. [R57]
-    """
+    """Estadisticas por canal. Falla si faltan, en vez de seguir sin normalizar."""
     if not DEFAULT_STATS_PATH.exists():
         raise SystemExit(
             f"No estan las estadisticas en {DEFAULT_STATS_PATH}.\n"
@@ -94,216 +143,186 @@ def cargar_stats():
         )
     return stats
 
-def train_one_epoch(model, loader, criterion, optimizer, device, T=None):
+
+def entrenar_una_epoca(model, loader, criterion, optimizer, device, T):
     model.train()
-    total_loss = 0
-    
-    pbar = tqdm(loader, desc="Training")
+    total, n_batches = 0.0, 0
+    pbar = tqdm(loader, desc="Train")
     for x, y in pbar:
         x, y = x.to(device), y.to(device)
         if T is not None:
-            x = x[:, -T:]      # ablacion del contexto temporal
-        
-        if torch.isnan(x).any():
-            print("❌ Error: NaN detectado en input X")
-            continue
-        if torch.isnan(y).any():
-            print("❌ Error: NaN detectado en target Y")
-            continue
-        
+            x = x[:, -T:]
+        if torch.isnan(x).any() or torch.isnan(y).any():
+            raise RuntimeError(
+                "NaN en el batch. El relleno por canal deberia haberlos quitado "
+                "antes de normalizar: saltarlos en silencio dejaria el tamanyo "
+                "efectivo del dataset sin conocer."
+            )
         optimizer.zero_grad()
-        
-        # Forward
-        # Model returns: ignition_prob, confidence, risk_dist
-        # We only care about ignition_prob for basic training for now
-        outputs = model(x)
-        pred_ignition = outputs['ignition']
-        
-        # Loss
-        loss = criterion(pred_ignition, y.squeeze())
-        
-        # Backward
+        loss = criterion(model(x)["ignition"], y.squeeze(1))
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
-        
-        total_loss += loss.item()
-        pbar.set_postfix({'loss': f"{loss.item():.4f}"})
-        
-    return total_loss / len(loader)
+        total += loss.item()
+        n_batches += 1
+        pbar.set_postfix({"loss": f"{loss.item():.4f}"})
+    return total / max(1, n_batches)
 
-def validate(model, loader, criterion, device, T=None):
+
+def validar(model, loader, criterion, device, T):
+    """Devuelve (loss, auprc, y_true, probs). NO elige umbral: ese es el punto."""
     model.eval()
-    total_loss = 0
-    correct = 0
-    total = 0
-    
+    total, n_batches = 0.0, 0
+    ys, ps = [], []
     with torch.no_grad():
-        for x, y in tqdm(loader, desc="Validation"):
+        for x, y in tqdm(loader, desc="Val"):
             x, y = x.to(device), y.to(device)
             if T is not None:
                 x = x[:, -T:]
-            
-            outputs = model(x)
-            pred_ignition = outputs['ignition']
-            
-            loss = criterion(pred_ignition, y.squeeze())
-            total_loss += loss.item()
-            
-            # Accuracy
-            predicted = (torch.sigmoid(pred_ignition) > 0.5).float()
-            correct += (predicted == y.squeeze()).sum().item()
-            total += y.size(0)
-            
-    return total_loss / len(loader), correct / total
+            logits = model(x)["ignition"]
+            total += criterion(logits, y.squeeze(1)).item()
+            n_batches += 1
+            ys.append(y.squeeze(1).cpu().numpy())
+            ps.append(torch.sigmoid(logits).cpu().numpy())
+    y_true = np.concatenate(ys)
+    probs = np.concatenate(ps)
+    return total / max(1, n_batches), float(average_precision_score(y_true, probs)), y_true, probs
+
 
 def main():
     ap = argparse.ArgumentParser(description="Entrena el modelo de ignición.")
     ap.add_argument("--patches",
-                    default=str(config.PROCESSED_DIR / "patches_temporal_strict_FULL"),
-                    help="directorio con train/ y val/")
-    ap.add_argument("--temporal-context", type=int, default=None,
-                    help="dias de contexto a usar (ablacion). Por defecto, los "
-                         "que traiga el parche")
+                    default=str(config.PROCESSED_DIR / "patches_temporal_strict_FULL"))
+    ap.add_argument("--temporal-context", type=int, default=None)
     ap.add_argument("--epochs", type=int, default=None)
-    ap.add_argument("--batch-size", type=int, default=None,
-                    help="por defecto el de config, que se fijo cuando el "
-                         "dataset tenia ~430 parches y ahora tiene 90.000")
-    ap.add_argument("--workers", type=int, default=None,
-                    help="lectores en paralelo; el cuello de botella es el disco")
-    ap.add_argument("--etiqueta", default="",
-                    help="sufijo para el fichero del modelo, util en ablaciones")
+    ap.add_argument("--batch-size", type=int, default=None)
+    ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--etiqueta", default="")
     args = ap.parse_args()
 
-    print("🚀 Iniciando configuración de entrenamiento...")
-    
-    # Config
-    DEVICE = torch.device(config.TRAINING_CONFIG['device'] if torch.cuda.is_available() or torch.backends.mps.is_available() else 'cpu')
-    print(f"   Device: {DEVICE}")
-    
-    # Data Paths
+    sembrar()
+    DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    print(f"🚀 Device: {DEVICE}")
+
     PATCHES_DIR = Path(args.patches)
     if not PATCHES_DIR.exists():
-        raise SystemExit(
-            f"No se encontraron parches en {PATCHES_DIR}\n"
-            f"Generalos con: python scripts/precompute_data.py "
-            f"--split temporal_strict --all_fires"
-        )
-    print(f"📂 Parches: {PATCHES_DIR}")
+        raise SystemExit(f"No se encontraron parches en {PATCHES_DIR}")
 
-    stats_json = cargar_stats()
-    # mean, std y relleno salen del mismo conversor: es lo que evita
-    # que constructor y __getitem__ esperen formatos distintos. [R59]
-    stats = build_channel_stats_arrays(IGNITION_FEATURES, stats_json)
-    print(f"📊 Estadísticas: {DEFAULT_STATS_PATH} ({len(stats_json)} canales)")
+    stats = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())
 
     datasets = {}
-    for split in ['train', 'val']:
+    for split in ("train", "val"):
         split_dir = PATCHES_DIR / split
         if not split_dir.is_dir():
-            print(f"⚠️ No existe {split_dir}")
-            continue
+            raise SystemExit(f"Falta {split_dir}: no se puede entrenar sin {split}")
         idx = indices_existentes(split_dir)
         if not idx:
-            print(f"⚠️ No hay datos para {split}")
-            continue
-
+            raise SystemExit(f"No hay parches utilizables en {split_dir}")
         datasets[split] = PrecomputedIgnitionDataset(
-            patches_dir=split_dir,
-            indices=idx,
-            mode="convlstm",
-            stats=stats,
-            augment=(split == 'train'),
+            patches_dir=split_dir, indices=idx, mode="convlstm",
+            stats=stats, augment=(split == "train"),
         )
-        print(f"   {split}: {len(idx):,} muestras "
-              f"(ids {idx[0]}..{idx[-1]}, {idx[-1] + 1 - len(idx)} huecos)")
-        
-    if 'train' not in datasets:
-        print("❌ No hay dataset de entrenamiento!")
-        sys.exit(1)
+        print(f"   {split}: {len(idx):,} muestras")
 
-    # Dataloaders
-    bs = args.batch_size or config.TRAINING_CONFIG['batch_size']
-    nw = args.workers if args.workers is not None else config.TRAINING_CONFIG['num_workers']
-    print(f"📦 batch_size={bs}, workers={nw}")
-    train_loader = DataLoader(datasets['train'], batch_size=bs, shuffle=True,
-                              num_workers=nw, persistent_workers=nw > 0)
-    
-    val_loader = None
-    if 'val' in datasets:
-        val_loader = DataLoader(datasets['val'], batch_size=bs, shuffle=False,
-                                num_workers=nw, persistent_workers=nw > 0)
-    else:
-        print("⚠️ Advertencia: No hay dataset de validación. Se saltará la validación.")
-    
-    # El tensor real manda sobre cualquier constante: se comprueba un parche
-    # antes de construir el modelo. `len(DEFAULT_FEATURE_VARS)` daba 35 porque
-    # cuenta VARIABLES, y las dos direcciones de viento se expanden a seno y
-    # coseno: el tensor trae 37 canales. El modelo se habria construido con dos
-    # entradas de menos. [R57]
-    x0, _ = datasets['train'][0]
+    bs = args.batch_size or config.TRAINING_CONFIG["batch_size"]
+    nw = args.workers if args.workers is not None else config.TRAINING_CONFIG["num_workers"]
+
+    # drop_last: BatchNorm1d lanza si el ultimo batch trae una sola muestra.
+    train_loader = DataLoader(datasets["train"], batch_size=bs, shuffle=True,
+                              num_workers=nw, persistent_workers=nw > 0,
+                              pin_memory=config.TRAINING_CONFIG["pin_memory"],
+                              drop_last=True)
+    val_loader = DataLoader(datasets["val"], batch_size=bs, shuffle=False,
+                            num_workers=nw, persistent_workers=nw > 0,
+                            pin_memory=config.TRAINING_CONFIG["pin_memory"])
+
+    x0, _ = datasets["train"][0]
     c_real, t_real = x0.shape[1], x0.shape[0]
     if c_real != N_IGNITION_CHANNELS:
         raise SystemExit(
             f"El parche trae {c_real} canales y el registro declara "
             f"{N_IGNITION_CHANNELS}. Los parches son de otra version: regenera."
         )
-
     T = args.temporal_context or t_real
     if T > t_real:
-        raise SystemExit(f"Se piden {T} dias de contexto y el parche solo trae {t_real}.")
-    if T != t_real:
-        # Ablacion T=1 frente a T=3: un parche de 3 dias CONTIENE el de 1, asi
-        # que se recorta al vuelo y no hace falta regenerar nada.
-        print(f"🔬 Ablación: usando los últimos {T} de {t_real} días")
+        raise SystemExit(f"Se piden {T} dias y el parche trae {t_real}.")
 
-    print(f"🧠 Modelo: {c_real} canales, {T} días de contexto")
-    model = RobustFireIgnitionModel(
-        num_input_channels=c_real,
-        temporal_context=T,
-        hidden_dims=[64, 128]
-    ).to(DEVICE)
+    model = RobustFireIgnitionModel(num_input_channels=c_real,
+                                    temporal_context=T,
+                                    hidden_dims=[64, 128]).to(DEVICE)
 
-    # pos_weight medido sobre las etiquetas reales, no supuesto. El muestreo
-    # pide 2 negativos por positivo, pero si el ratio real se desvia (ya paso:
-    # salio 2,37 por un tope oculto) la perdida quedaria mal ponderada. [R57]
-    ys = np.array([float(datasets['train'][i][1]) for i in
-                   np.linspace(0, len(datasets['train']) - 1,
-                               min(4000, len(datasets['train']))).astype(int)])
+    # Leer la etiqueta obliga a cargar el parche entero: `torch.load` lee el
+    # fichero completo, no hay forma de sacar solo el escalar sin un indice de
+    # etiquetas aparte, y construir ese indice es trabajo que esta tarea no
+    # pide. 2000 muestras miden un ratio ~2:1 con precision de sobra, y pagar
+    # ese coste de disco una vez al arrancar es mejor que ponderar mal la
+    # perdida durante todo el entrenamiento.
+    ys = []
+    for i in np.linspace(0, len(datasets["train"]) - 1,
+                         min(2000, len(datasets["train"]))).astype(int):
+        ys.append(float(datasets["train"][int(i)][1]))
+    ys = np.array(ys)
     n_pos = max(1, int(ys.sum()))
     pos_weight = float((len(ys) - n_pos) / n_pos)
-    print(f"⚖️  Ratio neg/pos medido: {pos_weight:.2f} -> pos_weight")
+    print(f"⚖️  neg/pos medido: {pos_weight:.2f}")
 
-    optimizer = optim.AdamW(model.parameters(), lr=config.TRAINING_CONFIG['learning_rate'])
+    optimizer = optim.AdamW(model.parameters(),
+                            lr=config.TRAINING_CONFIG["learning_rate"],
+                            weight_decay=config.TRAINING_CONFIG["weight_decay"])
+    epochs = args.epochs or config.TRAINING_CONFIG["epochs"]
+    # UN solo scheduler. CosineAnnealingWarmRestarts recalculaba el lr desde
+    # base_lrs y borraba cada reduccion de ReduceLROnPlateau: el lr volvia a
+    # 1,0e-03 en las epocas 10 y 30. El plateau era decorativo.
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     criterion = nn.BCEWithLogitsLoss(
         pos_weight=torch.tensor([pos_weight], device=DEVICE))
-    
-    # Loop
-    epochs = args.epochs or config.TRAINING_CONFIG['epochs']
-    best_val_loss = float('inf')
-    
-    print(f"\n🔥 Comenzando entrenamiento por {epochs} épocas...")
+
+    mejor_auprc, mejor_estado, mejor_epoca = -1.0, None, -1
+    historial = {"train_loss": [], "val_loss": [], "auprc": [], "lr": []}
+    save_path = config.MODELS_DIR / f"ignition_convlstm_v2{args.etiqueta}.pth"
+
     for epoch in range(epochs):
-        print(f"\nEpoch {epoch+1}/{epochs}")
-        
-        train_loss = train_one_epoch(model, train_loader, criterion, optimizer, DEVICE, T)
-        print(f"   Train Loss: {train_loss:.4f}")
-        
-        if val_loader:
-            val_loss, val_acc = validate(model, val_loader, criterion, DEVICE, T)
-            print(f"   Val Loss:   {val_loss:.4f} | Val Acc: {val_acc:.2%}")
-            
-            # Save best (only if validating)
-            if val_loss < best_val_loss:
-                best_val_loss = val_loss
-                save_path = config.MODELS_DIR / f"best_ignition_model{args.etiqueta}.pth"
-                torch.save(model.state_dict(), save_path)
-                print(f"   💾 Modelo guardado en {save_path}")
-        else:
-            # Save every epoch if no validation
-            save_path = config.MODELS_DIR / f"last_ignition_model{args.etiqueta}.pth"
-            torch.save(model.state_dict(), save_path)
-            print(f"   💾 Modelo guardado en {save_path}")
+        print(f"\nEpoch {epoch + 1}/{epochs}")
+        tr = entrenar_una_epoca(model, train_loader, criterion, optimizer, DEVICE, T)
+        vl, auprc, y_true, probs = validar(model, val_loader, criterion, DEVICE, T)
+        scheduler.step()
+        lr = optimizer.param_groups[0]["lr"]
+        print(f"   train {tr:.4f} | val {vl:.4f} | AUPRC {auprc:.4f} | lr {lr:.2e}")
+
+        historial["train_loss"].append(tr)
+        historial["val_loss"].append(vl)
+        historial["auprc"].append(auprc)
+        historial["lr"].append(lr)
+
+        # Seleccion por AUPRC: no depende de ningun umbral, asi que no se puede
+        # sostener moviendo el punto de corte.
+        if auprc > mejor_auprc:
+            mejor_auprc, mejor_epoca = auprc, epoch
+            mejor_estado = {k: v.detach().cpu().clone()
+                            for k, v in model.state_dict().items()}
+            print(f"   💾 mejor AUPRC hasta ahora (epoca {epoch + 1})")
+
+    if mejor_estado is None:
+        raise SystemExit("Ninguna epoca produjo un modelo: revisa los datos.")
+
+    # El umbral se elige UNA vez, sobre el modelo ya elegido.
+    model.load_state_dict(mejor_estado)
+    _, auprc_final, y_true, probs = validar(model, val_loader, criterion, DEVICE, T)
+    umbral, f1 = elegir_umbral(y_true, probs)
+    # Claves explicitas: `str(0.90)` da "0.9", que es justo el tipo de
+    # ambiguedad que rompe al consumidor (src/api/inference.py).
+    cuantiles = {"q90": float(np.quantile(probs, 0.90)),
+                 "q99": float(np.quantile(probs, 0.99))}
+    print(f"\n🎯 Epoca {mejor_epoca + 1} | AUPRC {auprc_final:.4f} | "
+          f"umbral {umbral:.4f} (F1 val {f1:.4f})")
+
+    guardar_checkpoint(save_path, model, umbral, auprc_final, mejor_epoca, cuantiles)
+    print(f"💾 {save_path}")
+    with open(config.OUTPUTS_DIR / f"ignition_metrics_v2{args.etiqueta}.json", "w") as f:
+        json.dump({"historial": historial, "umbral": umbral,
+                   "auprc": auprc_final, "f1_val": f1,
+                   "epoca_elegida": mejor_epoca}, f, indent=2)
+
 
 if __name__ == "__main__":
     main()

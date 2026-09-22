@@ -712,6 +712,17 @@ def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> to
     return out
 
 
+def semilla_de_worker(base: int = 42) -> int:
+    """Semilla distinta por proceso lector, derivada de la base.
+
+    `np.random.default_rng(42)` en el constructor se copia al hacer fork, asi
+    que los cuatro workers producian la MISMA secuencia de augmentaciones. La
+    semilla se resuelve dentro del worker, no antes.
+    """
+    info = torch.utils.data.get_worker_info()
+    return base if info is None else base + info.id
+
+
 class PrecomputedIgnitionDataset(Dataset):
     """
     Dataset optimizado que lee parches pre-calculados desde disco (.pt).
@@ -725,7 +736,8 @@ class PrecomputedIgnitionDataset(Dataset):
         self.stats = stats
         self.augment = augment
         self.return_meta = return_meta
-        self._rng = np.random.default_rng(42)
+        # Se resuelve en el primer uso, ya dentro del worker. Ver semilla_de_worker.
+        self._rng = None
 
         # Vector de relleno de huecos, por canal y en unidades crudas. Viene ya
         # calculado en `stats`, junto a mean y std, porque los tres salen del
@@ -828,6 +840,8 @@ class PrecomputedIgnitionDataset(Dataset):
         # ya normalizado. El resto de canales conmuta, porque flip y rot no mezclan
         # canales y la normalizacion es por canal. [R32]
         if self.augment:
+            if self._rng is None:
+                self._rng = np.random.default_rng(semilla_de_worker())
             rng = self._rng
             x = augment_patch(
                 x,

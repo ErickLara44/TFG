@@ -34,7 +34,7 @@ except ImportError as e:
 # --- CNN Ignición ---
 from src.data.data_ignition_improved import IgnitionDataset, create_ignition_datasets
 
-from src.models.ignition import RobustFireIgnitionModel, train_robust_ignition_model, analyze_ignition_shap
+from src.models.ignition import RobustFireIgnitionModel, analyze_ignition_shap
 
 # --- CNN Propagación ---
 from src.data.data_prop_improved import SpreadDataset, create_train_val_test_split
@@ -253,33 +253,14 @@ def main():
         # OPCIÓN 7–8: Entrenar modelos CNN
         # ========================================
         elif choice == '7':
-            if data_loaders is None:
-                print("❌ Primero prepara los datasets (opción 6)")
-                continue
-                
-            print("🚀 Iniciando entrenamiento de IGNICIÓN ROBUSTO...")
-            
-            # Obtener número real de canales
-            n_channels = len(data_loaders['ignition']['train'].dataset.feature_vars)
-            print(f"📊 Canales detectados (Ignition): {n_channels}")
-
-            # Inicializar modelo
-            model = RobustFireIgnitionModel(
-                num_input_channels=n_channels,
-                temporal_context=config.MODEL_CONFIG['temporal_context'],
-                hidden_dims=[64, 128]
-            )
-            
-            # Entrenar
-            history = train_robust_ignition_model(
-                model=model,
-                train_loader=data_loaders['ignition']['train'],
-                val_loader=data_loaders['ignition']['val'],
-                epochs=config.TRAINING_CONFIG['epochs'],
-                lr=config.TRAINING_CONFIG['learning_rate'],
-                device=config.TRAINING_CONFIG['device'],
-                save_metrics_path=str(config.OUTPUTS_DIR / "ignition_metrics.json")
-            )
+            # `train_robust_ignition_model` se borro: habia tres entrenadores de
+            # ignicion divergentes (este, scripts/train_ignition.py y
+            # src/train.py) y el criterio de guardado de este enmascaraba
+            # sobreajuste. src/train.py es ahora el unico entrenador.
+            print("ℹ️  El entrenamiento de ignición vive ahora en un unico "
+                  "entrenador: ejecuta")
+            print("   .venv/bin/python src/train.py")
+            print("   desde la raiz del repo (no desde este menu).")
 
         elif choice == '8':
             if data_loaders is None:
