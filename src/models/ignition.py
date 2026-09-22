@@ -171,15 +171,21 @@ class RobustFireIgnitionModel(nn.Module):
         # 2. Atención espacial
         self.spatial_attention = SpatialAttention(hidden_dims[-1])
         
-        # 3. Pooling adaptativo multi-escala
-        self.adaptive_pools = nn.ModuleList([
-            nn.AdaptiveAvgPool2d((1, 1)),    # Global
-            nn.AdaptiveAvgPool2d((2, 2)),    # Regional  
-            nn.AdaptiveAvgPool2d((4, 4))     # Local
-        ])
-        
-        # 4. Dimensiones de características combinadas
-        total_pool_features = hidden_dims[-1] * (1 + 4 + 16)  # 1x1 + 2x2 + 4x4
+        # 3. Pooling CENTRADO en el pixel etiquetado.
+        #
+        # Antes eran tres AdaptiveAvgPool globales sobre el parche entero. La
+        # etiqueta, sin embargo, es "fuego en el pixel CENTRAL en t+1": con
+        # promedio global el modelo no puede localizarlo, y un negativo puede
+        # contener un incendio a 30 km del centro sin que nada lo distinga.
+        #
+        # Tres bloques, de lo exacto a lo regional:
+        #   - el valor del pixel central                     -> C
+        #   - su vecindad local (ventana 2*radio), a 2x2     -> 4C
+        #   - el contexto regional del parche, a 1x1         -> C
+        # El contexto regional se conserva porque la meteorologia de incendio
+        # es regional: quitarlo perderia senyal legitima.
+        self.radio_local = 4
+        total_pool_features = hidden_dims[-1] * 6
         
         # 5. Atención temporal
         self.temporal_attention = TemporalAttention(total_pool_features)
@@ -215,7 +221,23 @@ class RobustFireIgnitionModel(nn.Module):
             elif isinstance(m, nn.Linear):
                 nn.init.normal_(m.weight, 0, 0.01)
                 nn.init.constant_(m.bias, 0)
-    
+
+    def pool_centrado(self, feat):
+        """(B, C, H, W) -> (B, 6C): centro exacto, vecindad local y regional."""
+        B, C, H, W = feat.shape
+        cy, cx = H // 2, W // 2
+
+        exacto = feat[:, :, cy, cx]
+
+        r = self.radio_local
+        y0, y1 = max(0, cy - r), min(H, cy + r)
+        x0, x1 = max(0, cx - r), min(W, cx + r)
+        local = F.adaptive_avg_pool2d(feat[:, :, y0:y1, x0:x1], (2, 2)).flatten(1)
+
+        regional = F.adaptive_avg_pool2d(feat, (1, 1)).flatten(1)
+
+        return torch.cat([exacto, local, regional], dim=1)
+
     def forward(self, x, return_attention=False):
         # x: (B, T, C, H, W)
         B, T, C, H, W = x.size()
@@ -234,14 +256,8 @@ class RobustFireIgnitionModel(nn.Module):
             attended_feat, att_map = self.spatial_attention(timestep_features)
             attention_maps.append(att_map)
             
-            # Pooling multi-escala
-            pooled_features = []
-            for pool in self.adaptive_pools:
-                pooled = pool(attended_feat)
-                pooled_features.append(pooled.flatten(1))
-            
-            # Concatenar características de diferentes escalas
-            combined_features = torch.cat(pooled_features, dim=1)
+            # Pooling centrado en el pixel etiquetado
+            combined_features = self.pool_centrado(attended_feat)
             attended_features.append(combined_features)
         
         # 3. Atención temporal

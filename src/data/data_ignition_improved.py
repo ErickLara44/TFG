@@ -122,6 +122,30 @@ de EFFIS, la misma celda quemada permanece marcada 2-3 dias antes de 2015 y
 reales, frente al 40% de is_fire. [R49]
 """
 
+def ventana_del_parche(c: int, n: int, patch: int = 64) -> int:
+    """Indice de inicio de la ventana que IgnitionDataset recorta alrededor de `c`.
+
+    Reproduce exactamente el desplazamiento de `__getitem__`: cuando el centro
+    esta a menos de patch/2 de un borde, la ventana se mueve para seguir midiendo
+    `patch` pixeles, y el pixel etiquetado deja de estar en el centro. Se necesita
+    fuera del dataset para que la cabeza del modelo sepa donde mirar.
+    """
+    s, e = max(0, c - patch // 2), min(n, c + patch // 2)
+    if e - s < patch:
+        if s == 0:
+            e = min(n, patch)
+        if e == n:
+            s = max(0, n - patch)
+    return s
+
+
+def offset_en_parche(cy: int, cx: int, alto: int, ancho: int,
+                     patch: int = 64) -> tuple[int, int]:
+    """Posicion (fila, columna) del pixel etiquetado DENTRO del parche."""
+    return (cy - ventana_del_parche(cy, alto, patch),
+            cx - ventana_del_parche(cx, ancho, patch))
+
+
 class IgnitionDataset(Dataset):
     """
     Dataset para predicción de ignición (clasificación binaria) basado en PARCHES.
