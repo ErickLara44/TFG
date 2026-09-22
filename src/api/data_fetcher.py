@@ -411,8 +411,19 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
 # --- TENSOR BUILDING: SPREAD (legado, sin migrar -- ver legacy_spread_config.py) ---
 
 async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
+    from src.grid import celda_desde_xy
+
     ds = get_datacube(); x_3035, y_3035 = __transformer_to_3035.transform(lon, lat)
-    cx = np.abs(ds.x.values - x_3035).argmin(); cy = np.abs(ds.y.values - y_3035).argmin()
+    # R21: unico convenio de rejilla (src.grid) tambien aqui -- antes este
+    # camino usaba su propio argmin (CENTRO), la misma clase de defecto que
+    # el commit de esta tarea cerro en get_ignition_tensor. La ventana de
+    # 64x64 servida por este camino legado puede desplazarse hasta 1 celda
+    # (1 km) frente a lo que argmin habria servido; ver el report de la
+    # tarea para la magnitud medida. Este camino no tiene entrenamiento con
+    # el que guardar paridad (ver cabecera de esta seccion) y Task 11 va a
+    # medir su validez contra una baseline de persistencia, asi que ese
+    # desplazamiento no es el riesgo que protege esta tarea.
+    cy, cx = celda_desde_xy(ds, x_3035, y_3035)
     half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
 
     climate_window = await fetch_climate_window(lat, lon, date, 7)

@@ -24,7 +24,45 @@ import numpy as np
 
 
 def _resolucion(ds) -> float:
-    return float(abs(float(ds.x[1]) - float(ds.x[0])))
+    """Resolucion en metros, exigiendo lo que `celdas_desde_xy` asume en silencio.
+
+    R20: antes esto solo leia `ds.x` y la formula de `fil` asumia el eje y
+    decreciente en un comentario, sin comprobar ninguna de las dos cosas --
+    el patron de "valor por defecto plausible" que este proyecto prohibe,
+    solo que aqui el valor por defecto era una fila equivocada devuelta sin
+    avisar. La prueba de que fallaba solo por suerte: la rejilla sintetica
+    de tests/conftest.py tenia el eje y creciente y esto no lo detecto nada
+    hasta que numpy exploto con "negative dimensions are not allowed" en
+    otro modulo, muy lejos de la causa real.
+    """
+    res_x = float(abs(float(ds.x[1]) - float(ds.x[0])))
+    res_y = float(abs(float(ds.y[1]) - float(ds.y[0])))
+
+    if not (float(ds.y[1]) < float(ds.y[0])):
+        raise ValueError(
+            "src.grid asume que el eje y DECRECE (ds.y[0] es el borde norte), "
+            "porque asi esta construido el datacubo de IberFire y asi se "
+            "construyo la etiqueta is_fire_firms sobre el (ver cabecera de "
+            f"este modulo). Este dataset tiene ds.y[0]={float(ds.y[0])!r} y "
+            f"ds.y[1]={float(ds.y[1])!r}, que no decrece. Si es una rejilla "
+            "sintetica o de otra fuente, invierte su eje y para que decrezca "
+            "antes de llamar a celdas_desde_xy/celda_desde_xy; no cambies "
+            "este modulo para aceptar el otro sentido, porque cambiarias la "
+            "convencion para el resto de llamantes que si leen el datacubo "
+            "real."
+        )
+
+    if abs(res_x - res_y) > 1e-6:
+        raise ValueError(
+            f"la resolucion en x ({res_x!r} m) y en y ({res_y!r} m) no "
+            "coinciden. celdas_desde_xy usa una unica `res` para los dos "
+            "ejes; con resoluciones distintas la fila o la columna saldrian "
+            "mal en el eje mas fino, en silencio. Revisa como se genero "
+            "este dataset (o la rejilla sintetica del test) en vez de forzar "
+            "aqui una de las dos resoluciones."
+        )
+
+    return res_x
 
 
 def celdas_desde_xy(ds, x, y):
