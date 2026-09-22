@@ -6,18 +6,18 @@ import os
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from src.config import MODEL_SAVE_PATH
-from src.features import SPREAD_CHANNELS
+from src.features import SPREAD_CHANNELS, N_IGNITION_CHANNELS
 
 # Try to load models lazily to avoid delay at startup if not used
 _ignition_model = None
+_ignition_meta = None
 __spread_model = None
 
-# El checkpoint servido hoy es un modelo de 18 canales, anterior al registro
-# de src.features (36 canales para ignición). Repuntar esto a
-# N_IGNITION_CHANNELS ahora rompería la carga de ese checkpoint -- Task 14
-# lo cambia junto con el checkpoint reentrenado. [Amendment 1, F-07]
-IGNITION_NUM_CHANNELS = 18
-IGNITION_TEMPORAL_CONTEXT = 3
+# El numero de canales, el contexto temporal y el umbral los declara el propio
+# checkpoint (ver src/train.py::guardar_checkpoint). Antes vivian aqui como
+# constantes: IGNITION_NUM_CHANNELS = 18 mientras el fetcher construia 37, y el
+# forward reventaba. Una constante que hay que mantener sincronizada con otro
+# fichero es una constante que se desincroniza.
 
 # Horizonte de la prediccion de propagacion, EN DIAS.
 #
@@ -33,45 +33,77 @@ SPREAD_HORIZON_DAYS = 1
 
 
 def get_ignition_model():
-    """Carga perezosa del modelo de ignición. Lanza RuntimeError si no se puede cargar."""
-    global _ignition_model
+    """Carga el modelo con la arquitectura que declara el checkpoint."""
+    global _ignition_model, _ignition_meta
     if _ignition_model is not None:
         return _ignition_model
 
     if not MODEL_SAVE_PATH.exists():
         raise RuntimeError(
             f"No se encuentra el checkpoint de ignición en {MODEL_SAVE_PATH}. "
-            "Define MODEL_SAVE_PATH en src/config.py o la variable de entorno correspondiente."
+            "Genéralo con: python -m src.train"
         )
 
     from src.models.ignition import RobustFireIgnitionModel
 
+    ck = torch.load(MODEL_SAVE_PATH, map_location="cpu", weights_only=False)
+    # `hidden_dims` entra en la lista de obligatorias: leerlo con
+    # `ck.get("hidden_dims", [64, 128])` seria un valor por defecto plausible --
+    # justo la arquitectura por defecto del entrenador -- y un checkpoint de otra
+    # version reconstruiria el modelo equivocado sin que nada fallase. [R15]
+    faltan = [k for k in ("model_state_dict", "umbral", "n_channels",
+                          "temporal_context", "hidden_dims") if k not in ck]
+    if faltan:
+        raise RuntimeError(
+            f"{MODEL_SAVE_PATH} no trae {faltan}. Es un checkpoint anterior al "
+            f"contrato de src/train.py. Servirlo exigiría inventarse el umbral "
+            f"y el número de canales, que es justo el defecto que esto corrige."
+        )
+    if ck["n_channels"] != N_IGNITION_CHANNELS:
+        raise RuntimeError(
+            f"El checkpoint declara {ck['n_channels']} canales y el registro "
+            f"{N_IGNITION_CHANNELS}. El fetcher construye {N_IGNITION_CHANNELS}: "
+            f"el forward fallaría. Reentrena."
+        )
+
     model = RobustFireIgnitionModel(
-        num_input_channels=IGNITION_NUM_CHANNELS,
-        temporal_context=IGNITION_TEMPORAL_CONTEXT,
-        hidden_dims=[64, 128],
+        num_input_channels=ck["n_channels"],
+        temporal_context=ck["temporal_context"],
+        hidden_dims=ck["hidden_dims"],
         dropout=0.2,
     )
-
-    checkpoint = torch.load(MODEL_SAVE_PATH, map_location="cpu", weights_only=False)
-    state_dict = checkpoint.get("model_state_dict", checkpoint)
-
-    try:
-        model.load_state_dict(state_dict)
-    except RuntimeError as exc:
-        raise RuntimeError(
-            f"El checkpoint {MODEL_SAVE_PATH} no encaja con RobustFireIgnitionModel"
-            f"(num_input_channels={IGNITION_NUM_CHANNELS}). Detalle: {exc}"
-        ) from exc
-
+    model.load_state_dict(ck["model_state_dict"])
     model.eval()
+
     _ignition_model = model
+    _ignition_meta = {"umbral": float(ck["umbral"]),
+                      "cuantiles": dict(ck.get("cuantiles", {}))}
     return _ignition_model
 
+
+def nivel_de_riesgo(prob: float, meta: dict) -> str:
+    """Bandas derivadas de validación, no de 0,25/0,50/0,75 inventados.
+
+    `umbral` es el punto de operación que maximiza el F1 en validación; por
+    debajo, el modelo dice que no. Los cuantiles q90 y q99 son los de la
+    distribución de probabilidad sobre validación, así que "Extremo" significa
+    "entre el 1% más alto que el modelo ha visto", no un número redondo.
+    """
+    umbral = float(meta["umbral"])
+    q = meta.get("cuantiles", {})
+    q90, q99 = q.get("q90"), q.get("q99")
+
+    if prob < umbral:
+        return "Bajo"
+    if q90 is not None and prob < q90:
+        return "Moderado"
+    if q99 is not None and prob < q99:
+        return "Alto"
+    return "Extremo"
+
+
 async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
-    """
-    Runs the ignition model inference on the provided features and spatial tensor.
-    """
+    """Ejecuta el modelo de ignición sobre el tensor del fetcher."""
     if "error" in features:
         return {"error": features["error"]}
 
@@ -80,22 +112,13 @@ async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     input_tensor = torch.from_numpy(tensor_np).to(device)
 
     with torch.no_grad():
-        out = model(input_tensor)
-        val = out["ignition"].item()
-    prob = float(torch.sigmoid(torch.tensor(val)).item())
-
-    if prob < 0.25:
-        risk = "Low"
-    elif prob < 0.50:
-        risk = "Moderate"
-    elif prob < 0.75:
-        risk = "High"
-    else:
-        risk = "Extreme"
+        logit = model(input_tensor)["ignition"].item()
+    prob = float(torch.sigmoid(torch.tensor(logit)).item())
 
     return {
-        "probability": float(prob),
-        "risk_level": risk,
+        "probability": prob,
+        "risk_level": nivel_de_riesgo(prob, _ignition_meta),
+        "umbral": float(_ignition_meta["umbral"]),
     }
 
 def get_spread_model():

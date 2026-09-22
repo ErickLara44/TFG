@@ -333,3 +333,50 @@ def test_live_weather_channels_are_plausible(real_datacube_path, monkeypatch):
         "Canales meteorologicos en vivo fuera de la tolerancia calibrada frente "
         "al entrenamiento:\n  " + "\n  ".join(mismatches)
     )
+
+
+# Tarifa. Medido: cae en la celda (fil=910, col=236) de una rejilla de 920x1188,
+# es decir a 9 celdas del borde sur -- dentro de las 32 que obligan a desplazar la
+# ventana. El primer candidato fue Cabo de Gata y NO servia: sale a distancia 32
+# EXACTA, la ventana [cy-32, cy+32] cabe justo, no hay desplazamiento y el test
+# habria pasado sin pisar el camino de borde. [R16]
+TARIFA = (36.01, -5.61)
+
+
+@pytest.mark.datacube
+def test_un_punto_de_borde_no_rompe_la_paridad(real_datacube_path):
+    """El entrenamiento DESPLAZA la ventana en los bordes; la API RELLENA con
+    ceros en unidades crudas y luego normaliza, lo que convierte el relleno en
+    un z-score muy negativo. El test de paridad usaba un punto interior (Unya de
+    Quintana) y nunca pisaba ese camino.
+
+    El test comprueba PRIMERO que el punto esta de verdad en el borde. Sin esa
+    comprobacion, un cambio futuro en la extension de la rejilla lo convertiria
+    en un punto interior y el test seguiria verde sin verificar nada. [R16]
+    """
+    import asyncio
+
+    import xarray as xr
+    from pyproj import Transformer
+
+    from src.api.data_fetcher import get_ignition_tensor
+    from src.features import N_IGNITION_CHANNELS
+
+    # Precondicion: el punto debe estar a menos de 32 celdas de algun borde.
+    with xr.open_dataset(real_datacube_path) as ds:
+        alto, ancho = ds.sizes["y"], ds.sizes["x"]
+        tr = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+        x_3035, y_3035 = tr.transform(TARIFA[1], TARIFA[0])
+        cx = int(np.abs(ds.x.values - x_3035).argmin())
+        cy = int(np.abs(ds.y.values - y_3035).argmin())
+
+    distancia = min(cy, alto - 1 - cy, cx, ancho - 1 - cx)
+    assert distancia < 32, (
+        f"el punto de prueba esta a {distancia} celdas del borde, asi que la "
+        f"ventana de 64x64 cabe sin desplazarse y este test no ejercita el "
+        f"camino de borde. Elige otro punto."
+    )
+
+    tensor, _ = asyncio.run(get_ignition_tensor(TARIFA[0], TARIFA[1], "2024-08-10"))
+    assert tensor.shape == (1, 3, N_IGNITION_CHANNELS, 64, 64)
+    assert not np.isnan(tensor).any(), "el borde deja NaN en el tensor servido"
