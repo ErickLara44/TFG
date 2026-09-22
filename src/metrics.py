@@ -21,8 +21,9 @@ def precision_a_prevalencia(tpr: float, fpr: float, pi: float) -> float:
 
         Precision = TP / (TP + FP) = TPR*pi / (TPR*pi + FPR*(1-pi))
 
-    Devuelve 0.0 cuando el modelo no marca nada (denominador nulo): no hay
-    positivos predichos, asi que no hay precision que medir.
+    Lanza ValueError cuando el modelo no marca nada (denominador nulo):
+    el modelo no predice positivos a ningun threshold, asi que la precision
+    es indefinida, no cero.
     """
     if not 0.0 <= pi <= 1.0:
         raise ValueError(f"la prevalencia debe estar en [0, 1], no {pi}")
@@ -33,7 +34,10 @@ def precision_a_prevalencia(tpr: float, fpr: float, pi: float) -> float:
 
     positivos_predichos = tpr * pi + fpr * (1.0 - pi)
     if positivos_predichos == 0.0:
-        return 0.0
+        raise ValueError(
+            f"el modelo no predice positivos a ningún threshold "
+            f"(tpr={tpr}, fpr={fpr}, pi={pi}): precision es indefinida"
+        )
     return (tpr * pi) / positivos_predichos
 
 
