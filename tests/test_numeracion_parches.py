@@ -11,9 +11,10 @@ No llego a dispararse en la corrida de 2026-09-22 (cero errores en el log, y
 94.365/24.309/13.059 cuadran exactos con el disco), pero queda armado para
 cualquier re-ejecucion sobre un disco que ya ha perdido bloques antes.
 """
+import pytest
 import torch
 
-from src.data.data_ignition_improved import precompute_patches
+from src.data.data_ignition_improved import precompute_patches, SoporteDegradado
 
 
 class _DatasetFalso:
@@ -54,3 +55,26 @@ def test_un_fallo_no_desplaza_la_numeracion(tmp_path, monkeypatch):
         "el siguiente bloque debe empezar en 5, no en 4: arrancar en 4 pisaria "
         "patch_4.pt, que ya existe, y se saltaria en silencio"
     )
+
+
+def test_mas_del_1_porciento_de_fallos_aborta(tmp_path, monkeypatch):
+    """Si mas del 1% de los parches fallan, la generacion se detiene.
+
+    Defecto que fija este test: sin la excepcion SoporteDegradado, el fallo
+    del umbral se capturaba silenciosamente en el bucle mensual de
+    scripts/precompute_data.py, que envuelve todo en `except Exception`.
+    El mes se saltaba, el estado NO se escribia, y la proxima ejecucion
+    repetiria el intento en vano sobre un disco con bloques malos.
+    """
+    real = torch.save
+
+    def save_que_falla_mucho(obj, path, *a, **k):
+        # Para dataset de 5 items: tope = max(1, int(0.01*5)) = 1
+        # Entonces 2+ fallos disparan el error (>1)
+        if str(path).endswith(("patch_1.pt", "patch_3.pt")):
+            raise OSError("el disco se esta degradando")
+        return real(obj, path, *a, **k)
+
+    monkeypatch.setattr(torch, "save", save_que_falla_mucho)
+    with pytest.raises(SoporteDegradado):
+        precompute_patches(_DatasetFalso(5), tmp_path, start_index=0)

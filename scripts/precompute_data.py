@@ -20,7 +20,7 @@ from src.paths import require_free_space
 
 BUFFER_DIAS = config.MODEL_CONFIG['temporal_context'] + 2
 from src.data.data_prop_improved import create_train_val_test_split, create_year_split, create_spatial_split
-from src.data.data_ignition_improved import create_precomputed_ignition_datasets, create_ignition_datasets # Added create_ignition_datasets
+from src.data.data_ignition_improved import create_precomputed_ignition_datasets, create_ignition_datasets, SoporteDegradado # Added create_ignition_datasets
 from src.data.preprocessing import compute_derived_features
 
 def variables_necesarias(ds):
@@ -327,6 +327,11 @@ def main():
                     json.dump({"meses_hechos": sorted(meses_hechos),
                                "indices": global_indices}, f)
                 
+            except SoporteDegradado:
+                # No se captura: si el soporte se esta degradando, seguir
+                # generando produce un dataset de tamanyo efectivo desconocido,
+                # que es el defecto que este proyecto lleva corrigiendo.
+                raise
             except Exception as e:
                 print(f"   ❌ Error procesando mes {year}-{month}: {e}")
                 import traceback

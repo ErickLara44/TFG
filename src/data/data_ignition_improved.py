@@ -19,6 +19,18 @@ from src.features import (
 )
 from src.paths import processed_dir
 
+
+class SoporteDegradado(RuntimeError):
+    """El medio de almacenamiento falla mas de lo tolerable.
+
+    Tiene clase propia porque el bucle mensual de scripts/precompute_data.py
+    envuelve todo el mes en un `except Exception` que imprime y continua. Un
+    RuntimeError generico se perdia ahi: el mes se saltaba en silencio y la
+    generacion seguia como si nada. Con un tipo propio, el handler puede
+    re-lanzarlo explicitamente.
+    """
+
+
 # Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
 # Se generan con scripts/compute_ignition_stats.py a partir del datacube.
 DEFAULT_STATS_PATH = processed_dir() / "ignition_stats.json"
@@ -942,7 +954,12 @@ def precompute_patches(dataset, output_dir, start_index=0):
                 'cx': int(meta['x']),
             }, save_path)
             saved_count += 1
-        except Exception as e:
+        except OSError as e:
+            # Solo se capturan fallos de E/S (lectura de dataset o escritura a disco).
+            # El codigo propio (lectura de metadata, clonacion de tensores) debe
+            # fallar ruidosamente. Contraste: PrecomputedIgnitionDataset._cargar_con_reintento
+            # captura Exception desnuda porque envuelve SOLO lectura de fichero; aqui hay
+            # codigo del proyecto entre el intento de lectura y el de escritura. [H9, R18]
             # Se registra y se sigue, pero el indice `i` queda CONSUMIDO: el
             # llamante debe avanzar por `consumidos`, no por `guardados`. Si
             # avanzara por `guardados`, el siguiente bloque empezaria en un
@@ -954,7 +971,7 @@ def precompute_patches(dataset, output_dir, start_index=0):
               f"Primeros: {[f['indice'] for f in fallidos[:5]]}")
         tope = max(1, int(0.01 * len(dataset)))
         if len(fallidos) > tope:
-            raise RuntimeError(
+            raise SoporteDegradado(
                 f"{len(fallidos)} fallos de {len(dataset)} en {output_dir}: mas "
                 f"del 1%. El soporte se esta degradando demasiado deprisa para "
                 f"que la generacion sea reproducible."
