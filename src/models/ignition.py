@@ -197,10 +197,10 @@ class RobustFireIgnitionModel(nn.Module):
             nn.Dropout(dropout/2),
         )
         
-        # 7. Cabezas de predicción múltiple
-        self.ignition_head = nn.Linear(256, 1)      # Probabilidad principal
-        self.confidence_head = nn.Linear(256, 1)    # Confianza de la predicción
-        self.risk_head = nn.Linear(256, 3)          # Riesgo: bajo, medio, alto
+        # 7. Cabeza de prediccion. Habia tres; dos no se entrenaban:
+        #    `confidence` contra torch.ones_like (una constante) y `risk_head`
+        #    sin ninguna perdida. Ver tests/test_ignition_outputs.py.
+        self.ignition_head = nn.Linear(256, 1)
         
         # 8. Inicialización de pesos
         self._initialize_weights()
@@ -251,16 +251,10 @@ class RobustFireIgnitionModel(nn.Module):
         # 4. Extracción final de características
         robust_features = self.feature_extractor(final_features)
         
-        # 5. Predicciones múltiples
+        # 5. Prediccion
         ignition_logit = self.ignition_head(robust_features)
-        confidence_logit = self.confidence_head(robust_features)
-        risk_logits = self.risk_head(robust_features)
-        
-        outputs = {
-            'ignition': ignition_logit.squeeze(1),
-            'confidence': torch.sigmoid(confidence_logit.squeeze(1)),
-            'risk_distribution': F.softmax(risk_logits, dim=1)
-        }
+
+        outputs = {'ignition': ignition_logit.squeeze(1)}
         
         if return_attention:
             outputs['spatial_attention'] = torch.stack(attention_maps, dim=1)
