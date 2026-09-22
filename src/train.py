@@ -70,11 +70,18 @@ def reiniciar_rng_del_worker(worker_id):
 def elegir_umbral(y_true, probs):
     """Umbral que maximiza F1, y su F1. En unidades de probabilidad.
 
-    `precision_recall_curve` devuelve `thresholds` con longitud n-1 y
-    `precision`/`recall` con longitud n: el ultimo punto de la curva es
-    (precision=1, recall=0) y no tiene umbral asociado. Se recorta el F1 a n-1
-    antes del argmax, que es lo que evita el IndexError cuando el maximo cae al
-    final.
+    `thresholds` sale de `precision_recall_curve` con longitud n-1 respecto a
+    `precision`/`recall`: el punto final de la curva es (precision=1, recall=0)
+    y no tiene umbral asociado. El array de F1 se recorta a n-1 para que el
+    argmax quede alineado con `thresholds`, no con `precision`/`recall`.
+
+    Con datos reales esa alineacion nunca llega a evitar un IndexError: el
+    punto final siempre tiene F1=0, y el primer umbral real siempre tiene
+    F1>0 en cuanto hay algun positivo (recall=1, precision=prevalencia>0), asi
+    que el argmax jamas cae en el ultimo indice. El recorte es defensivo
+    contra un cambio futuro en el contrato de longitudes de sklearn (ver
+    test_precision_recall_curve_devuelve_un_umbral_menos), no contra una
+    entrada que se pueda construir hoy.
     """
     precision, recall, thresholds = precision_recall_curve(y_true, probs)
     f1 = 2 * precision * recall / (precision + recall + 1e-12)

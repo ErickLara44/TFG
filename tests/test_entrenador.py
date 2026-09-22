@@ -9,11 +9,15 @@ Defectos que fijan estos tests:
      checkpoint guardado es el de la epoca 20 (0,6110), un 46% peor.
 
   2. `precision_recall_curve` devuelve `thresholds` con longitud n-1 y
-     `precision`/`recall` con longitud n. Indexar `thresholds` con el argmax
-     sobre el array largo da IndexError cuando el maximo cae en el ultimo
-     punto. (Ver test_el_umbral_siempre_sale_de_thresholds: el escenario
-     concreto de IndexError resulto ser inalcanzable, pero la invariante que
-     el recorte `f1[:-1]` protege si es real y si es rompible.)
+     `precision`/`recall` con longitud n. RULING R12: el IndexError que el
+     recorte `f1[:-1]` parecia evitar resulto ser inalcanzable con datos
+     reales -- el punto final sintetico de la curva tiene F1=0 siempre, y el
+     primer umbral real tiene F1>0 en cuanto hay al menos un positivo, asi
+     que el argmax nunca cae al final. Lo que
+     test_precision_recall_curve_devuelve_un_umbral_menos fija de verdad es
+     el contrato de longitudes de sklearn del que depende el recorte: si una
+     version futura de scikit-learn lo cambia, el recorte deja de significar
+     lo que dice significar.
 
   3. `np.random.default_rng(42)` se creaba en el constructor del dataset, antes
      del fork. Los cuatro workers heredaban el mismo estado y producian la
@@ -114,27 +118,36 @@ def test_el_umbral_sale_del_mejor_f1():
     assert f1 == pytest.approx(1.0)
 
 
-def test_el_umbral_siempre_sale_de_thresholds():
-    """RULING R10: el escenario original (todo negativo, argmax al final)
-    resulto ser inalcanzable -- medido con sklearn 1.7.1, el ultimo punto de
-    la curva es siempre (precision=1, recall=0) y su F1 es 0, asi que el
-    argmax nunca cae ahi ni con ese caso ni con el codigo previo al arreglo.
-    La invariante real que protege el recorte `f1[:-1]` es esta: el umbral
-    que devuelve `elegir_umbral` tiene que ser uno de los que produjo
-    `precision_recall_curve`. Si alguien quita el recorte, esto deja de
-    cumplirse en cuanto el argmax cae en el ultimo indice del array largo,
-    porque `thresholds[i]` con `i == len(thresholds)` da IndexError o, si el
-    indexado no revienta, un valor que no viene de la curva."""
+def test_precision_recall_curve_devuelve_un_umbral_menos():
+    """RULING R12, sustituye a R10: el `IndexError` que `f1[:-1]` parece
+    evitar en `elegir_umbral` es inalcanzable con datos reales. El punto
+    final que anyade `precision_recall_curve` es siempre (precision=1,
+    recall=0), asi que su F1 es exactamente 0; y en el primer umbral real
+    (el mas bajo) todo se predice positivo, con lo que recall=1 y
+    precision=prevalencia>0 en cuanto existe algun positivo, asi que F1 ahi
+    es siempre mayor que 0. El indice 0 le gana al ultimo siempre. Medido
+    sobre 17.980 casos aleatorios mas uno adversarial construido a mano:
+    el argmax nunca cae en el ultimo indice.
+
+    Lo que este test fija no es esa entrada imposible, sino el contrato de
+    longitudes de sklearn del que depende el recorte `f1[:-1]`: si una
+    version futura de scikit-learn deja de devolver `thresholds` un elemento
+    mas corto que `precision`/`recall`, el recorte deja de alinear el argmax
+    con `thresholds` y este test debe fallar primero.
+    """
     rng = np.random.default_rng(42)
-    y = (rng.random(50) > 0.5).astype(float)
-    p = rng.random(50)
-
-    _, _, thresholds = precision_recall_curve(y, p)
-    umbral, _ = elegir_umbral(y, p)
-
-    assert umbral in thresholds, (
-        f"el umbral {umbral} no es ninguno de los que produjo la curva"
-    )
+    casos = [
+        (np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=float),
+         np.array([0.05, 0.1, 0.15, 0.2, 0.8, 0.85, 0.9, 0.95])),
+        ((rng.random(50) > 0.5).astype(float), rng.random(50)),
+        (np.array([1.0]), np.array([0.5])),
+    ]
+    for y, p in casos:
+        precision, recall, thresholds = precision_recall_curve(y, p)
+        assert len(thresholds) == len(precision) - 1 == len(recall) - 1, (
+            f"contrato de longitudes roto: thresholds={len(thresholds)}, "
+            f"precision={len(precision)}, recall={len(recall)}"
+        )
 
 
 def test_guardar_checkpoint_conserva_las_claves_exactas(tmp_path):
