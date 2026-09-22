@@ -53,6 +53,20 @@ def sembrar(semilla: int = SEMILLA) -> None:
     torch.manual_seed(semilla)
 
 
+def reiniciar_rng_del_worker(worker_id):
+    """Reasigna el RNG del dataset DENTRO del worker, sin condiciones.
+
+    El guardia perezoso de PrecomputedIgnitionDataset no basta: `main()` toca el
+    dataset de train antes de arrancar los workers (la sonda x0 y el muestreo de
+    pos_weight), asi que `self._rng` ya esta materializado cuando el worker nace y
+    hereda el flujo del padre. Medido: los cuatro workers emitian la MISMA
+    secuencia de augmentaciones. Reasignar aqui es incondicional y no depende de
+    en que orden el padre haya tocado nada.
+    """
+    info = torch.utils.data.get_worker_info()
+    info.dataset._rng = np.random.default_rng(semilla_de_worker())
+
+
 def elegir_umbral(y_true, probs):
     """Umbral que maximiza F1, y su F1. En unidades de probabilidad.
 
@@ -228,10 +242,14 @@ def main():
     nw = args.workers if args.workers is not None else config.TRAINING_CONFIG["num_workers"]
 
     # drop_last: BatchNorm1d lanza si el ultimo batch trae una sola muestra.
+    # worker_init_fn=reiniciar_rng_del_worker: el guardia perezoso del dataset
+    # no basta porque el padre ya toco datasets["train"] (sonda x0, pos_weight)
+    # antes de que exista ningun worker. Solo en train: val no augmenta.
     train_loader = DataLoader(datasets["train"], batch_size=bs, shuffle=True,
                               num_workers=nw, persistent_workers=nw > 0,
                               pin_memory=config.TRAINING_CONFIG["pin_memory"],
-                              drop_last=True)
+                              drop_last=True,
+                              worker_init_fn=reiniciar_rng_del_worker)
     val_loader = DataLoader(datasets["val"], batch_size=bs, shuffle=False,
                             num_workers=nw, persistent_workers=nw > 0,
                             pin_memory=config.TRAINING_CONFIG["pin_memory"])

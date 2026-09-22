@@ -11,23 +11,44 @@ Defectos que fijan estos tests:
   2. `precision_recall_curve` devuelve `thresholds` con longitud n-1 y
      `precision`/`recall` con longitud n. Indexar `thresholds` con el argmax
      sobre el array largo da IndexError cuando el maximo cae en el ultimo
-     punto.
+     punto. (Ver test_el_umbral_siempre_sale_de_thresholds: el escenario
+     concreto de IndexError resulto ser inalcanzable, pero la invariante que
+     el recorte `f1[:-1]` protege si es real y si es rompible.)
 
   3. `np.random.default_rng(42)` se creaba en el constructor del dataset, antes
      del fork. Los cuatro workers heredaban el mismo estado y producian la
-     misma secuencia de augmentaciones.
+     misma secuencia de augmentaciones. RULING R9: el guardia perezoso del
+     dataset no basta porque `main()` toca datasets["train"] en el proceso
+     padre (sonda x0, muestreo de pos_weight) antes de que exista ningun
+     worker, asi que `self._rng` ya esta materializado cuando el worker nace.
+     `reiniciar_rng_del_worker` reasigna el RNG DENTRO del worker sin
+     condiciones, vía `worker_init_fn`.
+
+  4. Nada probaba las claves exactas del checkpoint, y las tareas 5, 6 y 12
+     dependen de ellas. En particular `cuantiles` debe usar las claves
+     literales "q90"/"q99": `str(0.90)` da "0.9", que es la ambiguedad que
+     haria caer al consumidor (la API) a un valor por defecto sin avisar.
 """
 import numpy as np
 import pytest
 import torch
+from sklearn.metrics import precision_recall_curve
 
 from src.data.data_ignition_improved import semilla_de_worker
-from src.train import elegir_umbral
+from src.models.ignition import RobustFireIgnitionModel
+from src.train import elegir_umbral, guardar_checkpoint, reiniciar_rng_del_worker
 
 
 class _Info:
-    def __init__(self, id):
+    def __init__(self, id, dataset=None):
         self.id = id
+        self.dataset = dataset
+
+
+class _DatasetFalso:
+    """Sustituto minimo: solo necesita un atributo `_rng` que sea sustituible."""
+    def __init__(self, rng_inicial):
+        self._rng = rng_inicial
 
 
 def test_sin_workers_la_semilla_es_la_base(monkeypatch):
@@ -43,6 +64,47 @@ def test_cada_worker_recibe_una_semilla_distinta(monkeypatch):
     assert len(vistas) == 4, f"los workers comparten semilla: {vistas}"
 
 
+def test_reiniciar_rng_del_worker_sustituye_un_rng_ya_materializado(monkeypatch):
+    """Este es el caso que estaba roto: el padre ya habia creado `_rng`
+    (heredando `default_rng(42)`) antes de que el worker arrancara, y el
+    guardia `if self._rng is None` de la dataset nunca volvia a dispararse.
+    `reiniciar_rng_del_worker` debe pisar ese RNG sin mirar si ya existia."""
+    # worker_id=2 (no 0): con id 0, semilla_de_worker(42) da 42, la misma
+    # semilla que el padre heredado, y el test no distinguiria "se reasigno"
+    # de "no se reasigno nunca".
+    rng_del_padre = np.random.default_rng(42)
+    flujo_heredado = rng_del_padre.random(5)  # lo que saldria si NO se reasigna
+
+    ds = _DatasetFalso(np.random.default_rng(42))  # simula la herencia por fork
+    monkeypatch.setattr(torch.utils.data, "get_worker_info",
+                        lambda: _Info(2, dataset=ds))
+
+    reiniciar_rng_del_worker(2)
+
+    assert ds._rng is not None
+    flujo_tras_reinicio = ds._rng.random(5)
+    assert not np.allclose(flujo_tras_reinicio, flujo_heredado), (
+        "el worker sigue emitiendo la secuencia heredada del padre"
+    )
+
+
+def test_workers_distintos_producen_primeros_valores_distintos(monkeypatch):
+    """La consecuencia observable del defecto: los cuatro workers emitian
+    identica secuencia de augmentaciones. Tras el arreglo, dos ids de worker
+    distintos deben divergir desde el primer valor."""
+    primeros = []
+    for wid in (0, 1):
+        ds = _DatasetFalso(np.random.default_rng(42))  # mismo estado heredado
+        monkeypatch.setattr(torch.utils.data, "get_worker_info",
+                            lambda w=wid: _Info(w, dataset=ds))
+        reiniciar_rng_del_worker(wid)
+        primeros.append(ds._rng.random())
+
+    assert primeros[0] != primeros[1], (
+        f"dos workers distintos dieron el mismo primer valor: {primeros}"
+    )
+
+
 def test_el_umbral_sale_del_mejor_f1():
     """Caso separable: el umbral debe caer entre las dos nubes."""
     y = np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=float)
@@ -52,13 +114,49 @@ def test_el_umbral_sale_del_mejor_f1():
     assert f1 == pytest.approx(1.0)
 
 
-def test_no_revienta_cuando_el_maximo_cae_al_final():
-    """`thresholds` tiene longitud n-1: indexarlo con el argmax del array
-    largo daba IndexError. Con todo negativo, el F1 es 0 en todas partes y el
-    argmax se va al ultimo indice."""
-    y = np.zeros(6, dtype=float)
-    y[0] = 1.0
-    p = np.linspace(0.1, 0.9, 6)
-    umbral, f1 = elegir_umbral(y, p)
-    assert np.isfinite(umbral)
-    assert 0.0 <= umbral <= 1.0
+def test_el_umbral_siempre_sale_de_thresholds():
+    """RULING R10: el escenario original (todo negativo, argmax al final)
+    resulto ser inalcanzable -- medido con sklearn 1.7.1, el ultimo punto de
+    la curva es siempre (precision=1, recall=0) y su F1 es 0, asi que el
+    argmax nunca cae ahi ni con ese caso ni con el codigo previo al arreglo.
+    La invariante real que protege el recorte `f1[:-1]` es esta: el umbral
+    que devuelve `elegir_umbral` tiene que ser uno de los que produjo
+    `precision_recall_curve`. Si alguien quita el recorte, esto deja de
+    cumplirse en cuanto el argmax cae en el ultimo indice del array largo,
+    porque `thresholds[i]` con `i == len(thresholds)` da IndexError o, si el
+    indexado no revienta, un valor que no viene de la curva."""
+    rng = np.random.default_rng(42)
+    y = (rng.random(50) > 0.5).astype(float)
+    p = rng.random(50)
+
+    _, _, thresholds = precision_recall_curve(y, p)
+    umbral, _ = elegir_umbral(y, p)
+
+    assert umbral in thresholds, (
+        f"el umbral {umbral} no es ninguno de los que produjo la curva"
+    )
+
+
+def test_guardar_checkpoint_conserva_las_claves_exactas(tmp_path):
+    """RULING R11: las tareas 5, 6 y 12 leen el checkpoint por estas claves
+    exactas. `cuantiles` debe usar las claves literales "q90"/"q99": si en
+    algun momento se escribieran como `str(0.90)`/`str(0.99)` ("0.9"/"0.99"),
+    el consumidor (la API) no encontraria la clave que busca y caeria a un
+    valor por defecto sin que nada avisara del desajuste."""
+    # hidden_dims=4: con menos, SpatialAttention hace channels // 4 == 0 y
+    # construye un Conv2d de tamanyo cero (ruido, no error, pero evitable).
+    model = RobustFireIgnitionModel(num_input_channels=2, temporal_context=1,
+                                    hidden_dims=[4, 4])
+
+    path = tmp_path / "checkpoint.pth"
+    guardar_checkpoint(path, model, umbral=0.37, auprc=0.5123, epoch=3,
+                       cuantiles={"q90": 0.61, "q99": 0.94})
+
+    checkpoint = torch.load(path, weights_only=False)
+
+    claves_esperadas = {
+        "model_state_dict", "umbral", "auprc", "epoch", "cuantiles",
+        "n_channels", "temporal_context", "hidden_dims", "canales",
+    }
+    assert set(checkpoint) == claves_esperadas, set(checkpoint)
+    assert set(checkpoint["cuantiles"]) == {"q90", "q99"}, checkpoint["cuantiles"]
