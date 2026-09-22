@@ -322,6 +322,22 @@ ignorados.
    Esto sustituye a la generación de `test_deployment`, que queda descartada.
 8. Línea base de persistencia para propagación **antes** de tocar sus pérdidas.
 
+9. **Líneas base de ignición.** Sin ellas, ninguna métrica de la ConvLSTM significa nada:
+   un AUROC de 0,93 sólo es defendible frente a lo que cuesta menos. Dos, ambas sobre los
+   mismos parches y el mismo test, con el mismo protocolo de umbral:
+
+   - **FWI solo**: `FWI(t) > umbral`, umbral elegido en validación. Es la referencia
+     operativa que usan los servicios de emergencias, y la pregunta que un tribunal hace
+     primero. Ojo al interpretarla: `PHYSICS_RULES` ya exige `FWI >= 1.0` a positivos y
+     negativos, así que el margen que le queda al FWI dentro del conjunto filtrado es
+     estrecho por construcción, y eso debe declararse junto al número.
+   - **Regresión logística sobre el píxel central**, con los 37 canales del día t y sin
+     estructura espacial ni temporal. Aísla la pregunta que de verdad importa: ¿aporta
+     algo la maquinaria ConvLSTM, o el trabajo lo hacen las variables?
+
+   Si la ConvLSTM no bate claramente a ambas, **ese es el resultado** y se defiende como
+   tal. Coste: minutos, sobre datos ya generados.
+
 ### D4 — Higiene
 
 9. Colisión de índices en `precompute_data.py`.
@@ -347,6 +363,7 @@ Cada uno debe **fallar hoy** y pasar al terminar. Son la condición para gastar 
 | C7 | El checkpoint guardado corresponde al mejor AUPRC de validación, no al mejor F1 reajustado |
 | C8 | Un fallo de guardado en `precompute_patches` no desplaza la numeración del mes siguiente |
 | C9 | La precisión reponderada coincide con la medida directa en un caso sintético de prevalencia conocida |
+| C10 | Las líneas base de ignición se evalúan sobre el mismo test y con el mismo protocolo de umbral que la ConvLSTM |
 
 ## Orden
 
@@ -355,8 +372,9 @@ Cada uno debe **fallar hoy** y pasar al terminar. Son la condición para gastar 
 3. D3.4-D3.6 (API y evaluación), contra C3, C4, C5.
 4. D4.9-D4.12 (higiene), contra C8.
 5. **Corrida única.**
-6. D3.7 (precisión reponderada) y D3.8 (persistencia): pueden ir en paralelo a partir
-   del paso 2, porque no tocan el entrenador.
+6. D3.7 (precisión reponderada), D3.8 (persistencia) y D3.9 (líneas base de ignición):
+   pueden ir en paralelo a partir del paso 2, porque no tocan el entrenador. D3.9 debe
+   estar lista **antes** de reportar resultados, no después.
 7. D4.13-D4.14 y la reescritura de T13/T14 del plan original.
 
 ## Riesgos
@@ -374,5 +392,5 @@ Cada uno debe **fallar hoy** y pasar al terminar. Son la condición para gastar 
 - Un único entrenador en el repositorio.
 - Un checkpoint de 37 canales que la API carga **y ejecuta**.
 - Métricas de test reportadas **una vez**, con umbral procedente de validación.
-- `docs/resultados_v2.md` con la comparación honesta antes/después y las limitaciones
-  medidas de esta spec.
+- `docs/resultados_v2.md` con la comparación honesta antes/después, las líneas base de
+  D3.9 junto a la ConvLSTM en la misma tabla, y las limitaciones medidas de esta spec.
