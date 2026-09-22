@@ -2704,7 +2704,20 @@ Estructura obligatoria (rellenar con los números reales, **sin redondear a favo
    Incluir el sha256 y el tamanyo del checkpoint (`outputs/checkpoint_sha256.txt`): el
    `.pth` no viaja en git, asi que la huella es lo unico que ata estos numeros al
    fichero que los produjo.
-5. **Propagación**: el IoU de persistencia frente al del modelo. Si persistencia gana, decirlo.
+5. **Propagación**: el IoU de persistencia frente al del modelo — **con una advertencia
+   obligatoria sobre el dominio**. Los dos numeros NO son directamente comparables tal
+   y como estan: [R28]
+
+   | | dominio de evaluacion |
+   |---|---|
+   | persistencia (Task 11) | raster de toda España, TODOS los dias de 2023-2024 |
+   | `resultados_spread_v1.md` (IoU 0,2884) | parches de 32x32 CENTRADOS en fuego, solo muestras con `y_sum > 0` |
+
+   El segundo excluye los dias de extincion, que son justo los que la persistencia
+   puntua con 0,0. Ponerlos en la misma celda de una tabla sobreestima al modelo.
+   O se recalcula la persistencia sobre el mismo dominio de parches, o la tabla
+   declara los dos dominios en su propia fila. Lo que NO vale es yuxtaponerlos sin
+   decir nada: es la clase de comparacion que un tribunal desmonta en una pregunta.
 6. **Limitaciones**, con sus números medidos:
    - criterio de sitio fijo no causal: 22 celdas, 189 de 111.876 detecciones de train (0,169 %)
    - LST de tres fuentes, con el cambio v1.0→v2.0 en la frontera train/val, y resolución real de 5 km remuestreada a 1 km
