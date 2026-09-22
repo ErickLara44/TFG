@@ -156,8 +156,16 @@ def _training_tensor(datacube_path):
     ds = abrir_con_etiqueta(datacube_path, processed_dir() / "is_fire_firms.nc")
     to_3035 = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
     x3035, y3035 = to_3035.transform(LON, LAT)
-    cx = int(np.abs(ds.x.values - x3035).argmin())
-    cy = int(np.abs(ds.y.values - y3035).argmin())
+    # Convencion de BORDE (src.grid), la misma que usa ahora get_ignition_tensor
+    # y la que construyo is_fire_firms -- no argmin/CENTRO. Task 8: para el
+    # punto de prueba (Uña de Quintana) las dos convenciones caian en filas
+    # distintas (fil=239 borde vs cy=240 centro, col igual en las dos), asi
+    # que mantener aqui el argmin viejo habria vuelto a comparar dos
+    # respuestas distintas a la misma pregunta -- exactamente lo que src.grid
+    # existe para evitar. Se adopta la celda de src.grid por ser la que
+    # construyo la etiqueta ya generada.
+    from src.grid import celda_desde_xy
+    cy, cx = celda_desde_xy(ds, x3035, y3035)
     t_idx = int(np.abs(ds.time.values - np.datetime64(DATE)).argmin())
 
     mask = ds["is_spain"].values > 0.5

@@ -157,10 +157,14 @@ def test_get_ignition_tensor_shape_and_channel_order(monkeypatch, tmp_path, synt
 
     monkeypatch.setattr(df, "fetch_climate_window", fake_fetch)
 
-    # lat/lon que caen en el centro exacto de la rejilla sintetica
-    # (x=3_040_000, y=2_040_000 en EPSG:3035 -> celda (cy, cx) = (40, 40)),
+    # lat/lon que caen dentro de la celda central de la rejilla sintetica
+    # (x=3_040_500, y=2_038_500 en EPSG:3035 -> celda (fil, col) = (40, 40) con
+    # la convencion de BORDE de src.grid, la misma que construyo is_fire_firms),
     # así que half=32 no necesita padding: y_s=8, y_e=72, x_s=8, x_e=72.
-    lat, lon = 40.30245750624371, -5.105215995054989
+    # Task 8: alineado data_fetcher con src.grid (antes usaba argmin, convencion
+    # de CENTRO); el eje y de esta rejilla sintetica tambien se corrigio para
+    # decrecer, como el datacubo real (ver tests/conftest.py).
+    lat, lon = 40.2900811502625, -5.096254826536383
     date_str = "2020-06-15"  # dentro de los 40 dias del datacubo sintetico
 
     tensor, meta = asyncio.run(df.get_ignition_tensor(lat, lon, date_str))

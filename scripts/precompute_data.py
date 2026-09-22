@@ -232,7 +232,12 @@ def main():
                 
                 # 3.2 Feature Engineering (En RAM pequeña)
                 print("   🛠️ Calculando features derivadas...")
-                ds_chunk = compute_derived_features(ds_chunk)
+                # lst_units explicito: con "auto" la unidad se infiere del maximo
+                # del CHUNK, asi que meses distintos salian en convenciones
+                # distintas, con ~280 unidades de diferencia en el mismo canal.
+                # El arreglo vive en preprocessing.py desde V-05 y este llamante
+                # no lo honraba. LST esta en K segun src/features.py.
+                ds_chunk = compute_derived_features(ds_chunk, lst_units="K")
                 
                 # 3.3 Generar Datasets para este chunk
                 splits_for_year = years_map[year]

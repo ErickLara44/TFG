@@ -76,11 +76,11 @@ def a_rejilla(df, ds, verbose=True):
     Restringir a is_spain aqui es la misma correccion que F-01 aplico al
     muestreo de negativos.
     """
+    from src.grid import celdas_desde_xy
+
     tr = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
     x, y = tr.transform(df["longitude"].values, df["latitude"].values)
-    res = float(abs(float(ds.x[1]) - float(ds.x[0])))
-    col = np.floor((x - float(ds.x[0])) / res).astype(np.int64)
-    fil = np.floor((float(ds.y[0]) - y) / res).astype(np.int64)   # el eje y decrece
+    fil, col = celdas_desde_xy(ds, x, y)
     t = pd.DatetimeIndex(ds.time.values).get_indexer(pd.DatetimeIndex(df["acq_date"]))
 
     ok = ((col >= 0) & (col < ds.sizes["x"]) &

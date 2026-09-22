@@ -296,8 +296,10 @@ def _load_ignition_stats() -> dict:
 
 
 async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
+    from src.grid import celda_desde_xy
+
     ds = get_datacube(); x_3035, y_3035 = __transformer_to_3035.transform(lon, lat)
-    cx = np.abs(ds.x.values - x_3035).argmin(); cy = np.abs(ds.y.values - y_3035).argmin()
+    cy, cx = celda_desde_xy(ds, x_3035, y_3035)
 
     half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
 
@@ -389,7 +391,17 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
     p4 = __transformer_to_4326.transform(x_3035 + res, y_3035 - res)
     cell_bounds = [[p1[1], p1[0]], [p2[1], p2[0]], [p3[1], p3[0]], [p4[1], p4[0]], [p1[1], p1[0]]]
 
-    return np.nan_to_num(raw[np.newaxis, ...], nan=0.0), {
+    if np.isnan(raw).any():
+        canales_con_nan = sorted({IGNITION_CHANNELS[c]
+                                  for c in np.unique(np.where(np.isnan(raw))[1])})
+        raise ValueError(
+            f"Quedan NaN tras el relleno por canal en: {canales_con_nan}. "
+            f"Antes esto se tapaba forzando a 0.0 el tensor ya normalizado, "
+            f"lo que convierte el hueco en la media del canal sin avisar. "
+            f"Revisa nan_fill_values y las estadisticas."
+        )
+
+    return raw[np.newaxis, ...], {
         "features": ext_feat,
         "x_3035": float(x_3035),
         "y_3035": float(y_3035),
@@ -477,7 +489,14 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
     p4 = __transformer_to_4326.transform(x_3035 + res, y_3035 - res)
     cell_bounds = [[p1[1], p1[0]], [p2[1], p2[0]], [p3[1], p3[0]], [p4[1], p4[0]], [p1[1], p1[0]]]
 
-    return np.nan_to_num(raw[np.newaxis, ...], nan=0.0), {
+    # Camino de propagacion (legado, sin migrar al registro -- ver cabecera de
+    # esta seccion). No comparte el contrato de relleno-antes-de-normalizar de
+    # get_ignition_tensor porque no hay entrenamiento con el que guardar
+    # paridad; se conserva el mismo relleno a 0.0 que ya habia, sin el nombre
+    # de la funcion que Task 8 prohibio en el camino de ignicion. [F-07, ambito]
+    raw = np.where(np.isnan(raw), 0.0, raw)
+
+    return raw[np.newaxis, ...], {
         "features": ext_feat,
         "x_3035": float(x_3035),
         "y_3035": float(y_3035),

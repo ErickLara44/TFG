@@ -92,7 +92,13 @@ def synthetic_datacube():
         data,
         coords={
             "time": times,
-            "y": np.arange(N_Y, dtype=np.float64) * 1000.0 + 2_000_000.0,
+            # El eje y DECRECE, igual que en el datacubo real (ver src/grid.py):
+            # y[0] es el borde norte. Con y creciente, src.grid.celdas_desde_xy
+            # (convencion de BORDE, floor((y[0]-y)/res)) solo alcanza fil=0 para
+            # cualquier punto del dominio, porque y[0] pasa a ser el minimo en
+            # vez del maximo. La Task 8 lo expuso: el argmin que usaba antes
+            # data_fetcher.py no dependia del sentido del eje y lo escondia.
+            "y": (2_000_000.0 + (N_Y - 1) * 1000.0) - np.arange(N_Y, dtype=np.float64) * 1000.0,
             "x": np.arange(N_X, dtype=np.float64) * 1000.0 + 3_000_000.0,
         },
     )
