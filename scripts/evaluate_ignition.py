@@ -32,7 +32,10 @@ from src.train import cargar_stats, indices_existentes
 def cargar_modelo(path, device):
     """Construye el modelo con la arquitectura que declara el propio checkpoint."""
     ck = torch.load(path, map_location=device, weights_only=False)
-    for clave in ("model_state_dict", "umbral", "n_channels", "temporal_context"):
+    # Requeridas: leer hidden_dims sin defecto evita reconstruir la arquitectura
+    # propia del entrenador cuando el checkpoint no la trae. Un .get() con defecto
+    # plausible silenciaria la incompatibilidad y evaluaria un modelo incorrecto.
+    for clave in ("model_state_dict", "umbral", "n_channels", "temporal_context", "hidden_dims"):
         if clave not in ck:
             raise SystemExit(
                 f"{path} no trae la clave '{clave}'. Es un checkpoint anterior al "
@@ -46,7 +49,7 @@ def cargar_modelo(path, device):
     model = RobustFireIgnitionModel(
         num_input_channels=ck["n_channels"],
         temporal_context=ck["temporal_context"],
-        hidden_dims=ck.get("hidden_dims", [64, 128]),
+        hidden_dims=ck["hidden_dims"],
     )
     model.load_state_dict(ck["model_state_dict"])
     model.to(device).eval()
