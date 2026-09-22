@@ -909,6 +909,11 @@ def precompute_patches(dataset, output_dir, start_index=0):
         dataset (IgnitionDataset): Dataset original (lento)
         output_dir (str): Directorio donde guardar los .pt
         start_index (int): Índice inicial para nombrar los archivos (utile para chunking)
+
+    Returns:
+        dict: Con claves 'guardados' (parches guardados exitosamente),
+              'consumidos' (total de indices procesados, incluyendo fallidos),
+              'fallidos' (lista de dict con 'indice' y 'error' de los que no se guardaron)
     """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -916,21 +921,19 @@ def precompute_patches(dataset, output_dir, start_index=0):
     print(f"🚀 Pre-computando {len(dataset)} parches en {output_dir} (Start ID: {start_index})...")
 
     saved_count = 0
+    fallidos = []
+
     for i in tqdm(range(len(dataset))):
+        global_idx = start_index + i
+        save_path = output_path / f"patch_{global_idx}.pt"
+
+        if save_path.exists():
+            saved_count += 1
+            continue
+
         try:
             x, y = dataset[i]
             meta = dataset.samples[i]
-
-            # Guardar como diccionario comprimido
-            # Usamos start_index + i para evitar colisiones entre chunks
-            global_idx = start_index + i
-            save_path = output_path / f"patch_{global_idx}.pt"
-
-            # Si ya existe, saltar (Resume capability)
-            if save_path.exists():
-                saved_count += 1
-                continue
-
             torch.save({
                 'x': x.clone(),
                 'y': y.clone(),
@@ -939,12 +942,28 @@ def precompute_patches(dataset, output_dir, start_index=0):
                 'cx': int(meta['x']),
             }, save_path)
             saved_count += 1
-
         except Exception as e:
-            print(f"❌ Error en índice {i}: {e}")
+            # Se registra y se sigue, pero el indice `i` queda CONSUMIDO: el
+            # llamante debe avanzar por `consumidos`, no por `guardados`. Si
+            # avanzara por `guardados`, el siguiente bloque empezaria en un
+            # indice ya ocupado y lo saltaria en silencio. [H9]
+            fallidos.append({"indice": global_idx, "error": repr(e)})
+
+    if fallidos:
+        print(f"⚠️  {len(fallidos)} parches no se pudieron guardar. "
+              f"Primeros: {[f['indice'] for f in fallidos[:5]]}")
+        tope = max(1, int(0.01 * len(dataset)))
+        if len(fallidos) > tope:
+            raise RuntimeError(
+                f"{len(fallidos)} fallos de {len(dataset)} en {output_dir}: mas "
+                f"del 1%. El soporte se esta degradando demasiado deprisa para "
+                f"que la generacion sea reproducible."
+            )
 
     print("✅ Pre-computación completada.")
-    return saved_count
+    return {"guardados": saved_count,
+            "consumidos": len(dataset),
+            "fallidos": fallidos}
 
 
 # Ratios por defecto: 2:1 neg/pos en train/val/test (benchmark-style).

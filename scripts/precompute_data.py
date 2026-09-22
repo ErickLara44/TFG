@@ -309,8 +309,12 @@ def main():
                     start_idx = global_indices[split_name]
                     from src.data.data_ignition_improved import precompute_patches
                     
-                    saved_count = precompute_patches(dataset, split_dir, start_index=start_idx)
-                    global_indices[split_name] += saved_count
+                    res = precompute_patches(dataset, split_dir, start_index=start_idx)
+                    # Se avanza por los indices CONSUMIDOS, no por los guardados:
+                    # un fallo deja un hueco en la numeracion, y avanzar por
+                    # `guardados` haria que el mes siguiente pisara ficheros que
+                    # ya existen. [H9]
+                    global_indices[split_name] += res["consumidos"]
                 
                 # Limpiar memoria del MES
                 del ds_chunk
