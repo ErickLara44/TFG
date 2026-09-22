@@ -207,7 +207,15 @@ para cualquier re-ejecución sobre un disco que ya ha perdido bloques antes.
 - **Tres entrenadores divergentes**: `src/train.py`, `scripts/train_ignition.py` y
   `src/models/deeplearning_fire_dual.py`.
 - **`precision_recall_curve`**: `thresholds` tiene longitud n-1 y `precision`/`recall`
-  longitud n; `thresholds[argmax(f1)]` da IndexError si el máximo cae en el último punto.
+  longitud n, porque el punto final de la curva (precision=1, recall=0) no tiene umbral
+  asociado. **Corrección medida (2026-09-22):** la primera versión de esta spec afirmaba
+  que `thresholds[argmax(f1)]` da IndexError cuando el máximo cae en ese punto final. Es
+  falso: ese IndexError no es alcanzable. El F1 del punto final es siempre 0, y el del
+  primer umbral real es siempre positivo (ahí se predice todo positivo, así que
+  recall = 1 y precision = prevalencia > 0). Comprobado sobre 17.980 casos aleatorios
+  más el peor caso construido a mano: el argmax nunca cae en el último índice. Recortar
+  el F1 a n-1 es correcto y mantiene la alineación con `thresholds`, pero defiende de un
+  cambio de contrato de la librería, no de una entrada que se pueda construir.
 - **`except:` desnudo** que convierte cualquier fallo en `auroc = 0.0` (`ignition.py:464`).
 
 ## Verificaciones que salieron limpias
