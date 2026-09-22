@@ -2616,9 +2616,21 @@ DATACUBE_PATH="$DATACUBE_PATH" .venv/bin/python scripts/baselines_ignicion.py
 
 - [ ] **Step 7: Commit**
 
+**El checkpoint NO se commitea.** `/models/` esta ignorado a proposito: son 458 MB
+de pesos, y el `.pth` nuevo ronda los 55-75 MB. Un binario de ese tamanyo en git
+no se puede revisar, no se puede diferenciar y lastra el clon para siempre. En su
+lugar se registra su huella, que es lo que hace falta para saber que un resultado
+salio de ESE fichero:
+
 ```bash
-git add models/ignition_convlstm_v2.pth outputs/ignition_metrics_v2.json \
-        outputs/test_results_v2.json outputs/baselines_ignicion.json logs/train_ignition_v2.log
+shasum -a 256 models/ignition_convlstm_v2.pth | tee outputs/checkpoint_sha256.txt
+ls -lh models/ignition_convlstm_v2.pth
+```
+
+```bash
+git add outputs/ignition_metrics_v2.json outputs/test_results_v2.json \
+        outputs/baselines_ignicion.json outputs/checkpoint_sha256.txt \
+        logs/train_ignition_v2.log
 git commit -m "feat(train): retrain ignition ConvLSTM under the corrected protocol"
 ```
 
@@ -2654,6 +2666,9 @@ Estructura obligatoria (rellenar con los números reales, **sin redondear a favo
 2. **Tabla antes/después** sobre test, con la advertencia de que el "antes" (F1 0,8863) se midió con el umbral reajustado sobre el propio conjunto y con un conjunto de negativos distinto, así que **no son comparables directamente**. Decirlo, no esconderlo.
 3. **Tabla de líneas base**: ConvLSTM, FWI solo y logística de píxel central, en las mismas columnas. Si la ConvLSTM no bate a la logística, escribirlo en una frase clara.
 4. **Precisión a prevalencia de despliegue**, con la curva del Step 1 y el supuesto declarado (π ≈ 2,8e-5).
+   Incluir el sha256 y el tamanyo del checkpoint (`outputs/checkpoint_sha256.txt`): el
+   `.pth` no viaja en git, asi que la huella es lo unico que ata estos numeros al
+   fichero que los produjo.
 5. **Propagación**: el IoU de persistencia frente al del modelo. Si persistencia gana, decirlo.
 6. **Limitaciones**, con sus números medidos:
    - criterio de sitio fijo no causal: 22 celdas, 189 de 111.876 detecciones de train (0,169 %)
