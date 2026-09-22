@@ -32,7 +32,13 @@ Defectos que fijan estos tests:
      dependen de ellas. En particular `cuantiles` debe usar las claves
      literales "q90"/"q99": `str(0.90)` da "0.9", que es la ambiguedad que
      haria caer al consumidor (la API) a un valor por defecto sin avisar.
+
+  5. El mejor estado vivia solo en RAM hasta salir del bucle de epocas. La
+     corrida unica son ~25 h y un fallo en la penultima epoca no dejaba nada
+     recuperable en disco. RULING R31.
 """
+import sys
+
 import numpy as np
 import pytest
 import torch
@@ -173,3 +179,61 @@ def test_guardar_checkpoint_conserva_las_claves_exactas(tmp_path):
     }
     assert set(checkpoint) == claves_esperadas, set(checkpoint)
     assert set(checkpoint["cuantiles"]) == {"q90", "q99"}, checkpoint["cuantiles"]
+
+
+def test_el_mejor_estado_sobrevive_a_un_fallo_antes_del_guardado_final(tmp_path, monkeypatch):
+    """RULING R31: `mejor_estado` vivia SOLO en RAM y el .pth no se escribia
+    hasta salir del bucle de epocas. La corrida unica son ~25 h: un fallo en la
+    epoca 14 de 15 (OOM, cierre, disco) tiraba todo el computo sin dejar nada
+    recuperable en disco. Ahora cada mejora de AUPRC se persiste en un fichero
+    parcial. Este test simula ese fallo: rompe el guardado final y comprueba
+    que el mejor estado sigue en disco y se puede CARGAR en el modelo real."""
+    from src import config, train as mod_train
+    from src.features import IGNITION_CHANNELS, N_IGNITION_CHANNELS
+
+    # Parches sinteticos con el formato real: x (T, C, H, W), y (1,)
+    raiz = tmp_path / "parches"
+    rng = np.random.default_rng(42)
+    for split, n in (("train", 8), ("val", 8)):
+        d = raiz / split
+        d.mkdir(parents=True)
+        for i in range(n):
+            x = rng.normal(size=(3, N_IGNITION_CHANNELS, 64, 64)).astype("float32")
+            torch.save({"x": torch.from_numpy(x),
+                        "y": torch.tensor([float(i % 2)]),
+                        "time_index": i, "cy": 100, "cx": 100},
+                       d / f"patch_{i}.pt")
+
+    modelos = tmp_path / "modelos"
+    salidas = tmp_path / "salidas"
+    modelos.mkdir()
+    salidas.mkdir()
+    monkeypatch.setattr(config, "MODELS_DIR", modelos)
+    monkeypatch.setattr(config, "OUTPUTS_DIR", salidas)
+    monkeypatch.setattr(mod_train, "cargar_stats",
+                        lambda: {c: {"mean": 0.0, "std": 1.0}
+                                 for c in IGNITION_CHANNELS})
+
+    # El fallo: el guardado final revienta, como reventaria un OOM o un corte.
+    def revienta(*a, **k):
+        raise RuntimeError("fallo simulado antes del guardado final")
+    monkeypatch.setattr(mod_train, "guardar_checkpoint", revienta)
+
+    monkeypatch.setattr(sys, "argv",
+                        ["src.train", "--patches", str(raiz), "--epochs", "1",
+                         "--batch-size", "2", "--workers", "0"])
+
+    with pytest.raises(RuntimeError, match="fallo simulado"):
+        mod_train.main()
+
+    parcial = modelos / "ignition_convlstm_v2_parcial.pth"
+    assert parcial.exists(), (
+        "sin fichero parcial, un fallo antes del guardado final pierde "
+        "todo el entrenamiento")
+
+    ck = torch.load(parcial, map_location="cpu", weights_only=False)
+    assert set(ck) == {"model_state_dict", "auprc", "epoch", "historial"}, set(ck)
+    # Y que de verdad se reconstruye el modelo, no solo que el fichero exista.
+    m = RobustFireIgnitionModel(num_input_channels=N_IGNITION_CHANNELS,
+                                temporal_context=3, hidden_dims=[64, 128])
+    m.load_state_dict(ck["model_state_dict"])

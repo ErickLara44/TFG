@@ -305,6 +305,12 @@ def main():
     mejor_auprc, mejor_estado, mejor_epoca = -1.0, None, -1
     historial = {"train_loss": [], "val_loss": [], "auprc": [], "lr": []}
     save_path = config.MODELS_DIR / f"ignition_convlstm_v2{args.etiqueta}.pth"
+    # El mejor estado vivia SOLO en RAM y el .pth no se escribia hasta salir del
+    # bucle: un fallo en la epoca 14 de 15 tiraba 25 h de computo sin dejar nada
+    # en disco. Se persiste cada vez que el AUPRC mejora. No altera el protocolo:
+    # el fichero final se sigue escribiendo al terminar, con el umbral elegido
+    # una sola vez sobre el mejor estado. [R31]
+    ruta_parcial = save_path.with_name(save_path.stem + "_parcial.pth")
 
     for epoch in range(epochs):
         print(f"\nEpoch {epoch + 1}/{epochs}")
@@ -326,6 +332,9 @@ def main():
             mejor_estado = {k: v.detach().cpu().clone()
                             for k, v in model.state_dict().items()}
             print(f"   💾 mejor AUPRC hasta ahora (epoca {epoch + 1})")
+            torch.save({"model_state_dict": mejor_estado, "auprc": mejor_auprc,
+                        "epoch": mejor_epoca, "historial": historial},
+                       ruta_parcial)
 
     if mejor_estado is None:
         raise SystemExit("Ninguna epoca produjo un modelo: revisa los datos.")
@@ -343,6 +352,7 @@ def main():
 
     guardar_checkpoint(save_path, model, umbral, auprc_final, mejor_epoca, cuantiles)
     print(f"💾 {save_path}")
+    ruta_parcial.unlink(missing_ok=True)   # ya esta el definitivo
     with open(config.OUTPUTS_DIR / f"ignition_metrics_v2{args.etiqueta}.json", "w") as f:
         json.dump({"historial": historial, "umbral": umbral,
                    "auprc": auprc_final, "f1_val": f1,
