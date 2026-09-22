@@ -8,6 +8,10 @@ guardado contra la ventana del datacubo.
 
 Se compara elevacion porque es estatica: no depende del indice temporal, asi
 que un desajuste solo puede venir de la ventana espacial.
+
+Una ventana plana o toda NaN haria que la comparacion pasara con cualquier
+offset, incluso uno equivocado: el test tambien exige que la ventana
+esperada tenga varianza antes de fiarse de que coincide con el parche.
 """
 import glob
 
@@ -42,6 +46,16 @@ def test_la_ventana_reconstruida_coincide_con_el_parche():
         esperado = ds["elevation_mean"].isel(
             y=slice(ys, ys + 64), x=slice(xs, xs + 64)).values.astype(np.float32)
         obtenido = d["x"][0, canal].numpy()
+
+        # RULING R13: una ventana constante o toda NaN compararia igual con
+        # CUALQUIER offset, asi que el gate no verificaria nada. Antes de
+        # fiarnos del allclose, exigimos que hubiera algo que pudiera no
+        # coincidir.
+        assert np.nanstd(esperado) > 0.0, (
+            f"{f}: la ventana del datacubo es constante o todo NaN, asi que la "
+            f"comparacion pasaria con cualquier offset. Este parche no sirve "
+            f"para verificar nada."
+        )
 
         assert np.allclose(np.nan_to_num(obtenido), np.nan_to_num(esperado), atol=1e-3), (
             f"{f}: la ventana reconstruida (y={ys}, x={xs}) no coincide con el "
