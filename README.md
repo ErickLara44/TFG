@@ -31,8 +31,10 @@ IberFire es el resultado del Trabajo Fin de Grado enfocado en la predicción de 
 - Modelos CNN robustos con:
   - ConvLSTM multi-escala.
   - Atención espacial y temporal.
-  - Cabezas múltiples (probabilidad, confianza, riesgo).
-  - Entrenamiento con mixed precision, early stopping y schedulers combinados.
+  - Una única cabeza de predicción: la probabilidad de ignición. Las cabezas
+    de «confianza» y «riesgo» se eliminaron: se entrenaban sin supervisión y
+    su salida se servía como si significara algo.
+  - Entrenamiento en MPS con AdamW y un único scheduler (`CosineAnnealingLR`).
 - Menú CLI interactivo en `main.py` que guía todo el proceso end-to-end.
 
 ---
@@ -97,7 +99,7 @@ O con `environment_from_history.yml` si prefieres el histórico exacto del entor
 | Tipo         | Archivo                | Descripción breve |
 |--------------|------------------------|-------------------|
 | Tabular      | `models/XGBoost.py`    | Envuelve RF, XGB, LGBM y CatBoost. Cálculo de métricas y guardado con `joblib`. |
-| Ignición CNN | `models/ignition.py`   | ConvLSTM multi-escala + atención espacial/temporal + múltiples cabezas. |
+| Ignición CNN | `models/ignition.py`   | ConvLSTM multi-escala + atención espacial/temporal + cabeza centrada en el píxel etiquetado. |
 | Propagación  | `models/prop.py`       | ConvLSTM 3D con foco en mapas de fuego t+1 y pérdidas focales. |
 
 Todos los modelos tabulares comparten la clase base `BaseFirePredictor` que gestiona carga/guardado y feature importance.
@@ -154,7 +156,10 @@ El menú valida dependencias: si los módulos tabulares no se pueden importar, s
    - `SpreadDataset`: salida raster con mapa de fuego futuro; incluye opcionalmente el canal `fire_state`.
 3. **DataLoaders optimizados**: batch dual (`batch_sizes={'ignition': 32, 'spread': 16}` configurables).
 4. **Entrenamiento**:
-   - `train_robust_ignition_model`: usa AdamW, schedulers Cosine + ReduceLROnPlateau, mixed precision y early stopping.
+   - `src/train.py`: entrenador único de ignición. AdamW y un solo
+     `CosineAnnealingLR`. Selecciona el modelo por AUPRC y congela el umbral
+     una sola vez en validación. Sustituye a `train_robust_ignition_model`,
+     que se eliminó junto con los otros dos entrenadores divergentes.
    - `train_robust_spread_model`: lógica análoga para propagación (ver `models/prop.py`).
 
 > Las opciones 7–9 del menú están preparadas para invocar los trainers; actualmente muestran un mensaje y debes llamarlos desde un notebook/script mientras ajustas hiperparámetros.
@@ -171,11 +176,32 @@ El menú valida dependencias: si los módulos tabulares no se pueden importar, s
 
 ---
 
+## Resultados medidos
+
+| documento | contenido |
+|---|---|
+| `docs/resultados_v2.md` | resultados de ignición v2 en test, líneas base, precisión reponderada a prevalencia real y limitaciones medidas |
+| `trabajo_futuro.md` | líneas de trabajo abiertas, con la evidencia que las motiva |
+| `resultados_spread_v1.md` | resultados de propagación (v1) |
+
+Resumen de ignición sobre test (2023-2024): AUPRC 0,7438 y AUROC 0,8184, frente
+a 0,6130 de una regresión logística sobre el píxel central y 0,3788 de un
+umbral sobre FWI. **Leer `docs/resultados_v2.md` antes de citar cualquiera de
+estos números**: la precisión de 0,6055 está medida sobre un conjunto
+remuestreado 2:1 y equivale a 8,6e-05 a la prevalencia real del dominio.
+
+---
+
 ## Validación y Métricas
 
 - Métricas tabulares: sensibilidad, especificidad, AUROC, precisión, recall, F1.
 - Métricas CNN:
-  - AUROC y F1 optimizado mediante barrido del umbral.
+  - AUPRC para seleccionar el modelo, que no depende de ningún umbral.
+  - El umbral se elige **una sola vez** en validación y viaja en el
+    checkpoint; la evaluación en test lo lee, no lo recalcula.
+  - Precisión reponderada a la prevalencia del dominio (`src/metrics.py`):
+    una precisión medida sobre un conjunto remuestreado 2:1 no se traslada
+    a un dominio con prevalencia 2,8e-05. Ver `docs/resultados_v2.md`.
   - Curvas Precision-Recall.
   - Distribución de atención espacial/temporal para interpretabilidad.
 - Se recomienda registrar experimentos en `notebooks/` o herramientas externas (Weights & Biases, MLflow) si escalas entrenamientos.
@@ -187,7 +213,10 @@ El menú valida dependencias: si los módulos tabulares no se pueden importar, s
 - **ImportError en opciones 1–5**: verifica dependencias de `models/XGBoost.py` (xgboost, lightgbm, catboost). Instala los paquetes faltantes o trabaja con `TABULAR_AVAILABLE=False`.
 - **Falta `IberFire.nc`**: coloca el archivo en `data/` y actualiza la ruta en `main.py` si usas otra ubicación.
 - **Memoria insuficiente durante `extract_raw_data`**: aumenta `chunk_size_days` gradualmente (ej. 30 → 15) o filtra más CCAA.
-- **Entrenamiento CNN lento**: revisa el dispositivo detectado (CPU, MPS, CUDA) y ajusta `batch_sizes`. Puedes desactivar `use_mixed_precision` en CPU.
+- **Entrenamiento CNN lento**: el cuello de botella medido es el paso del
+  modelo en MPS (~629 ms por batch de 16), no el disco ni el DataLoader.
+  Subir el batch no ayuda: a 64 el rendimiento empeora. No se usa mixed
+  precision.
 - **Datasets desbalanceados**: activa `balance_classes=True` en `IgnitionDataset` o ajusta `neg_pos_ratio` en el pipeline tabular.
 
 ---
