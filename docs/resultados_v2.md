@@ -143,9 +143,18 @@ Reponderando con `precision_a_prevalencia(tpr, fpr, π)`, a TPR y FPR fijos:
 | 1e-02 | 0,030074 |
 | 0,33 (el conjunto de test) | 0,601899 |
 
-A prevalencia real, el punto de operación elegido maximizando F1 da **11.671
-falsas alarmas por cada acierto**. Sobre el territorio completo serían unas
-94.600 alarmas diarias frente a 11,8 igniciones reales al día.
+A prevalencia real, el punto de operación elegido maximizando F1 daría del
+orden de **11.671 falsas alarmas por cada acierto**, unas 94.600 alarmas
+diarias sobre el territorio completo frente a 11,8 igniciones reales al día.
+
+> **Estas dos cifras son cotas superiores, no medidas.** La reponderación es
+> exacta si los negativos del conjunto de test representan a los del dominio, y
+> no lo hacen: pasan `PHYSICS_RULES` (`FWI ≥ 1,0`, `SWI_001 ≤ 80`,
+> `RH_min ≤ 90`), se muestrean en el mismo mes que los positivos y se rechazan
+> si hay fuego en el píxel central. Son negativos difíciles y de temporada. El
+> denominador del dominio incluye enero sobre suelo encharcado y láminas de
+> agua, donde el modelo casi con seguridad no dispara. El FPR real de despliegue
+> sería menor, y la precisión mayor, en un factor que no se ha medido.
 
 Esto no dice que el modelo no discrimine: el AUROC de 0,8184 es
 independiente de la prevalencia y dice que ordena bien. Dice que **el punto de

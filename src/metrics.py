@@ -5,9 +5,24 @@ banco de pruebas, no la del mundo: FIRMS marca 55.913 celdas-dia de
 2.003.093.540 en el periodo, es decir una prevalencia de ~2,8e-5. Una precision
 medida sobre el test equilibrado NO es la que veria un usuario.
 
-Reponderar es exacto y gratis porque TPR y FPR son condicionales a la clase
-verdadera y por tanto invariantes a la proporcion de clases. Generar un
-conjunto con la prevalencia real habria costado ~773 GB.
+Reponderar es gratis porque TPR y FPR son condicionales a la clase verdadera y
+por tanto invariantes a la PROPORCION de clases. Generar un conjunto con la
+prevalencia real habria costado ~773 GB.
+
+Pero invariante a la proporcion no es invariante a DE DONDE salen los negativos,
+y los de este conjunto no son una muestra aleatoria del dominio: pasan
+PHYSICS_RULES (FWI >= 1,0; SWI_001 <= 80; RH_min <= 90), se muestrean en el
+mismo mes que los positivos y se rechazan si hay fuego en el pixel central. Son
+negativos DIFICILES y de temporada. El denominador del dominio, en cambio,
+incluye enero sobre suelo encharcado, laminas de agua y todo lo que ese filtro
+quita.
+
+Por tanto el FPR medido es P(pred=1 | y=0, pasa el filtro de fisica, junto a un
+fuego), no P(pred=1 | y=0) sobre el dominio. Es una COTA SUPERIOR del FPR de
+despliegue, y las precisiones que salen de aqui son una COTA INFERIOR. La
+reponderacion es exacta bajo el supuesto de que los negativos de test
+representan a los del dominio, y ese supuesto no se cumple: se declara en vez
+de esconderse.
 """
 from __future__ import annotations
 
