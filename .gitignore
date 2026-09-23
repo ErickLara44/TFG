@@ -17,7 +17,13 @@ data/Final_dataset/
 # Entornos locales
 .venv/
 venv/
+# Cualquier variante de .env, no solo el nombre exacto: un .env.bak entro en
+# el repositorio con una clave real de la API de FIRMS porque la regla era
+# `.env` a secas. El `!.env.example` deja pasar la plantilla, que no lleva
+# secretos.
 .env
+.env.*
+!.env.example
 
 # Pesados y Modelos (NO SUBIR)
 data/processed/
