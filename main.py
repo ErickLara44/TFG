@@ -38,7 +38,6 @@ from src.models.ignition import RobustFireIgnitionModel, analyze_ignition_shap
 
 # --- CNN Propagación ---
 from src.data.data_prop_improved import SpreadDataset, create_train_val_test_split
-from src.models.prop import RobustFireSpreadModel, train_robust_spread_model
 
 
 # ========================================
@@ -114,7 +113,6 @@ def main():
     
     # Variables de estado
     model = None          # Modelo de ignición
-    model_spread = None   # Modelo de propagación
 
     dataset_tabular = None
     train_X = val_X = test_X = None
@@ -263,32 +261,19 @@ def main():
             print("   desde la raiz del repo (no desde este menu).")
 
         elif choice == '8':
-            if data_loaders is None:
-                print("❌ Primero prepara los datasets (opción 6)")
-                continue
-                
-            print("🚀 Iniciando entrenamiento de PROPAGACIÓN ROBUSTO...")
-            
-            # Obtener número real de canales (+1 por estado de fuego)
-            n_channels = len(data_loaders['spread']['train'].dataset.feature_vars) + 1
-            print(f"📊 Canales detectados (Spread): {n_channels}")
-
-            # Inicializar modelo
-            model_spread = RobustFireSpreadModel(
-                input_channels=n_channels, 
-                hidden_dims=[32, 64, 128]
-            )
-            
-            # Entrenar
-            history = train_robust_spread_model(
-                model=model_spread,
-                train_loader=data_loaders['spread']['train'],
-                val_loader=data_loaders['spread']['val'],
-                epochs=config.TRAINING_CONFIG['epochs'],
-                lr=config.TRAINING_CONFIG['learning_rate'],
-                device=config.TRAINING_CONFIG['device'],
-                save_metrics_path=str(config.OUTPUTS_DIR / "spread_metrics.json")
-            )
+            # `train_robust_spread_model` se borro: habia SEIS entrenadores de
+            # propagacion divergentes (este, scripts/train_spread.py y los
+            # v2/v3/v4/swinv2). Su criterio de seleccion usaba
+            # `segmentation_metrics`, que discrepa de la `calculate_iou` de los
+            # scripts justo en el caso que domina el conjunto -- etiqueta vacia
+            # y prediccion vacia --: 0,0 aqui frente a 1,0 alli. Ademas construia
+            # el modelo con hidden_dims=[32, 64, 128], una arquitectura que no
+            # coincide con ningun checkpoint guardado.
+            # scripts/train_spread.py es ahora el unico entrenador.
+            print("ℹ️  El entrenamiento de propagación vive ahora en un unico "
+                  "entrenador: ejecuta")
+            print("   .venv/bin/python scripts/train_spread.py")
+            print("   desde la raiz del repo (no desde este menu).")
 
 
         # ========================================

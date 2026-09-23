@@ -52,7 +52,16 @@ def test_no_expone_la_cabeza_de_intensidad_sin_entrenar(outputs):
 
 
 def test_sigue_exponiendo_las_salidas_que_si_se_entrenan(outputs):
-    """spread_probability (todas las versiones) y propagation_direction (v3)."""
+    """spread_probability se entrena. propagation_direction YA NO.
+
+    Su unica perdida, DirectionalConsistencyLoss, se borro junto con
+    train_spread_v3.py y train_robust_spread_model. Medido sobre los cinco
+    checkpoints, direction_head.0.bias vale exactamente 0,0 en todos menos
+    en best_convlstm_v3_spread.pth: nunca recibio gradiente, y el que sirve
+    la API tampoco. Este test fija la FORMA del dict, no que esa salida
+    signifique algo -- decidir si se retira es una decision de diseno
+    pendiente, igual que lo fue la de intensity_head.
+    """
     assert "spread_probability" in outputs
     assert "propagation_direction" in outputs
 

@@ -160,7 +160,11 @@ El menú valida dependencias: si los módulos tabulares no se pueden importar, s
      `CosineAnnealingLR`. Selecciona el modelo por AUPRC y congela el umbral
      una sola vez en validación. Sustituye a `train_robust_ignition_model`,
      que se eliminó junto con los otros dos entrenadores divergentes.
-   - `train_robust_spread_model`: lógica análoga para propagación (ver `models/prop.py`).
+   - `scripts/train_spread.py`: entrenador único de propagación. Sustituye a
+     `train_robust_spread_model` y a `train_spread_v2/v3/v4.py` y
+     `train_swinv2_spread.py`, que se eliminaron: eran seis entrenadores
+     divergentes, con dos definiciones incompatibles del IoU y cuatro
+     convenciones distintas de directorio de parches.
 
 > Las opciones 7–9 del menú están preparadas para invocar los trainers; actualmente muestran un mensaje y debes llamarlos desde un notebook/script mientras ajustas hiperparámetros.
 
