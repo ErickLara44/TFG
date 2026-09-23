@@ -145,3 +145,84 @@ def test_el_indice_lleva_el_split_de_cada_incendio():
     muestras, _ = construir_indice(effis, lambda t: fuego[t], radio=16)
 
     assert muestras[0]["split"] == "val"
+
+
+# ---------------------------------------------------------------------------
+# Relleno de huecos. Medido sobre 40 ventanas reales de EFFIS: 11 de los 23
+# canales traen NaN, los siete meteorologicos en el 2,344% de las celdas-dia, y
+# 9 de cada 40 ventanas tienen al menos uno. La mitad de esos huecos cae DENTRO
+# de is_spain y esta disperso por el interior, asi que no son celdas de mar.
+# ---------------------------------------------------------------------------
+
+def test_el_relleno_es_la_media_de_cada_canal_no_un_cero_global():
+    """M7: rellenar con 0 pone elevacion a 0 m y LST a 0 K.
+
+    `nan_fill_values` del registro devuelve 0,0 en los 23 canales de propagacion
+    porque el unico marcado nan_neutral es LAI, que no esta en SPREAD_FEATURES.
+    Usarla aqui seria `nan_to_num(nan=0.0)` con otro nombre.
+    """
+    from src.data.spread_effis import relleno_por_canal
+
+    stats = {"elevation_mean": {"mean": 686.265, "std": 401.434},
+             "LST": {"mean": 286.365, "std": 9.740}}
+
+    r = relleno_por_canal(["elevation_mean", "LST"], stats)
+
+    # float32: el tensor de entrada lo es, asi que el relleno tambien.
+    assert r.dtype == np.float32
+    assert r.tolist() == pytest.approx([686.265, 286.365], abs=1e-3)
+
+
+def test_un_canal_sin_estadisticas_lanza_en_vez_de_rellenar_con_cero():
+    """Un relleno inventado es un valor por defecto plausible, y esta prohibido."""
+    from src.data.spread_effis import relleno_por_canal
+
+    with pytest.raises(KeyError, match="FWI"):
+        relleno_por_canal(["FWI"], {"elevation_mean": {"mean": 1.0, "std": 1.0}})
+
+
+def test_rellenar_sustituye_canal_por_canal_y_cuenta_cuantas():
+    """A2: un hueco que nadie cuenta es un conjunto de entrenamiento desconocido.
+
+    El guardia de ignicion contaba por worker mientras el umbral dividia por el
+    dataset entero, asi que toleraba el 4% creyendo tolerar el 1%.
+    """
+    from src.data.spread_effis import rellenar_huecos
+
+    x = np.zeros((1, 2, 2, 2), dtype=np.float32)
+    x[0, 0, 0, 0] = np.nan
+    x[0, 1, 1, 1] = np.nan
+    relleno = np.array([10.0, 20.0], dtype=np.float32)
+
+    lleno, n = rellenar_huecos(x, relleno)
+
+    assert n == 2
+    assert lleno[0, 0, 0, 0] == 10.0, "el canal 0 se rellena con SU media"
+    assert lleno[0, 1, 1, 1] == 20.0, "el canal 1 con la suya, no con la del 0"
+    assert not np.isnan(lleno).any()
+
+
+def test_demasiado_relleno_aborta_con_el_numero_en_el_mensaje():
+    """A2: el disco externo tiene el mapa de objetos de APFS danyado.
+
+    Si una muestra llega medio vacia hay que parar, no entrenar sobre ella.
+    """
+    from src.data.spread_effis import comprobar_relleno
+
+    comprobar_relleno(rellenadas=5, total=1000, umbral=0.10)     # 0,5%: pasa
+
+    with pytest.raises(RuntimeError, match="20"):
+        comprobar_relleno(rellenadas=200, total=1000, umbral=0.10)
+
+
+def test_la_mascara_de_evaluacion_excluye_tambien_las_celdas_sin_dato():
+    """Una celda cuyo valor nos hemos inventado no puede puntuar."""
+    fuego_hoy = np.zeros((4, 4), dtype=bool)
+    fuego_hoy[0, 0] = True
+    sin_dato = np.zeros((4, 4), dtype=bool)
+    sin_dato[3, 3] = True
+
+    m = mascara_de_evaluacion(fuego_hoy, sin_dato=sin_dato)
+
+    assert m.sum() == 14, "16 celdas menos la que arde y la que no tiene dato"
+    assert not m[0, 0] and not m[3, 3]

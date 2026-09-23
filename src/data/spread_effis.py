@@ -14,9 +14,17 @@ def etiqueta_casillas_nuevas(huella: np.ndarray, fuego_hoy: np.ndarray) -> np.nd
     return huella & ~fuego_hoy
 
 
-def mascara_de_evaluacion(fuego_hoy: np.ndarray) -> np.ndarray:
-    """Las celdas sobre las que tiene sentido puntuar: las que hoy no arden."""
-    return ~fuego_hoy
+def mascara_de_evaluacion(fuego_hoy: np.ndarray, sin_dato: np.ndarray = None) -> np.ndarray:
+    """Las celdas sobre las que tiene sentido puntuar.
+
+    Fuera quedan las que ya arden —acertarlas no es predecir propagacion— y
+    aquellas cuyo valor hemos tenido que rellenar: una celda inventada no puede
+    puntuar ni a favor ni en contra.
+    """
+    ok = ~fuego_hoy
+    if sin_dato is not None:
+        ok = ok & ~sin_dato
+    return ok
 
 
 def centro_de_incendio(ys: np.ndarray, xs: np.ndarray, detectadas: np.ndarray):
@@ -88,3 +96,62 @@ def construir_indice(effis, fuego_en, radio: int = 16):
         })
 
     return muestras, descartes
+
+
+# ---------------------------------------------------------------------------
+# Relleno de huecos
+#
+# Medido sobre 40 ventanas reales de EFFIS: 11 de los 23 canales traen NaN, los
+# siete meteorologicos en el 2,344 % de las celdas-dia, y 9 de cada 40 ventanas
+# tienen al menos uno. La mitad de esos huecos cae DENTRO de is_spain y esta
+# disperso por el interior: no son celdas de mar.
+#
+# Se rellena con la MEDIA de cada canal, que tras normalizar es exactamente 0.
+# No se usa `src.features.nan_fill_values` porque devuelve 0,0 en los 23 canales
+# de propagacion —el unico marcado nan_neutral es LAI, que no esta en
+# SPREAD_FEATURES— y eso pondria elevacion a 0 m y LST a 0 K.
+# ---------------------------------------------------------------------------
+
+
+def relleno_por_canal(canales: list, stats: dict) -> np.ndarray:
+    """Valor de relleno de cada canal, en unidades crudas: su media.
+
+    Lanza si falta alguno. Inventarse un relleno es un valor por defecto
+    plausible, que es justo lo que las restricciones del proyecto prohiben.
+    """
+    faltan = [c for c in canales if c not in stats]
+    if faltan:
+        raise KeyError(
+            f"sin estadisticas para rellenar huecos en {faltan}. "
+            f"Regenera con: scripts/compute_spread_stats.py --end-year 2020"
+        )
+    return np.array([float(stats[c]["mean"]) for c in canales], dtype=np.float32)
+
+
+def rellenar_huecos(x: np.ndarray, relleno: np.ndarray):
+    """Sustituye los NaN por la media de SU canal. Devuelve `(x, cuantas)`.
+
+    `x` es (T, C, H, W) y `relleno` tiene un valor por canal. Se cuenta cuantas
+    celdas se han rellenado: un hueco que nadie cuenta deja un conjunto de
+    entrenamiento que nadie conoce.
+    """
+    huecos = np.isnan(x)
+    if not huecos.any():
+        return x, 0
+    forma = (1, x.shape[1]) + (1,) * (x.ndim - 2)
+    return np.where(huecos, relleno.reshape(forma), x), int(huecos.sum())
+
+
+def comprobar_relleno(rellenadas: int, total: int, umbral: float) -> None:
+    """Aborta si se ha rellenado mas de `umbral` del tensor.
+
+    El volumen externo tiene el mapa de objetos de APFS danyado y `torch.load`
+    no detecta su corrupcion. Una muestra que llega medio vacia no se entrena:
+    se para y se dice cuanto.
+    """
+    fraccion = rellenadas / total if total else 0.0
+    if fraccion > umbral:
+        raise RuntimeError(
+            f"se han rellenado {rellenadas} de {total} celdas "
+            f"({fraccion * 100:.1f} %), por encima del {umbral * 100:.1f} % tolerado"
+        )
