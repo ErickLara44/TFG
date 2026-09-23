@@ -22,6 +22,7 @@ from torch.utils.data import DataLoader
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
+from src.metrics import PREVALENCIA_MEDIDA, precision_a_prevalencia
 from src.data.data_ignition_improved import (PrecomputedIgnitionDataset,
                                              build_channel_stats_arrays)
 from src.features import IGNITION_FEATURES, N_IGNITION_CHANNELS
@@ -112,8 +113,50 @@ def main():
         "tp": tp, "fp": fp, "fn": fn, "tn": tn,
         "prevalencia_del_conjunto": float(y_true.mean()),
     }
+
+    # El punto de operacion elegido maximizando F1 sobre un conjunto remuestreado
+    # 2:1 no es el punto de operacion del dominio real, que es 35.000 veces mas
+    # raro. Sin esta traduccion, una precision de 0,60 en test se lee como si el
+    # 60% de las alarmas fueran incendios, cuando en el dominio real ese mismo
+    # modelo y ese mismo umbral dan cinco ordenes de magnitud menos. [R33]
+    res["prevalencia_real"] = PREVALENCIA_MEDIDA
+    res["precision_a_prevalencia_real"] = precision_a_prevalencia(
+        tpr, fpr, PREVALENCIA_MEDIDA)
+
+    # Y la curva: que recall queda si se exige una precision operativa util.
+    curva = []
+    for q in np.linspace(0.50, 0.9999, 60):
+        u = float(np.quantile(probs, q))
+        pr = (probs >= u).astype(int)
+        vp = int(((pr == 1) & (y_true == 1)).sum())
+        fp_ = int(((pr == 1) & (y_true == 0)).sum())
+        fn_ = int(((pr == 0) & (y_true == 1)).sum())
+        tn_ = int(((pr == 0) & (y_true == 0)).sum())
+        t = vp / (vp + fn_) if vp + fn_ else 0.0
+        f = fp_ / (fp_ + tn_) if fp_ + tn_ else 0.0
+        if f == 0.0 and t == 0.0:
+            continue   # precision_a_prevalencia lanza en el caso degenerado 0/0
+        curva.append({"umbral": u, "tpr": t, "fpr": f,
+                      "precision_real": precision_a_prevalencia(
+                          t, f, PREVALENCIA_MEDIDA)})
+    res["curva_operativa"] = curva
+
     for k, v in res.items():
+        if k == "curva_operativa":
+            print(f"   {k:26s} {len(v)} puntos")
+            continue
         print(f"   {k:26s} {v}")
+
+    print("\n📉 Recall que queda al exigir precision operativa "
+          f"(prevalencia real {PREVALENCIA_MEDIDA:.3e}):")
+    for objetivo in (1e-4, 1e-3, 1e-2, 0.1):
+        vale = [c for c in curva if c["precision_real"] >= objetivo]
+        if vale:
+            mejor = max(vale, key=lambda c: c["tpr"])
+            print(f"   precision >= {objetivo:<7.0e} -> recall {mejor['tpr']:.4f} "
+                  f"(umbral {mejor['umbral']:.4f}, fpr {mejor['fpr']:.2e})")
+        else:
+            print(f"   precision >= {objetivo:<7.0e} -> inalcanzable en este barrido")
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w") as f:

@@ -1,0 +1,8 @@
+🚀 Device: mps
+   train: 94,365 muestras
+   val: 24,309 muestras
+⚖️  neg/pos medido: 2.03
+🔁 Cerrando desde models/ignition_convlstm_v2_parcial.pth: epoca 1, AUPRC 0.7250, 6 epocas completadas de 15 previstas
+  warnings.warn(warn_msg)
+🎯 Epoca 1 | AUPRC 0.7250 | umbral 0.3248 (F1 val 0.6532)
+💾 /Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iberfire/models/ignition_convlstm_v2.pth

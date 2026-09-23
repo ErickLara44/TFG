@@ -1,0 +1,67 @@
+{
+  "fwi_solo": {
+    "n": 13059,
+    "positivos": 4353,
+    "umbral": 0.546875,
+    "auprc": 0.37880731261835165,
+    "auroc": 0.5368993708192511,
+    "precision": 0.33553963557078337,
+    "recall": 0.9898920284861016,
+    "f1": 0.5011922070369292,
+    "tpr": 0.9898920284861016,
+    "fpr": 0.9801286469101769,
+    "tp": 4309,
+    "fp": 8533,
+    "fn": 44,
+    "tn": 173,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "parches": {
+      "val": {
+        "intentados": 24309,
+        "ilegibles": 0,
+        "usados": 24309
+      },
+      "test": {
+        "intentados": 13059,
+        "ilegibles": 0,
+        "usados": 13059
+      }
+    },
+    "nota": "PHYSICS_RULES ya exige FWI >= 1.0 a positivos y negativos, asi que el margen de esta linea base dentro del conjunto filtrado es estrecho por construccion."
+  },
+  "logistica_pixel_central": {
+    "n": 13059,
+    "positivos": 4353,
+    "umbral": 0.4288486106490198,
+    "auprc": 0.6130453410296618,
+    "auroc": 0.7454707361368847,
+    "precision": 0.4539170506912442,
+    "recall": 0.8146106133700896,
+    "f1": 0.5829839704069051,
+    "tpr": 0.8146106133700896,
+    "fpr": 0.4900068917987595,
+    "tp": 3546,
+    "fp": 4266,
+    "fn": 807,
+    "tn": 4440,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "n_train": 20000,
+    "parches": {
+      "train": {
+        "intentados": 20000,
+        "ilegibles": 0,
+        "usados": 20000
+      },
+      "val": {
+        "intentados": 24309,
+        "ilegibles": 0,
+        "usados": 24309
+      },
+      "test": {
+        "intentados": 13059,
+        "ilegibles": 0,
+        "usados": 13059
+      }
+    }
+  }
+}

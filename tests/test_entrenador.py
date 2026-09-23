@@ -237,3 +237,81 @@ def test_el_mejor_estado_sobrevive_a_un_fallo_antes_del_guardado_final(tmp_path,
     m = RobustFireIgnitionModel(num_input_channels=N_IGNITION_CHANNELS,
                                 temporal_context=3, hidden_dims=[64, 128])
     m.load_state_dict(ck["model_state_dict"])
+
+
+def _parches_sinteticos(raiz, n=8):
+    """Parches con el formato real: x (T, C, 64, 64), y (1,)."""
+    from src.features import N_IGNITION_CHANNELS
+    rng = np.random.default_rng(42)
+    for split in ("train", "val"):
+        d = raiz / split
+        d.mkdir(parents=True)
+        for i in range(n):
+            x = rng.normal(size=(3, N_IGNITION_CHANNELS, 64, 64)).astype("float32")
+            torch.save({"x": torch.from_numpy(x), "y": torch.tensor([float(i % 2)]),
+                        "time_index": i, "cy": 100, "cx": 100},
+                       d / f"patch_{i}.pt")
+
+
+def test_finalizar_desde_parcial_produce_un_checkpoint_con_umbral(tmp_path, monkeypatch):
+    """RULING R32: el disco externo se desconecto en la epoca 7 y dejo el mejor
+    estado en el parcial, pero SIN umbral: el umbral se elige al cerrar la
+    corrida y ese cierre no llego. Un parcial no lo puede consumir
+    evaluate_ignition.py, que exige umbral, n_channels, temporal_context y
+    hidden_dims. `--finalizar-desde` cierra la corrida por el MISMO camino que
+    una completa (la funcion `finalizar`), para que el criterio del umbral no
+    tenga dos implementaciones divergentes. Este test comprueba que el
+    checkpoint resultante cumple el contrato entero y que el historial real de
+    la corrida sobrevive al cierre."""
+    import json as _json
+    from src import config, train as mod_train
+    from src.features import IGNITION_CHANNELS, N_IGNITION_CHANNELS
+
+    raiz = tmp_path / "parches"
+    _parches_sinteticos(raiz)
+
+    modelos = tmp_path / "modelos"
+    salidas = tmp_path / "salidas"
+    modelos.mkdir()
+    salidas.mkdir()
+    monkeypatch.setattr(config, "MODELS_DIR", modelos)
+    monkeypatch.setattr(config, "OUTPUTS_DIR", salidas)
+    monkeypatch.setattr(mod_train, "cargar_stats",
+                        lambda: {c: {"mean": 0.0, "std": 1.0}
+                                 for c in IGNITION_CHANNELS})
+
+    # Un parcial como el que deja una corrida cortada a mitad.
+    modelo = RobustFireIgnitionModel(num_input_channels=N_IGNITION_CHANNELS,
+                                     temporal_context=3, hidden_dims=[64, 128])
+    parcial = tmp_path / "parcial.pth"
+    torch.save({"model_state_dict": modelo.state_dict(), "auprc": 0.725,
+                "epoch": 0, "historial": {"auprc": [0.725]}}, parcial)
+
+    # El historial real, que el parcial no tiene: murio en la epoca 7 y el
+    # parcial solo guardo hasta la 1, que fue la ultima que mejoro.
+    hist = {"train_loss": [0.69, 0.62, 0.59], "val_loss": [0.74, 0.79, 0.81],
+            "auprc": [0.725, 0.7044, 0.6928], "lr": [1e-3, 9.6e-4, 9.1e-4]}
+    fh = tmp_path / "hist.json"
+    fh.write_text(_json.dumps(hist))
+
+    monkeypatch.setattr(sys, "argv",
+                        ["src.train", "--patches", str(raiz), "--epochs", "15",
+                         "--batch-size", "2", "--workers", "0",
+                         "--finalizar-desde", str(parcial),
+                         "--historial", str(fh)])
+    mod_train.main()
+
+    ck = torch.load(modelos / "ignition_convlstm_v2.pth", weights_only=False)
+    assert set(ck) == {"model_state_dict", "umbral", "auprc", "epoch", "cuantiles",
+                       "n_channels", "temporal_context", "hidden_dims", "canales"}
+    assert np.isfinite(ck["umbral"]), ck["umbral"]
+    assert set(ck["cuantiles"]) == {"q90", "q99"}
+    assert ck["n_channels"] == N_IGNITION_CHANNELS
+
+    met = _json.loads((salidas / "ignition_metrics_v2.json").read_text())
+    # El historial REAL de la corrida, no el del parcial.
+    assert met["historial"]["auprc"] == hist["auprc"]
+    # Y queda constancia de que la corrida no llego a su final previsto.
+    assert met["interrumpida"] is True
+    assert met["epocas_completadas"] == 3
+    assert met["epocas_previstas"] == 15

@@ -1,0 +1,26 @@
+📐 Umbral leido del checkpoint (elegido en validacion): 0.3248
+📂 13,059 muestras de test
+   n                          13059
+   positivos                  4353
+   umbral                     0.3247738182544708
+   auprc                      0.7438080726440365
+   auroc                      0.818378752762274
+   precision                  0.6054971705739692
+   recall                     0.6882609694463588
+   f1                         0.644231803031932
+   tpr                        0.6882609694463588
+   fpr                        0.22421318630829312
+   tp                         2996
+   fp                         1952
+   fn                         1357
+   tn                         6754
+   prevalencia_del_conjunto   0.3333333432674408
+   prevalencia_real           2.7913324507052226e-05
+   precision_a_prevalencia_real 8.567980448216427e-05
+   curva_operativa            60 puntos
+📉 Recall que queda al exigir precision operativa (prevalencia real 2.791e-05):
+   precision >= 1e-04   -> recall 0.6232 (umbral 0.3792, fpr 1.71e-01)
+   precision >= 1e-03   -> recall 0.2419 (umbral 0.9708, fpr 6.32e-03)
+   precision >= 1e-02   -> recall 0.0510 (umbral 0.9921, fpr 1.15e-04)
+   precision >= 1e-01   -> recall 0.0005 (umbral 0.9960, fpr 0.00e+00)
+✅ /Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iberfire/outputs/test_results_v2.json

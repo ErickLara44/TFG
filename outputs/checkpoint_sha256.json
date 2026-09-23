@@ -1,0 +1,6 @@
+{
+  "fichero": "ignition_convlstm_v2.pth",
+  "sha256": "919f3421f4d4b2104367639f2886aff27b6140879ae2229f8fd05578b145a625",
+  "bytes": 7932957,
+  "nota": "El .pth no se versiona (R8): 7,6 MB de pesos no se pueden revisar ni diferenciar. Esta huella identifica el fichero exacto del que salieron outputs/test_results_v2.json."
+}

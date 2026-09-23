@@ -30,3 +30,8 @@ outputs_spread/
 
 # Worktrees creados por Claude Code
 .claude/worktrees/
+
+# Logs crudos: las barras de tqdm los hinchan a megabytes. Se versiona
+# la version .limpio.log, que conserva todo el contenido real.
+logs/*.log
+!logs/*.limpio.log

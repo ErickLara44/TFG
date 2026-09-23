@@ -210,6 +210,40 @@ def validar(model, loader, criterion, device, T):
     return total / max(1, n_batches), float(average_precision_score(y_true, probs)), y_true, probs
 
 
+def finalizar(model, estado, epoca, historial, val_loader, criterion, device,
+              T, save_path, ruta_parcial, etiqueta="", extra=None):
+    """Cierra una corrida: elige el umbral UNA vez y escribe el checkpoint.
+
+    Vive aparte de `main` porque hay dos caminos que deben terminar EXACTAMENTE
+    igual: la corrida que acaba su bucle, y una corrida interrumpida que se
+    cierra despues desde su fichero parcial (--finalizar-desde). Si cada camino
+    eligiera el umbral por su cuenta serian dos implementaciones divergentes del
+    mismo criterio, que es el defecto que este proyecto lleva corrigiendo desde
+    los tres entrenadores originales. [R32]
+    """
+    model.load_state_dict(estado)
+    _, auprc_final, y_true, probs = validar(model, val_loader, criterion, device, T)
+    umbral, f1 = elegir_umbral(y_true, probs)
+    # Claves explicitas: `str(0.90)` da "0.9", que es justo el tipo de
+    # ambiguedad que rompe al consumidor (src/api/inference.py).
+    cuantiles = {"q90": float(np.quantile(probs, 0.90)),
+                 "q99": float(np.quantile(probs, 0.99))}
+    print(f"\n🎯 Epoca {epoca + 1} | AUPRC {auprc_final:.4f} | "
+          f"umbral {umbral:.4f} (F1 val {f1:.4f})")
+
+    guardar_checkpoint(save_path, model, umbral, auprc_final, epoca, cuantiles)
+    print(f"💾 {save_path}")
+    if ruta_parcial is not None:
+        ruta_parcial.unlink(missing_ok=True)   # ya esta el definitivo
+    salida = {"historial": historial, "umbral": umbral, "auprc": auprc_final,
+              "f1_val": f1, "epoca_elegida": epoca}
+    if extra:
+        salida.update(extra)
+    with open(config.OUTPUTS_DIR / f"ignition_metrics_v2{etiqueta}.json", "w") as f:
+        json.dump(salida, f, indent=2)
+    return umbral, auprc_final, f1
+
+
 def main():
     ap = argparse.ArgumentParser(description="Entrena el modelo de ignición.")
     ap.add_argument("--patches",
@@ -219,6 +253,12 @@ def main():
     ap.add_argument("--batch-size", type=int, default=None)
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--etiqueta", default="")
+    ap.add_argument("--finalizar-desde", default=None,
+                    help="Cierra una corrida interrumpida desde su _parcial.pth: "
+                         "elige el umbral y escribe el checkpoint, sin entrenar.")
+    ap.add_argument("--historial", default=None,
+                    help="JSON con el historial real de la corrida interrumpida "
+                         "(el parcial solo guarda hasta su propia epoca).")
     args = ap.parse_args()
 
     sembrar()
@@ -312,6 +352,29 @@ def main():
     # una sola vez sobre el mejor estado. [R31]
     ruta_parcial = save_path.with_name(save_path.stem + "_parcial.pth")
 
+    if args.finalizar_desde:
+        # Una corrida que murio a mitad (aqui: el disco externo se desconecto en
+        # la epoca 7) deja su mejor estado en el parcial, pero sin umbral: el
+        # umbral se elige al final y ese final no llego. Se cierra por el MISMO
+        # camino que una corrida completa, para que el criterio no diverja.
+        parcial = torch.load(args.finalizar_desde, map_location="cpu",
+                             weights_only=False)
+        historial = parcial["historial"]
+        if args.historial:
+            historial = json.loads(Path(args.historial).read_text())
+        n_ep = len(historial.get("auprc", []))
+        extra = {"interrumpida": True,
+                 "epocas_completadas": n_ep,
+                 "epocas_previstas": epochs,
+                 "parcial_de_origen": str(args.finalizar_desde)}
+        print(f"🔁 Cerrando desde {args.finalizar_desde}: epoca "
+              f"{parcial['epoch'] + 1}, AUPRC {parcial['auprc']:.4f}, "
+              f"{n_ep} epocas completadas de {epochs} previstas")
+        finalizar(model, parcial["model_state_dict"], parcial["epoch"],
+                  historial, val_loader, criterion, DEVICE, T, save_path,
+                  None, args.etiqueta, extra)
+        return
+
     for epoch in range(epochs):
         print(f"\nEpoch {epoch + 1}/{epochs}")
         tr = entrenar_una_epoca(model, train_loader, criterion, optimizer, DEVICE, T)
@@ -339,24 +402,8 @@ def main():
     if mejor_estado is None:
         raise SystemExit("Ninguna epoca produjo un modelo: revisa los datos.")
 
-    # El umbral se elige UNA vez, sobre el modelo ya elegido.
-    model.load_state_dict(mejor_estado)
-    _, auprc_final, y_true, probs = validar(model, val_loader, criterion, DEVICE, T)
-    umbral, f1 = elegir_umbral(y_true, probs)
-    # Claves explicitas: `str(0.90)` da "0.9", que es justo el tipo de
-    # ambiguedad que rompe al consumidor (src/api/inference.py).
-    cuantiles = {"q90": float(np.quantile(probs, 0.90)),
-                 "q99": float(np.quantile(probs, 0.99))}
-    print(f"\n🎯 Epoca {mejor_epoca + 1} | AUPRC {auprc_final:.4f} | "
-          f"umbral {umbral:.4f} (F1 val {f1:.4f})")
-
-    guardar_checkpoint(save_path, model, umbral, auprc_final, mejor_epoca, cuantiles)
-    print(f"💾 {save_path}")
-    ruta_parcial.unlink(missing_ok=True)   # ya esta el definitivo
-    with open(config.OUTPUTS_DIR / f"ignition_metrics_v2{args.etiqueta}.json", "w") as f:
-        json.dump({"historial": historial, "umbral": umbral,
-                   "auprc": auprc_final, "f1_val": f1,
-                   "epoca_elegida": mejor_epoca}, f, indent=2)
+    finalizar(model, mejor_estado, mejor_epoca, historial, val_loader,
+              criterion, DEVICE, T, save_path, ruta_parcial, args.etiqueta)
 
 
 if __name__ == "__main__":
