@@ -427,3 +427,24 @@ def test_las_celdas_rellenadas_no_puntuan(cubo_con_fuego, muestra_sintetica):
     # la ventana empieza en (33, 33): las celdas (35,35)..(36,36) caen en (2,2)..(3,3)
     assert not m["mascara"][2:4, 2:4].any(), "las rellenadas quedan fuera de la evaluacion"
     assert m["mascara"].sum() == 16 * 16 - 4 - 4, "menos las 4 que arden y las 4 sin dato"
+
+
+def test_la_reanudacion_va_por_identidad_no_por_conteo(tmp_path):
+    """M7: prepare_spread_patches_v2 reanudaba con `if i < existing: continue`.
+
+    Su `except` de mas abajo saltaba una muestra SIN incrementar el contador, asi
+    que si una corrida fallo en la muestra k, al reanudar se saltaban muestras
+    distintas de las guardadas. Es el defecto que los rulings R17 y R18 cerraron
+    para ignicion en la Task 7; aqui la reanudacion mira QUE fire_id faltan.
+    """
+    from src.data.spread_effis import pendientes
+
+    muestras = [{"fire_id": i} for i in (10, 20, 30, 40)]
+    (tmp_path / "fuego_000010.pt").touch()
+    (tmp_path / "fuego_000030.pt").touch()      # hueco: falto la 20
+
+    faltan = pendientes(muestras, tmp_path)
+
+    assert [m["fire_id"] for m in faltan] == [20, 40], (
+        "reanudar por conteo se habria saltado la 20 y la 30"
+    )

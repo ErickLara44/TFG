@@ -1,188 +1,182 @@
+#!/usr/bin/env python3
+"""Genera las muestras de propagacion: una por incendio de EFFIS.
 
-import os
-import torch
-import numpy as np
-import xarray as xr
-from tqdm import tqdm
-from pathlib import Path
+Sustituye a los dos generadores anteriores, que escribian en directorios
+distintos (`spread_224` y `spread_224_fires_only`) de los que ninguno existe ya
+en disco.
+
+La etiqueta son las casillas NUEVAS: la huella del incendio menos lo que ya
+ardia. Medido, el 74,6 % de una huella de EFFIS ya estaba ardiendo, y regalar
+eso es lo que hacia que copiar el mapa de ayer batiera al modelo servido
+(IoU 0,5523 contra 0,2695).
+
+Todo lo que se descarta se CUENTA y aparece en el manifiesto. El proposito de
+este script es que se sepa exactamente sobre que datos se ha entrenado.
+"""
 import argparse
+import json
+import subprocess
 import sys
+import time
+from pathlib import Path
 
-# Add src to path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+import numpy as np
+import pandas as pd
+import torch
+import xarray as xr
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
-from src.data.data_prop_improved import (
-    SpreadDataset,
-    generate_temporal_splits,
-    DEFAULT_FEATURE_VARS as CHANNELS,
+from src.features import SPREAD_FEATURES
+from src.data.spread_effis import (
+    construir_indice,
+    construir_muestra,
+    nombre_de_fichero,
+    pendientes,
 )
 
-from torch.utils.data import DataLoader, Dataset as TorchDataset
+BLOQUE = 781   # troceado temporal del netCDF: leer fuera de orden lo multiplica
 
-class WorkerCompatibleSpreadDataset(TorchDataset):
-    """
-    Wrapper para hacer SpreadDataset compatible con multiprocessing (num_workers > 0).
-    Abre el Datacube en cada worker independientemente.
-    """
-    def __init__(self, nc_path, indices, temporal_context=3, filter_fire=True):
-        self.nc_path = nc_path
-        self.indices = indices
-        self.temporal_context = temporal_context
-        self.filter_fire = filter_fire
-        
-        # Internals (Lazy Init)
-        self.ds = None
-        self.spread_ds = None
-        
-    def _init_worker(self):
-        if self.ds is None:
-            # print(f"🔧 Worker inicializando Datacube: {self.nc_path}")
-            self.ds = xr.open_dataset(self.nc_path)
-            # Instanciamos la lógica original pero con el ds local del worker
-            self.spread_ds = SpreadDataset(
-                datacube=self.ds,
-                indices=self.indices,
-                temporal_context=self.temporal_context,
-                filter_fire_samples=False, # Ya vienen filtrados en indices
-                preload_ram=False
-            )
-            
-    def __len__(self):
-        return len(self.indices)
-        
-    def __getitem__(self, idx):
-        self._init_worker()
-        # Delegamos en la lógica original
-        # SpreadDataset[idx] usa self.indices[idx]
-        return self.spread_ds[idx]
 
-def save_patches(dataset, output_dir, split_name):
-    output_dir = Path(output_dir) / split_name
-    output_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Extraemos info necesaria para reconstruir el dataset en workers
-    nc_path = config.DATACUBE_PATH
-    indices = dataset.indices
-    
-    # DataLoader con Sequential Execution (Estabilidad > Velocidad)
-    # Evitamos multiprocessing para no saturar descriptores de archivo ni chocar con OpenMP
-    loader = DataLoader(
-        dataset, # Usamos dataset directo (ya tiene el datacube abierto)
-        batch_size=1, 
-        shuffle=False, 
-        num_workers=0, # 0 = Hilo principal
-        collate_fn=None 
-    )
-    
-    print(f"🚀 Generando parches para split: {split_name} en {output_dir}")
-    print(f"   Total muestras: {len(dataset)}")
-    print(f"   Workers: 0 (Secuencial)")
-
-    # Indices de viento para rotación
+def _commit() -> str:
     try:
-        idx_u = CHANNELS.index('wind_u')
-        idx_v = CHANNELS.index('wind_v')
-    except ValueError:
-        idx_u, idx_v = -1, -1
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], text=True,
+            cwd=Path(__file__).resolve().parents[1]).strip()
+    except subprocess.CalledProcessError:
+        return "desconocido"
 
-    for i, (x_batch, y_batch) in tqdm(enumerate(loader), total=len(loader), desc=f"Saving {split_name}"):
-        try:
-            # Desempaquetar batch (size 1)
-            x_orig = x_batch[0]
-            y_orig = y_batch[0]
-            
-            # --- AUGMENTATION LOGIC ---
-            transformations = []
-            
-            if split_name == 'train':
-                transformations = [
-                    ('orig', lambda x, y: (x, y)),
-                    ('rot90', lambda x, y: (torch.rot90(x, 1, [2, 3]), torch.rot90(y, 1, [1, 2]))),
-                    ('rot180', lambda x, y: (torch.rot90(x, 2, [2, 3]), torch.rot90(y, 2, [1, 2]))),
-                    ('rot270', lambda x, y: (torch.rot90(x, 3, [2, 3]), torch.rot90(y, 3, [1, 2]))),
-                    ('flipH', lambda x, y: (torch.flip(x, [3]), torch.flip(y, [2]))),
-                    ('flipV', lambda x, y: (torch.flip(x, [2]), torch.flip(y, [1]))),
-                    ('flipH_rot90', lambda x, y: (torch.rot90(torch.flip(x, [3]), 1, [2, 3]), torch.rot90(torch.flip(y, [2]), 1, [1, 2]))),
-                    ('flipV_rot90', lambda x, y: (torch.rot90(torch.flip(x, [2]), 1, [2, 3]), torch.rot90(torch.flip(y, [1]), 1, [1, 2]))),
-                ]
-            else:
-                transformations = [('orig', lambda x, y: (x, y))]
-            
-            for suffix, transform_func in transformations:
-                x_aug, y_aug = transform_func(x_orig.clone(), y_orig.clone())
-                
-                # --- CORRECCIÓN DE VIENTO ---
-                if idx_u != -1 and idx_v != -1:
-                    u = x_aug[:, idx_u, :, :].clone()
-                    v = x_aug[:, idx_v, :, :].clone()
-                    
-                    if suffix == 'rot90':
-                        x_aug[:, idx_u, :, :] = -v
-                        x_aug[:, idx_v, :, :] = u
-                    elif suffix == 'rot180':
-                        x_aug[:, idx_u, :, :] = -u
-                        x_aug[:, idx_v, :, :] = -v
-                    elif suffix == 'rot270':
-                        x_aug[:, idx_u, :, :] = v
-                        x_aug[:, idx_v, :, :] = -u
-                    elif suffix == 'flipH':
-                        x_aug[:, idx_u, :, :] = -u
-                    elif suffix == 'flipV':
-                        x_aug[:, idx_v, :, :] = -v
-                    elif suffix == 'flipH_rot90':
-                        x_aug[:, idx_u, :, :] = -v
-                        x_aug[:, idx_v, :, :] = -u
-                    elif suffix == 'flipV_rot90':
-                        x_aug[:, idx_u, :, :] = v
-                        x_aug[:, idx_v, :, :] = u
-                
-                # Guardar
-                sample_id = f"sample_{i:06d}_{suffix}.pt"
-                torch.save({'x': x_aug, 'y': y_aug}, output_dir / sample_id)
-            
-        except Exception as e:
-            print(f"⚠️ Error en muestra {i}: {e}")
-            import traceback
-            traceback.print_exc()
+
+def mascaras_de_fuego(ds, t_necesarios):
+    """`is_fire` de los pasos que hacen falta, leido por bloques.
+
+    Leer dia a dia descomprime un bloque de 781 pasos cada vez. Agrupando, el
+    inventario entero se lee en segundos en vez de en minutos.
+    """
+    fuego = {}
+    n_t = ds.sizes["time"]
+    for b0 in range(0, n_t, BLOQUE):
+        sel = [t for t in t_necesarios if b0 <= t < b0 + BLOQUE]
+        if not sel:
+            continue
+        blo = ds["is_fire"].isel(time=slice(b0, min(b0 + BLOQUE, n_t))).values > 0
+        for t in sel:
+            fuego[int(t)] = blo[t - b0]
+        del blo
+    return fuego
+
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--crop_size", type=int, default=224)
-    parser.add_argument("--output_dir", type=str, default="data/processed/patches/spread_224")
-    parser.add_argument("--temporal_context", type=int, default=3)
-    args = parser.parse_args()
-    
-    print(f"📂 Cargando Datacube: {config.DATACUBE_PATH}")
-    # Usar chunks={} habilita dask y puede mejorar el acceso aleatorio si se configura bien,
-    # pero aquí vamos secuencial. Dejamos lazy loading por defecto.
-    datacube = xr.open_dataset(config.DATACUBE_PATH)
-    
-    # Generar splits
-    print("✂️ Generando splits temporal...")
-    splits = generate_temporal_splits(datacube, strict=True)
-    
-    # Crear Datasets (sin preload_ram, porque vamos a leer para guardar)
-    # Importante: filter_fire_samples=True para solo guardar incendios
-    # crop_size=args.crop_size para recortar
-    
-    for split_name in ['train', 'val', 'test']:
-        if split_name not in splits: continue
-        
-        indices = splits[split_name]
-        ds = SpreadDataset(
-            datacube, 
-            indices, 
-            temporal_context=args.temporal_context, 
-            filter_fire_samples=True, 
-            preload_ram=False, 
-            crop_size=args.crop_size, 
-            feature_vars=CHANNELS
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--radio", type=int, default=16, help="media ventana, en celdas")
+    ap.add_argument("--contexto", type=int, default=3, help="dias de historia")
+    ap.add_argument("--umbral-relleno", type=float, default=0.50,
+                    help="detector de corrupcion, no filtro de calidad: medido "
+                         "sobre 150 muestras, el 67%% no tiene ningun hueco, el "
+                         "p99 esta en 26,6%% y el maximo en 31,2%%, asi que 50%% "
+                         "no descarta ninguna muestra legitima. El filtro fino "
+                         "se decide al entrenar con `rellenadas`, que va dentro "
+                         "de cada .pt")
+    ap.add_argument("--salida", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
+    ap.add_argument("--limite", type=int, default=0, help="solo las N primeras (humo)")
+    args = ap.parse_args()
+
+    salida = Path(args.salida)
+    print(f"📂 datacubo : {config.DATACUBE_PATH}")
+    print(f"📂 salida   : {salida}")
+
+    ds = xr.open_dataset(config.DATACUBE_PATH)
+    effis = pd.read_parquet(config.PROCESSED_DIR / "effis_fire_events.parquet")
+    stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
+    canales = list(SPREAD_FEATURES)
+
+    print(f"\n🔥 {effis.fire_id.nunique()} incendios en el inventario de EFFIS")
+    fuego = mascaras_de_fuego(ds, sorted(set(effis.t_idx)))
+    muestras, descartes = construir_indice(effis, lambda t: fuego[t], radio=args.radio)
+    print(f"   utilizables : {len(muestras)}")
+    print(f"   descartes   : {descartes}")
+
+    # Ordenar por t_idx da localidad de bloque: muestras consecutivas caen en el
+    # mismo trozo del netCDF y la cache de chunks no tiene que redescomprimirlo.
+    muestras.sort(key=lambda m: m["t_idx"])
+
+    for split in ("train", "val", "test"):
+        (salida / split).mkdir(parents=True, exist_ok=True)
+
+    por_hacer = []
+    for m in muestras:
+        if pendientes([m], salida / m["split"]):
+            por_hacer.append(m)
+    if args.limite:
+        por_hacer = por_hacer[: args.limite]
+    print(f"\n⚙️  por generar: {len(por_hacer)} de {len(muestras)}")
+
+    rellenadas_tot, max_rellenadas, abortadas, fracciones = 0, 0, [], []
+    t_ini = time.time()
+    for i, m in enumerate(por_hacer):
+        try:
+            out = construir_muestra(ds, m, canales, stats,
+                                    contexto=args.contexto, radio=args.radio,
+                                    umbral_relleno=args.umbral_relleno)
+        except RuntimeError as e:
+            # Unica excepcion que se tolera, y NO en silencio: la muestra queda
+            # registrada con su motivo y el manifiesto la declara.
+            abortadas.append({"fire_id": m["fire_id"], "motivo": str(e)})
+            continue
+
+        rellenadas_tot += out["rellenadas"]
+        max_rellenadas = max(max_rellenadas, out["rellenadas"])
+        fracciones.append(out["rellenadas"] / out["x"][:, :-1].size)
+        torch.save(
+            {"x": torch.from_numpy(out["x"]),
+             "y": torch.from_numpy(out["y"]).float().unsqueeze(0),
+             "mascara": torch.from_numpy(out["mascara"]).unsqueeze(0),
+             "fire_id": out["fire_id"],
+             "t_idx": m["t_idx"],
+             "canales": canales + ["fire_state"],
+             # Cuantas celdas de la entrada llevan un valor inventado. Va aqui
+             # para que el filtro se decida al entrenar y no en la generacion,
+             # que no es reversible.
+             "rellenadas": out["rellenadas"],
+             "fraccion_rellenada": out["rellenadas"] / out["x"][:, :-1].size},
+            salida / m["split"] / nombre_de_fichero(m["fire_id"]),
         )
-        
-        save_patches(ds, args.output_dir, split_name)
-        
-    print("✅ Generación de parches completada.")
+        if i % 100 == 0:
+            hecho = i + 1
+            resto = (len(por_hacer) - hecho) * (time.time() - t_ini) / hecho
+            print(f"   {hecho}/{len(por_hacer)}  quedan ~{resto/60:.0f} min", flush=True)
+
+    cuenta = {s: len(list((salida / s).glob("fuego_*.pt"))) for s in ("train", "val", "test")}
+    manifiesto = {
+        "fecha": pd.Timestamp.now().isoformat(timespec="seconds"),
+        "commit": _commit(),
+        "canales": canales + ["fire_state"],
+        "radio": args.radio,
+        "contexto": args.contexto,
+        "umbral_relleno": args.umbral_relleno,
+        "incendios_en_effis": int(effis.fire_id.nunique()),
+        "muestras_utilizables": len(muestras),
+        "descartes_del_indice": descartes,
+        "abortadas_por_relleno": abortadas,
+        "celdas_rellenadas": rellenadas_tot,
+        "max_rellenadas_en_una_muestra": max_rellenadas,
+        "fraccion_rellenada": {
+            "sin_huecos": int(sum(1 for f in fracciones if f == 0)),
+            "p50": float(np.percentile(fracciones, 50)) if fracciones else 0.0,
+            "p90": float(np.percentile(fracciones, 90)) if fracciones else 0.0,
+            "p99": float(np.percentile(fracciones, 99)) if fracciones else 0.0,
+            "max": float(max(fracciones)) if fracciones else 0.0,
+        },
+        "ficheros_por_split": cuenta,
+    }
+    (salida / "manifiesto.json").write_text(json.dumps(manifiesto, indent=2, ensure_ascii=False))
+
+    print(f"\n✅ {sum(cuenta.values())} muestras en disco: {cuenta}")
+    print(f"   celdas rellenadas : {rellenadas_tot} (maximo en una muestra: {max_rellenadas})")
+    print(f"   abortadas         : {len(abortadas)}")
+    print(f"   manifiesto        : {salida / 'manifiesto.json'}")
+
 
 if __name__ == "__main__":
     main()

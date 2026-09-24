@@ -271,3 +271,21 @@ def construir_muestra(datacube, muestra: dict, canales: list, stats: dict,
         "fire_id": muestra["fire_id"],
         "split": muestra["split"],
     }
+
+
+def nombre_de_fichero(fire_id: int) -> str:
+    """El nombre lleva el fire_id: es lo que permite reanudar por identidad."""
+    return f"fuego_{fire_id:06d}.pt"
+
+
+def pendientes(muestras: list, directorio) -> list:
+    """Las muestras que todavia no estan en disco, por fire_id.
+
+    Reanudar contando ficheros se desalinea en cuanto una muestra falla: el
+    contador y el indice dejan de coincidir y se saltan muestras distintas de
+    las guardadas.
+    """
+    from pathlib import Path
+    d = Path(directorio)
+    hay = {p.name for p in d.glob("fuego_*.pt")} if d.exists() else set()
+    return [m for m in muestras if nombre_de_fichero(m["fire_id"]) not in hay]
