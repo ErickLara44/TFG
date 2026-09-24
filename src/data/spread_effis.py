@@ -57,17 +57,31 @@ def split_del_anyo(anyo: int) -> str:
     return "test"
 
 
-def construir_indice(effis, fuego_en, radio: int = 16):
+def ventana_dentro_del_raster(cy: int, cx: int, radio: int, forma) -> bool:
+    """La ventana entera cae dentro del mapa.
+
+    Rellenar con ceros lo que sobresale inventaria terreno donde no lo hay:
+    elevacion 0 m y combustible 0 en celdas que no existen. La muestra se
+    descarta. Medido: afecta a 7 de los 3533 incendios de EFFIS.
+    """
+    alto, ancho = forma
+    return bool(cy - radio >= 0 and cx - radio >= 0
+                and cy + radio <= alto and cx + radio <= ancho)
+
+
+def construir_indice(effis, fuego_en, radio: int = 16, *, forma):
     """Convierte el inventario de EFFIS en muestras utilizables.
 
     `fuego_en(t)` devuelve la mascara `is_fire` completa de ese paso de tiempo.
+    `forma` es (alto, ancho) del raster, y es obligatoria: olvidarla es como la
+    primera corrida completa reviento, con isel devolviendo 30 filas de 32.
 
     Devuelve `(muestras, descartes)`. Los descartes se CUENTAN por motivo: una
     muestra que desaparece sin dejar rastro es una muestra sobre la que nadie
     sabe si se entreno.
     """
     muestras = []
-    descartes = {"sin_deteccion": 0, "no_cabe": 0}
+    descartes = {"sin_deteccion": 0, "no_cabe": 0, "fuera_del_raster": 0}
 
     for fire_id, d in effis.groupby("fire_id", sort=True):
         t = int(d["t_idx"].iloc[0])
@@ -85,6 +99,10 @@ def construir_indice(effis, fuego_en, radio: int = 16):
 
         if not cabe_en_ventana(ys, xs, cy, cx, radio):
             descartes["no_cabe"] += 1
+            continue
+
+        if not ventana_dentro_del_raster(cy, cx, radio, forma):
+            descartes["fuera_del_raster"] += 1
             continue
 
         muestras.append({

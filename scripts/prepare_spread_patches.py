@@ -93,7 +93,8 @@ def main():
 
     print(f"\n🔥 {effis.fire_id.nunique()} incendios en el inventario de EFFIS")
     fuego = mascaras_de_fuego(ds, sorted(set(effis.t_idx)))
-    muestras, descartes = construir_indice(effis, lambda t: fuego[t], radio=args.radio)
+    muestras, descartes = construir_indice(effis, lambda t: fuego[t], radio=args.radio,
+                                           forma=(ds.sizes["y"], ds.sizes["x"]))
     print(f"   utilizables : {len(muestras)}")
     print(f"   descartes   : {descartes}")
 

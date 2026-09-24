@@ -96,7 +96,7 @@ def _effis_sintetico():
     import pandas as pd
     filas = []
     for fid, celdas in {
-        1: [(10, 20), (10, 21), (11, 20)],          # bueno
+        1: [(60, 70), (60, 71), (61, 70)],          # bueno
         2: [(50, 50), (50, 51)],                    # sin deteccion dentro
         3: [(80, 80), (80, 81), (140, 80)],         # 60 celdas de alto: no cabe
     }.items():
@@ -109,7 +109,7 @@ def _effis_sintetico():
 def _fuego_sintetico():
     """is_fire del dia 5: arde dentro de los incendios 1 y 3, no del 2."""
     m = np.zeros((200, 200), dtype=bool)
-    m[10, 20] = True
+    m[60, 70] = True
     m[80, 80] = True
     return {5: m}
 
@@ -125,13 +125,13 @@ def test_el_indice_cuenta_los_descartes_en_vez_de_perderlos():
 
     fuego = _fuego_sintetico()
     muestras, descartes = construir_indice(
-        _effis_sintetico(), lambda t: fuego[t], radio=16
+        _effis_sintetico(), lambda t: fuego[t], radio=16, forma=(200, 200)
     )
 
     assert len(muestras) == 1, "solo el incendio 1 es utilizable"
     assert muestras[0]["fire_id"] == 1
-    assert muestras[0]["centro"] == (10, 20)
-    assert descartes == {"sin_deteccion": 1, "no_cabe": 1}
+    assert muestras[0]["centro"] == (60, 70)
+    assert descartes == {"sin_deteccion": 1, "no_cabe": 1, "fuera_del_raster": 0}
 
 
 def test_el_indice_lleva_el_split_de_cada_incendio():
@@ -142,7 +142,8 @@ def test_el_indice_lleva_el_split_de_cada_incendio():
     effis.loc[effis.fire_id == 1, "year"] = 2022
     fuego = _fuego_sintetico()
 
-    muestras, _ = construir_indice(effis, lambda t: fuego[t], radio=16)
+    muestras, _ = construir_indice(effis, lambda t: fuego[t], radio=16,
+                                  forma=(200, 200))
 
     assert muestras[0]["split"] == "val"
 
@@ -448,3 +449,29 @@ def test_la_reanudacion_va_por_identidad_no_por_conteo(tmp_path):
     assert [m["fire_id"] for m in faltan] == [20, 40], (
         "reanudar por conteo se habria saltado la 20 y la 30"
     )
+
+
+def test_una_ventana_que_se_sale_del_raster_se_descarta_y_se_cuenta():
+    """La corrida real reviento aqui: isel devolvio 30 filas en vez de 32.
+
+    `cabe_en_ventana` comprueba que el perimetro cabe en la VENTANA; nadie
+    comprobaba que la ventana cabe en el MAPA. Rellenar con ceros inventaria
+    terreno donde no hay, asi que la muestra se descarta. Medido: afecta a 7 de
+    los 3533 incendios (0,2%).
+    """
+    from src.data.spread_effis import construir_indice
+    import pandas as pd
+
+    effis = pd.DataFrame([
+        dict(fire_id=1, t_idx=5, y_idx=60, x_idx=70, area_ha=1.0, year=2019),
+        dict(fire_id=2, t_idx=5, y_idx=3,  x_idx=20, area_ha=1.0, year=2019),  # borde norte
+    ])
+    m = np.zeros((200, 200), dtype=bool)
+    m[60, 70] = True
+    m[3, 20] = True
+
+    muestras, descartes = construir_indice(effis, lambda t: m, radio=16,
+                                           forma=(200, 200))
+
+    assert [x["fire_id"] for x in muestras] == [1]
+    assert descartes["fuera_del_raster"] == 1
