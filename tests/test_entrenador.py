@@ -46,7 +46,9 @@ from sklearn.metrics import precision_recall_curve
 
 from src.data.data_ignition_improved import semilla_de_worker
 from src.models.ignition import RobustFireIgnitionModel
-from src.train import elegir_umbral, guardar_checkpoint, reiniciar_rng_del_worker
+from src.features import N_IGNITION_CHANNELS
+from src.train import (cargar_checkpoint, elegir_umbral, guardar_checkpoint,
+                       reiniciar_rng_del_worker)
 
 
 class _Info:
@@ -179,6 +181,43 @@ def test_guardar_checkpoint_conserva_las_claves_exactas(tmp_path):
     }
     assert set(checkpoint) == claves_esperadas, set(checkpoint)
     assert set(checkpoint["cuantiles"]) == {"q90", "q99"}, checkpoint["cuantiles"]
+
+
+def test_el_checkpoint_se_relee_con_su_propia_arquitectura(tmp_path):
+    """El lector y el escritor del contrato viven en el mismo fichero para que
+    no diverjan. Este test es la prueba de esa union: lo escrito por
+    `guardar_checkpoint` se relee con `cargar_checkpoint` y reconstruye el
+    modelo con la arquitectura que el propio checkpoint declara, sin que el
+    consumidor tenga que adivinar canales ni hidden_dims. La divergencia que
+    esto previene no falla ruidosamente: construye una arquitectura distinta y
+    carga en ella los pesos que encajen."""
+    model = RobustFireIgnitionModel(num_input_channels=N_IGNITION_CHANNELS,
+                                    temporal_context=2, hidden_dims=[4, 8])
+    path = tmp_path / "checkpoint.pth"
+    guardar_checkpoint(path, model, umbral=0.42, auprc=0.31, epoch=5,
+                       cuantiles={"q90": 0.6, "q99": 0.9})
+
+    releido, ck = cargar_checkpoint(path, torch.device("cpu"))
+
+    assert releido.num_input_channels == N_IGNITION_CHANNELS
+    assert releido.temporal_context == 2
+    assert list(releido.multi_scale_lstm.hidden_dims) == [4, 8]
+    assert ck["umbral"] == 0.42
+    for (n1, p1), (n2, p2) in zip(model.state_dict().items(),
+                                  releido.state_dict().items()):
+        assert n1 == n2
+        assert torch.equal(p1, p2), n1
+
+
+def test_cargar_checkpoint_rechaza_un_formato_anterior(tmp_path):
+    """Un .pth que es solo un state_dict -- el formato de antes del contrato --
+    no se puede situar: no dice cuantos canales espera. Cargarlo 'a ver si
+    cuela' es como se entrenaron modelos de 35 canales y se evaluaron como si
+    fueran de 37."""
+    path = tmp_path / "viejo.pth"
+    torch.save({"conv.weight": torch.zeros(1)}, path)
+    with pytest.raises(SystemExit):
+        cargar_checkpoint(path, torch.device("cpu"))
 
 
 def test_el_mejor_estado_sobrevive_a_un_fallo_antes_del_guardado_final(tmp_path, monkeypatch):

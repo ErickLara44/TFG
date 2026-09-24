@@ -112,6 +112,41 @@ def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
     }, path)
 
 
+def cargar_checkpoint(path, device):
+    """Lee un checkpoint del contrato de `guardar_checkpoint`. Lector unico.
+
+    Vive aqui, junto al escritor, a proposito: cuando el lector y el escritor
+    del formato estan en ficheros distintos divergen, y la divergencia no falla
+    -- construye un modelo con la arquitectura equivocada y carga pesos que
+    encajan por casualidad. Todo lo que consuma un checkpoint de ignicion
+    (evaluacion, exportacion, API) importa esta funcion.
+
+    Devuelve (model, checkpoint). No hay defectos plausibles: una clave que
+    falta es un checkpoint viejo y se dice, no se adivina.
+    """
+    ck = torch.load(path, map_location=device, weights_only=False)
+    for clave in ("model_state_dict", "umbral", "n_channels",
+                  "temporal_context", "hidden_dims"):
+        if clave not in ck:
+            raise SystemExit(
+                f"{path} no trae la clave '{clave}'. Es un checkpoint anterior "
+                f"al contrato de src/train.py: reentrena con el entrenador actual."
+            )
+    if ck["n_channels"] != N_IGNITION_CHANNELS:
+        raise SystemExit(
+            f"El checkpoint declara {ck['n_channels']} canales y el registro "
+            f"{N_IGNITION_CHANNELS}. No son el mismo modelo."
+        )
+    model = RobustFireIgnitionModel(
+        num_input_channels=ck["n_channels"],
+        temporal_context=ck["temporal_context"],
+        hidden_dims=ck["hidden_dims"],
+    )
+    model.load_state_dict(ck["model_state_dict"])
+    model.to(device).eval()
+    return model, ck
+
+
 def indices_existentes(split_dir, verbose=True):
     """Numeros de los parches utilizables. Ni supuestos, ni danyados.
 
