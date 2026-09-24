@@ -327,3 +327,103 @@ def test_el_clc_usa_el_inventario_del_anyo_no_el_de_2018_siempre(synthetic_datac
                      y1=0, y2=4, x1=0, x2=4)
 
     assert w.mean() == pytest.approx(0.9, abs=1e-5), "2020 cae en el bucket de 2018"
+
+
+# ---------------------------------------------------------------------------
+# La muestra completa
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def cubo_con_fuego(synthetic_datacube):
+    """El datacubo sintetico no trae is_fire: SpreadDataset lo lee y ningun
+    test podia ejercitarlo. Se anyade aqui un incendio conocido."""
+    ds = synthetic_datacube.copy(deep=True)
+    ds["is_fire"] = ds["is_fire_firms"] * 0
+    ds["is_fire"][12, 40:42, 40:42] = 1        # hoy arden 4 celdas
+    return ds
+
+
+@pytest.fixture
+def muestra_sintetica():
+    """Un incendio de 9 celdas; 4 de ellas ya ardian en t0."""
+    ys, xs = np.meshgrid(np.arange(40, 43), np.arange(40, 43), indexing="ij")
+    return {"fire_id": 7, "t_idx": 12, "centro": (41, 41),
+            "celdas": (ys.ravel(), xs.ravel()), "anyo": 2020, "split": "train"}
+
+
+def _stats_planas(canales):
+    return {c: {"mean": 0.0, "std": 1.0} for c in canales}
+
+
+def test_la_muestra_tiene_la_forma_que_declara(cubo_con_fuego, muestra_sintetica):
+    """El contrato de entrada: (T, canales+1, 2*radio, 2*radio)."""
+    from src.data.spread_effis import construir_muestra
+
+    canales = ["elevation_mean", "t2m_mean", "wind_u"]
+    m = construir_muestra(cubo_con_fuego, muestra_sintetica, canales,
+                          _stats_planas(canales), contexto=3, radio=8)
+
+    assert m["x"].shape == (3, 4, 16, 16), "3 canales + fire_state"
+    assert m["y"].shape == (16, 16)
+    assert m["mascara"].shape == (16, 16)
+
+
+def test_el_fire_state_trae_las_detecciones_reales(cubo_con_fuego, muestra_sintetica):
+    """A5: la API fabrica un cuadrado 5x5 de unos en el centro.
+
+    El modelo nunca ve el perimetro real, sino una forma inventada siempre igual.
+    """
+    from src.data.spread_effis import construir_muestra
+
+    canales = ["elevation_mean"]
+    m = construir_muestra(cubo_con_fuego, muestra_sintetica, canales,
+                          _stats_planas(canales), contexto=3, radio=8)
+
+    hoy = m["x"][-1, -1]
+    assert hoy.sum() == 4, "las 4 celdas que arden de verdad, ni una mas"
+    assert m["x"][0, -1].sum() == 0, "anteayer no ardia nada"
+
+
+def test_la_etiqueta_son_las_casillas_nuevas_dentro_de_la_ventana(cubo_con_fuego, muestra_sintetica):
+    """C1: la huella es de 9 celdas y 4 ya ardian. Quedan 5."""
+    from src.data.spread_effis import construir_muestra
+
+    canales = ["elevation_mean"]
+    m = construir_muestra(cubo_con_fuego, muestra_sintetica, canales,
+                          _stats_planas(canales), contexto=3, radio=8)
+
+    assert m["y"].sum() == 5
+    assert m["mascara"].sum() == 16 * 16 - 4, "las 4 que ya arden no se puntuan"
+
+
+def test_una_muestra_con_demasiados_huecos_aborta(cubo_con_fuego, muestra_sintetica):
+    """A2: el volumen externo corrompe ficheros sin que torch.load lo note."""
+    from src.data.spread_effis import construir_muestra
+
+    ds = cubo_con_fuego.copy(deep=True)
+    ds["t2m_mean"][10:13, 33:49, 33:49] = np.nan       # la ventana entera
+    canales = ["t2m_mean"]
+
+    with pytest.raises(RuntimeError, match="rellenado"):
+        construir_muestra(ds, muestra_sintetica, canales, _stats_planas(canales),
+                          contexto=3, radio=8, umbral_relleno=0.10)
+
+
+def test_las_celdas_rellenadas_no_puntuan(cubo_con_fuego, muestra_sintetica):
+    """Una celda cuyo valor nos hemos inventado no puede contar ni a favor ni en
+    contra. Medido: 11 de los 23 canales traen NaN y 9 de cada 40 ventanas
+    tienen al menos uno, asi que esto pasa constantemente, no es un caso raro.
+    """
+    from src.data.spread_effis import construir_muestra
+
+    ds = cubo_con_fuego.copy(deep=True)
+    ds["t2m_mean"][12, 35:37, 35:37] = np.nan      # 4 celdas sin dato hoy
+    canales = ["t2m_mean"]
+
+    m = construir_muestra(ds, muestra_sintetica, canales, _stats_planas(canales),
+                          contexto=3, radio=8)
+
+    assert m["rellenadas"] == 4
+    # la ventana empieza en (33, 33): las celdas (35,35)..(36,36) caen en (2,2)..(3,3)
+    assert not m["mascara"][2:4, 2:4].any(), "las rellenadas quedan fuera de la evaluacion"
+    assert m["mascara"].sum() == 16 * 16 - 4 - 4, "menos las 4 que arden y las 4 sin dato"

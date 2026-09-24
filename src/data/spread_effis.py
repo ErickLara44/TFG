@@ -228,3 +228,46 @@ def _clc_del_anyo(datacube, t0: int, var: str) -> str:
     anyo = pd.to_datetime(datacube.time.values[t0]).year
     inventario = "CLC_2006" if anyo <= 2009 else "CLC_2012" if anyo <= 2015 else "CLC_2018"
     return f"{inventario}_{var[len('CLC_current_'):]}"
+
+
+def construir_muestra(datacube, muestra: dict, canales: list, stats: dict,
+                      contexto: int = 3, radio: int = 16,
+                      umbral_relleno: float = 0.10) -> dict:
+    """Ensambla una muestra: entrada, etiqueta y mascara de evaluacion.
+
+    Devuelve `x` (T, C+1, 2r, 2r) con `fire_state` en el ULTIMO canal y `t0` en
+    el ULTIMO paso de tiempo, `y` (2r, 2r) con las casillas nuevas, `mascara`
+    (2r, 2r) con las celdas puntuables, y cuantas celdas se han rellenado.
+    """
+    t0 = muestra["t_idx"]
+    cy, cx = muestra["centro"]
+    y1, y2, x1, x2 = cy - radio, cy + radio, cx - radio, cx + radio
+
+    capas = [leer_ventana(datacube, c, t0, contexto, y1, y2, x1, x2) for c in canales]
+    x = np.stack(capas, axis=1)                                   # (T, C, h, w)
+
+    # Donde habia hueco, en cualquier canal o dia, antes de taparlo.
+    sin_dato = np.isnan(x).any(axis=(0, 1))
+
+    relleno = relleno_por_canal(canales, stats)
+    x, rellenadas = rellenar_huecos(x, relleno)
+    comprobar_relleno(rellenadas, x.size, umbral_relleno)
+
+    # fire_state: las detecciones REALES de cada dia, no una forma inventada.
+    fuego = leer_ventana(datacube, "is_fire", t0, contexto, y1, y2, x1, x2) > 0
+    x = np.concatenate([x, fuego[:, None].astype(np.float32)], axis=1)
+
+    # La huella de ESTE incendio, recortada a la ventana.
+    ys, xs = muestra["celdas"]
+    huella = np.zeros((2 * radio, 2 * radio), dtype=bool)
+    huella[ys - y1, xs - x1] = True
+
+    fuego_hoy = fuego[-1]
+    return {
+        "x": x,
+        "y": etiqueta_casillas_nuevas(huella, fuego_hoy),
+        "mascara": mascara_de_evaluacion(fuego_hoy, sin_dato=sin_dato),
+        "rellenadas": rellenadas,
+        "fire_id": muestra["fire_id"],
+        "split": muestra["split"],
+    }
