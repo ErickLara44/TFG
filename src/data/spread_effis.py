@@ -7,6 +7,7 @@ El porque esta en docs/auditoria_propagacion.md y en la spec
 docs/superpowers/specs/2026-09-23-modelo-y-protocolo-propagacion-design.md.
 """
 import numpy as np
+import pandas as pd
 
 
 def etiqueta_casillas_nuevas(huella: np.ndarray, fuego_hoy: np.ndarray) -> np.ndarray:
@@ -155,3 +156,75 @@ def comprobar_relleno(rellenadas: int, total: int, umbral: float) -> None:
             f"se han rellenado {rellenadas} de {total} celdas "
             f"({fraccion * 100:.1f} %), por encima del {umbral * 100:.1f} % tolerado"
         )
+
+
+# ---------------------------------------------------------------------------
+# Lectura de la ventana
+# ---------------------------------------------------------------------------
+
+
+def viento_uv(ws: np.ndarray, wd: np.ndarray):
+    """Vector de desplazamiento del viento, a favor del viento.
+
+    `wind_direction` dice de DONDE viene, asi que el vector lleva signo
+    negativo: sin el, la propagacion avanza 180 grados girada. [V-06]
+
+    Esta es la UNICA definicion de la convencion para el camino de propagacion.
+    Tenerla repetida es como `src/api/data_fetcher.py` acabo sirviendo el
+    vector al reves mientras tres tests juraban cubrir "todos los caminos".
+    """
+    rad = np.deg2rad(wd)
+    return (-ws * np.sin(rad)).astype(np.float32), (-ws * np.cos(rad)).astype(np.float32)
+
+
+def leer_ventana(datacube, var: str, t0: int, contexto: int,
+                 y1: int, y2: int, x1: int, x2: int) -> np.ndarray:
+    """Los `contexto` dias que terminan en `t0`, recortados a la ventana.
+
+    Devuelve (T, alto, ancho) con **`t0` en el ULTIMO indice**. El orden importa:
+    la perdida fisica de SwinV2 leia `x[:, 0]` creyendo que era hoy y era
+    anteayer, y en el 79,9 % de los incendios anteayer no hay fuego.
+
+    La lectura del eje temporal se hace de una sola vez: el datacubo esta
+    troceado en bloques de 781 pasos, asi que pedir tres dias por separado
+    descomprime el mismo bloque tres veces.
+    """
+    t_ini = t0 - contexto + 1
+    if t_ini < 0:
+        raise ValueError(
+            f"el contexto de {contexto} dias no cabe antes de t={t0}. "
+            f"La muestra se descarta; repetir el primer dia fabrica historia "
+            f"que no existe."
+        )
+
+    if var in ("wind_u", "wind_v"):
+        ws = leer_ventana(datacube, "wind_speed_mean", t0, contexto, y1, y2, x1, x2)
+        wd = leer_ventana(datacube, "wind_direction_mean", t0, contexto, y1, y2, x1, x2)
+        u, v = viento_uv(ws, wd)
+        return u if var == "wind_u" else v
+
+    if var.startswith("CLC_current_"):
+        return leer_ventana(datacube, _clc_del_anyo(datacube, t0, var),
+                            t0, contexto, y1, y2, x1, x2)
+
+    da = datacube[var]
+    if "time" in da.dims:
+        arr = da.isel(time=slice(t_ini, t0 + 1),
+                      y=slice(y1, y2), x=slice(x1, x2)).values
+        return arr.astype(np.float32)
+
+    plano = da.isel(y=slice(y1, y2), x=slice(x1, x2)).values.astype(np.float32)
+    return np.repeat(plano[None, ...], contexto, axis=0)
+
+
+def _clc_del_anyo(datacube, t0: int, var: str) -> str:
+    """Que inventario de CLC toca para la fecha de `t0`.
+
+    El CLC dinamico existe para no usar el inventario de 2018 en fuegos de 2009,
+    que es lo que hace hoy `src/api/data_fetcher.py`. El bucket sale del anyo de
+    t0: dentro de una ventana de tres dias el anyo es el mismo salvo en Fin de
+    Anyo, y elegir dos inventarios distintos para la misma muestra seria peor.
+    """
+    anyo = pd.to_datetime(datacube.time.values[t0]).year
+    inventario = "CLC_2006" if anyo <= 2009 else "CLC_2012" if anyo <= 2015 else "CLC_2018"
+    return f"{inventario}_{var[len('CLC_current_'):]}"

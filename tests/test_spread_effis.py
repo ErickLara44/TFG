@@ -226,3 +226,104 @@ def test_la_mascara_de_evaluacion_excluye_tambien_las_celdas_sin_dato():
 
     assert m.sum() == 14, "16 celdas menos la que arde y la que no tiene dato"
     assert not m[0, 0] and not m[3, 3]
+
+
+# ---------------------------------------------------------------------------
+# Lectura de la ventana
+# ---------------------------------------------------------------------------
+
+def test_el_vector_viento_apunta_a_favor_del_viento():
+    """C4: la API sirve el vector girado 180 grados respecto al entrenamiento.
+
+    `wind_direction` dice de DONDE viene el viento, asi que el vector de
+    desplazamiento lleva signo negativo. data_fetcher.py:448 lo calcula sin el,
+    y ningun test ejecutaba ese camino. Aqui la convencion vive en UNA funcion
+    para que no pueda haber dos.
+    """
+    from src.data.spread_effis import viento_uv
+
+    u, v = viento_uv(np.array([10.0]), np.array([0.0]))       # viento del norte
+    assert v[0] == pytest.approx(-10.0, abs=1e-6), "del norte sopla HACIA el sur"
+    assert u[0] == pytest.approx(0.0, abs=1e-6)
+
+    u, v = viento_uv(np.array([10.0]), np.array([90.0]))      # viento del este
+    assert u[0] == pytest.approx(-10.0, abs=1e-6), "del este sopla HACIA el oeste"
+    assert v[0] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_leer_ventana_pone_el_dia_de_hoy_en_el_ultimo_timestep(synthetic_datacube):
+    """M5: la perdida fisica de SwinV2 leia x[:, 0] creyendo que era hoy.
+
+    En SpreadDataset x_seq[0] es el dia MAS ANTIGUO. Medido: en el 79,9% de los
+    incendios la ventana de anteayer esta vacia, asi que construir la zona
+    alcanzable con ella penalizaba toda prediccion de fuego, tambien la correcta.
+    """
+    from src.data.spread_effis import leer_ventana
+
+    ds = synthetic_datacube.copy(deep=True)
+    ds["t2m_mean"][:] = 0.0
+    ds["t2m_mean"][10] = 10.0      # anteayer
+    ds["t2m_mean"][11] = 11.0      # ayer
+    ds["t2m_mean"][12] = 12.0      # hoy
+
+    w = leer_ventana(ds, "t2m_mean", t0=12, contexto=3, y1=0, y2=4, x1=0, x2=4)
+
+    assert w.shape == (3, 4, 4)
+    assert w[0].mean() == pytest.approx(10.0), "x[0] es el dia mas antiguo"
+    assert w[-1].mean() == pytest.approx(12.0), "x[-1] es HOY, el dia de la prediccion"
+
+
+def test_una_variable_estatica_se_difunde_a_los_tres_dias(synthetic_datacube):
+    """La topografia no cambia entre ayer y hoy, pero el tensor pide T dias."""
+    from src.data.spread_effis import leer_ventana
+
+    w = leer_ventana(synthetic_datacube, "elevation_mean", t0=12, contexto=3,
+                     y1=0, y2=4, x1=0, x2=4)
+
+    assert w.shape == (3, 4, 4)
+    assert np.array_equal(w[0], w[2])
+
+
+def test_no_se_fabrica_historia_cuando_el_contexto_no_cabe(synthetic_datacube):
+    """El clamp `t = max(0, ...)` repetia el primer dia como si fuera historia.
+
+    data_prop_improved.py lo hace en dos sitios. Un dia repetido es una entrada
+    inventada, y el modelo no puede distinguirla de tres dias de calma real.
+    """
+    from src.data.spread_effis import leer_ventana
+
+    with pytest.raises(ValueError, match="contexto"):
+        leer_ventana(synthetic_datacube, "t2m_mean", t0=1, contexto=3,
+                     y1=0, y2=4, x1=0, x2=4)
+
+
+def test_el_viento_leido_de_la_ventana_usa_la_convencion_del_entrenamiento(synthetic_datacube):
+    """C4: una sola definicion del signo, la de viento_uv."""
+    from src.data.spread_effis import leer_ventana
+
+    ds = synthetic_datacube.copy(deep=True)
+    ds["wind_speed_mean"][:] = 10.0
+    ds["wind_direction_mean"][:] = 0.0                   # viento del norte
+
+    v = leer_ventana(ds, "wind_v", t0=12, contexto=3, y1=0, y2=4, x1=0, x2=4)
+
+    assert v.mean() == pytest.approx(-10.0, abs=0.01)
+
+
+def test_el_clc_usa_el_inventario_del_anyo_no_el_de_2018_siempre(synthetic_datacube):
+    """A5: la API sirve CLC_2018 para cualquier anyo.
+
+    El comentario de DEFAULT_FEATURE_VARS dice que el CLC dinamico existe
+    precisamente para no usar 2018 en fuegos antiguos.
+    """
+    from src.data.spread_effis import leer_ventana
+
+    ds = synthetic_datacube.copy(deep=True)               # las fechas son de 2020
+    ds["CLC_2006_forest_proportion"][:] = 0.1
+    ds["CLC_2012_forest_proportion"][:] = 0.5
+    ds["CLC_2018_forest_proportion"][:] = 0.9
+
+    w = leer_ventana(ds, "CLC_current_forest_proportion", t0=12, contexto=3,
+                     y1=0, y2=4, x1=0, x2=4)
+
+    assert w.mean() == pytest.approx(0.9, abs=1e-5), "2020 cae en el bucket de 2018"
