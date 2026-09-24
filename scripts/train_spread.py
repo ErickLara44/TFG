@@ -1,400 +1,206 @@
+#!/usr/bin/env python3
+"""Entrenador unico de propagacion.
+
+Sustituye a los seis que habia (commit a178f19). El protocolo es el de ignicion:
+seleccion por AUPRC, umbral congelado una sola vez en validacion y guardado
+dentro del checkpoint, y la evaluacion de test lo LEE.
+
+La barra a batir son las lineas base de outputs/baselines_spread.json:
+dilatacion calibrada 0,05536 y logistica por pixel 0,10569 de AUPRC en test.
+Si no las bate, el resultado es que no aporta, y eso se escribe.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-import torch.optim as optim
-from torch.utils.data import DataLoader
-from torchvision.transforms import CenterCrop, RandomCrop
-from pathlib import Path
-import yaml
-import argparse
-from tqdm import tqdm
-import time
-import json
-import numpy as np
+from torch.utils.data import DataLoader, Dataset
 
-# Add project root to path
-import sys
-import os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-# Imports locales
-from src.data.data_prop_improved import (
-    SpreadDataset,
-    DEFAULT_FEATURE_VARS as CHANNELS,
-    load_default_stats,
-    get_wind_indices,
-    build_normalization_tensors,
-)
+from src import config
+from src.features import SPREAD_FEATURES
 from src.models.prop import RobustFireSpreadModel
-from sklearn.metrics import accuracy_score, f1_score, jaccard_score
-from src.data.dataset_patch import PatchDataset
+from src.models.spread_baselines import auprc_agrupado
+from src.models.spread_checkpoint import guardar_checkpoint
 
-# ── Transforms on-the-fly (nivel módulo para que multiprocessing pueda picklarlo) ──
-# Índices dinámicos de wind_u/wind_v en CHANNELS (single source of truth).
-IDX_U, IDX_V = get_wind_indices(CHANNELS)
-CROP  = 32  # Tamaño final del parche (32×32 px = 32×32 km)
+CANALES = list(SPREAD_FEATURES) + ["fire_state"]
+IDX_U, IDX_V = CANALES.index("wind_u"), CANALES.index("wind_v")
+IDX_SE, IDX_SW = CANALES.index("aspect_4"), CANALES.index("aspect_6")
 
-class RandomAugment:
+
+class MuestrasSpread(Dataset):
+    """Los .pt del generador, precargados en RAM.
+
+    Se leen una sola vez: el volumen externo se desconecta, y releer 2.141
+    ficheros por epoca es pedirle que se caiga a mitad de corrida.
     """
-    Augmentación aleatoria para train: flip/rot + CenterCrop(32).
-    Corrige el vector de viento según la transformación geométrica.
-    x: (T, C, H, W)  |  y: (1, H, W)
-    """
-    def __call__(self, x, y):
-        import random
-        op = random.randint(0, 7)
-        if op == 0:   pass  # original
-        elif op == 1: # rot90
-            x = torch.rot90(x, 1, [2, 3]); y = torch.rot90(y, 1, [1, 2])
-            x[:, IDX_U], x[:, IDX_V] = -x[:, IDX_V].clone(), x[:, IDX_U].clone()
-        elif op == 2: # rot180
-            x = torch.rot90(x, 2, [2, 3]); y = torch.rot90(y, 2, [1, 2])
-            x[:, IDX_U] = -x[:, IDX_U]; x[:, IDX_V] = -x[:, IDX_V]
-        elif op == 3: # rot270
-            x = torch.rot90(x, 3, [2, 3]); y = torch.rot90(y, 3, [1, 2])
-            x[:, IDX_U], x[:, IDX_V] = x[:, IDX_V].clone(), -x[:, IDX_U].clone()
-        elif op == 4: # flipH
-            x = torch.flip(x, [3]); y = torch.flip(y, [2])
+
+    def __init__(self, directorio, media, desv, espejo=False):
+        self.espejo = espejo
+        self.media, self.desv = media, desv
+        self.items = []
+        for f in sorted(Path(directorio).glob("fuego_*.pt")):
+            d = torch.load(f, weights_only=False)
+            self.items.append((d["x"], d["y"], d["mascara"]))
+        if not self.items:
+            raise RuntimeError(f"no hay muestras en {directorio}")
+
+    def __len__(self):
+        return len(self.items) * (2 if self.espejo else 1)
+
+    def __getitem__(self, i):
+        n = len(self.items)
+        x, y, m = self.items[i % n]
+        if self.espejo and i >= n:
+            # Espejo horizontal: es la UNICA transformacion exacta con estos
+            # canales. Rotar 90 grados mandaria la ladera sur al este y no hay
+            # canal para el este: SPREAD_FEATURES solo trae aspect_4/5/6 de los
+            # ocho del datacubo. Al reflejar en x, wind_u cambia de signo y SE y
+            # SW se intercambian; aspect_5 (sur) queda igual.
+            x = torch.flip(x, [-1]).clone()
+            y, m = torch.flip(y, [-1]), torch.flip(m, [-1])
             x[:, IDX_U] = -x[:, IDX_U]
-        elif op == 5: # flipV
-            x = torch.flip(x, [2]); y = torch.flip(y, [1])
-            x[:, IDX_V] = -x[:, IDX_V]
-        elif op == 6: # flipH + rot90
-            x = torch.rot90(torch.flip(x, [3]), 1, [2, 3])
-            y = torch.rot90(torch.flip(y, [2]), 1, [1, 2])
-            x[:, IDX_U], x[:, IDX_V] = -x[:, IDX_V].clone(), -x[:, IDX_U].clone()
-        elif op == 7: # flipV + rot90
-            x = torch.rot90(torch.flip(x, [2]), 1, [2, 3])
-            y = torch.rot90(torch.flip(y, [1]), 1, [1, 2])
-            x[:, IDX_U], x[:, IDX_V] = x[:, IDX_V].clone(), x[:, IDX_U].clone()
-        # Recorte central 32×32 (el fuego está centrado en el patch)
-        h0 = (x.shape[-2] - CROP) // 2
-        w0 = (x.shape[-1] - CROP) // 2
-        x = x[..., h0:h0+CROP, w0:w0+CROP]
-        y = y[..., h0:h0+CROP, w0:w0+CROP]
-        return x, y
-
-class CenterCrop32:
-    """CenterCrop(32) para val/test — sin augmentación."""
-    def __call__(self, x, y):
-        h0 = (x.shape[-2] - CROP) // 2
-        w0 = (x.shape[-1] - CROP) // 2
-        return x[..., h0:h0+CROP, w0:w0+CROP], y[..., h0:h0+CROP, w0:w0+CROP]
-
-class OffCenterCrop32:
-    """
-    Crop aleatorio en los BORDES del patch 224×224 (fuera del centro donde está el fuego).
-    Genera negativos sintéticos sin necesidad de nuevos archivos en disco.
-    Fuerza el crop a los cuadrantes exteriores (zona sin fuego).
-    """
-    def __call__(self, x, y):
-        import random
-        H, W = x.shape[-2], x.shape[-1]
-        margin = CROP  # zona de exclusión alrededor del centro
-        cx, cy = W // 2, H // 2
-        # Elegir esquina aleatoria (top-left, top-right, bottom-left, bottom-right)
-        corners = [
-            (0, 0),
-            (0, W - CROP),
-            (H - CROP, 0),
-            (H - CROP, W - CROP),
-        ]
-        h0, w0 = random.choice(corners)
-        x = x[..., h0:h0+CROP, w0:w0+CROP]
-        y = y[..., h0:h0+CROP, w0:w0+CROP]
-        # Poner y a 0 (zona exterior = sin propagación garantizada)
-        y = torch.zeros_like(y)
-        return x, y
-
-def calculate_accuracy(y_true, y_pred):
-    return accuracy_score(y_true.flatten(), (y_pred > 0.5).flatten())
-
-def calculate_f1(y_true, y_pred):
-    return f1_score(y_true.flatten(), (y_pred > 0.5).flatten())
-
-def calculate_iou(y_true, y_pred):
-    # Intersection over Union for binary segmentation
-    preds = (y_pred > 0.5).float()
-    intersection = (preds * y_true).sum()
-    union = preds.sum() + y_true.sum() - intersection
-    return (intersection + 1e-6) / (union + 1e-6)
-import src.config as config  # Importar config centralizada
-
-# Configuración básica
-def parse_args():
-    parser = argparse.ArgumentParser(description="Entrenar Modelo de Propagación de Fuego")
-    parser.add_argument("--epochs", type=int, default=20)
-    parser.add_argument("--batch_size", type=int, default=8)
-    parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--split_strategy", type=str, default="temporal", choices=["temporal", "spatial"])
-    parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
-    parser.add_argument("--num_workers", type=int, default=0, help="Número de workers para DataLoader (0 para evitar hangs en macOS)")
-    parser.add_argument("--crop_size", type=int, default=224, help="Tamaño del recorte centrado en el fuego")
-    return parser.parse_args()
+            x[:, [IDX_SE, IDX_SW]] = x[:, [IDX_SW, IDX_SE]]
+        return (x - self.media) / self.desv, y, m
 
 
+def tensores_de_normalizacion(stats):
+    faltan = [c for c in SPREAD_FEATURES if c not in stats]
+    if faltan:
+        raise KeyError(f"spread_stats.json no cubre {faltan}")
+    media = [stats[c]["mean"] for c in SPREAD_FEATURES] + [0.0]   # fire_state binario
+    desv = [stats[c]["std"] for c in SPREAD_FEATURES] + [1.0]
+    forma = (1, len(CANALES), 1, 1)
+    return (torch.tensor(media, dtype=torch.float32).view(forma),
+            torch.tensor(desv, dtype=torch.float32).view(forma))
 
-# --- NORMALIZACIÓN (stats centralizadas en data/processed/spread_stats.json) ---
-STATS = load_default_stats()
 
-def normalize_batch(x):
-    """Normaliza batch (B, T, C, H, W) usando stats centralizadas."""
-    mean_t, std_t = build_normalization_tensors(
-        CHANNELS, STATS, include_fire_state=True, device=x.device
-    )
-    return (x - mean_t) / std_t
-
-def train_epoch(model, loader, criterion, optimizer, device):
-    model.train()
-    total_loss = 0
-    total_iou = 0
-    
-    progress_bar = tqdm(loader, desc="Training")
-    for x, y in progress_bar:
-        x, y = x.to(device), y.to(device)
-        
-        # ⚡ NORMALIZACIÓN
-        x = normalize_batch(x)
-        
-        optimizer.zero_grad()
-        outputs = model(x)
-        
-        # RobustFireSpreadModel devuelve un dict
-        if isinstance(outputs, dict):
-            pred = outputs['spread_probability']
-        else:
-            pred = outputs
-        
-        # Output shape might be (B, 1, H, W) or (B, H, W)
-        # Ensure compatibility
-        if pred.shape != y.shape:
-            pred = pred.view_as(y)
-            
-        loss = criterion(pred, y)
-        loss.backward()
-        optimizer.step()
-        
-        total_loss += loss.item()
-        
-        # Metrics
-        with torch.no_grad():
-            iou = calculate_iou(y, pred)
-            total_iou += iou
-            pmean = pred.mean().item()
-            pmax = pred.max().item()
-            tsum = y.sum().item()
-            
-        progress_bar.set_postfix(
-            loss=f"{loss.item():.3f}", 
-            iou=f"{iou:.3f}", 
-            pmax=f"{pmax:.3f}",
-            tsum=f"{tsum:.0f}"
-        )
-        
-    avg_loss = total_loss / len(loader)
-    avg_iou = total_iou / len(loader)
-    return avg_loss, avg_iou
-
-def validate(model, loader, criterion, device):
-    model.eval()
-    total_loss = 0
-    total_iou = 0
-    
+def evaluar(modelo, cargador, dispositivo):
+    """AUPRC agrupado sobre las celdas evaluables, y las probabilidades crudas."""
+    modelo.eval()
+    Y, P, M = [], [], []
     with torch.no_grad():
-        for x, y in loader:
-            x, y = x.to(device), y.to(device)
-            x = normalize_batch(x)
-            outputs = model(x)
-            
-            if isinstance(outputs, dict):
-                pred = outputs['spread_probability']
-            else:
-                pred = outputs
-            
-            if pred.shape != y.shape:
-                pred = pred.view_as(y)
-                
-            loss = criterion(pred, y)
-            total_loss += loss.item()
-            total_iou += calculate_iou(y, pred)
-            
-    avg_loss = total_loss / len(loader)
-    avg_iou = total_iou / len(loader)
-    return avg_loss, avg_iou
+        for x, y, m in cargador:
+            logit = modelo(x.to(dispositivo))["spread_probability"].cpu()
+            Y.append(y[:, 0].numpy().astype(bool))
+            P.append(torch.sigmoid(logit)[:, 0].numpy())
+            M.append(m[:, 0].numpy().astype(bool))
+    Y = np.concatenate(Y); P = np.concatenate(P); M = np.concatenate(M)
+    return auprc_agrupado(list(Y), list(P), list(M)), Y, P, M
+
+
+def umbral_por_f1(y, p, m):
+    """Se elige UNA vez, en validacion, sobre el modelo ya seleccionado."""
+    yv, pv = y[m], p[m]
+    mejor, mejor_u = -1.0, 0.5
+    for u in np.quantile(pv, np.linspace(0.90, 0.9999, 60)):
+        pred = pv >= u
+        tp = int((pred & yv).sum()); fp = int((pred & ~yv).sum()); fn = int((~pred & yv).sum())
+        f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.0
+        if f1 > mejor:
+            mejor, mejor_u = f1, float(u)
+    return mejor_u, mejor
 
 
 def main():
-    args = parse_args()
-    device = torch.device(args.device)
-    print(f"🚀 Iniciando entrenamiento en {device}")
-    
-    # 1. Cargar Datacube (YA NO ES NECESARIO con parches)
-    # import xarray as xr
-    # datacube = xr.open_dataset(config.DATACUBE_PATH) 
-    
-    # 3. Datasets & Loaders
-    from src.data.dataset_patch import PatchDataset
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--datos", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
+    ap.add_argument("--epocas", type=int, default=30)
+    ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--hidden", type=int, nargs="+", default=[32, 64])
+    ap.add_argument("--paciencia", type=int, default=8)
+    ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"))
+    ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
+    args = ap.parse_args()
 
-    print("📦 Cargando Datasets desde parches pre-generados (.pt)...")
+    torch.manual_seed(42)
+    np.random.default_rng(42)
+    dispositivo = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    print(f"🚀 propagacion en {dispositivo} | hidden={args.hidden}")
 
-    # Auto-detectar si existe el nuevo dataset spread_32_all (pos+neg, ya en 32×32)
-    from pathlib import Path as _Path
-    from torch.utils.data import WeightedRandomSampler
-    base_all  = "data/processed/patches/spread_32_all"
-    base_orig = "data/processed/patches/spread_224_fires_only"
+    stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
+    media, desv = tensores_de_normalizacion(stats)
 
-    if _Path(f"{base_all}/train").exists() and len(list(_Path(f"{base_all}/train").glob("*.pt"))) > 10:
-        # ─— Nuevo dataset: 32×32, pos+neg, sin cropping adicional ──
-        print("📂 Usando spread_32_all (pos+neg, 32×32 pre-guardado)")
-        train_dir = f"{base_all}/train"
-        val_dir   = f"{base_all}/val"
+    base = Path(args.datos)
+    tr = MuestrasSpread(base / "train", media, desv, espejo=True)
+    va = MuestrasSpread(base / "val", media, desv)
+    print(f"📦 train {len(tr)} (espejo x2) | val {len(va)}")
 
-        # Augmentación manual (los patches ya son 32×32, rotar/flip sin crop adicional)
-        class AugmentOnly:
-            """Como RandomAugment pero sin CenterCrop (patches ya son 32×32)."""
-            def __call__(self, x, y):
-                import random
-                op = random.randint(0, 7)
-                if op == 0: pass
-                elif op == 1:
-                    x = torch.rot90(x,1,[2,3]); y = torch.rot90(y,1,[1,2])
-                    x[:,IDX_U], x[:,IDX_V] = -x[:,IDX_V].clone(), x[:,IDX_U].clone()
-                elif op == 2:
-                    x = torch.rot90(x,2,[2,3]); y = torch.rot90(y,2,[1,2])
-                    x[:,IDX_U] = -x[:,IDX_U]; x[:,IDX_V] = -x[:,IDX_V]
-                elif op == 3:
-                    x = torch.rot90(x,3,[2,3]); y = torch.rot90(y,3,[1,2])
-                    x[:,IDX_U], x[:,IDX_V] = x[:,IDX_V].clone(), -x[:,IDX_U].clone()
-                elif op == 4:
-                    x = torch.flip(x,[3]); y = torch.flip(y,[2])
-                    x[:,IDX_U] = -x[:,IDX_U]
-                elif op == 5:
-                    x = torch.flip(x,[2]); y = torch.flip(y,[1])
-                    x[:,IDX_V] = -x[:,IDX_V]
-                elif op == 6:
-                    x = torch.rot90(torch.flip(x,[3]),1,[2,3])
-                    y = torch.rot90(torch.flip(y,[2]),1,[1,2])
-                    x[:,IDX_U], x[:,IDX_V] = -x[:,IDX_V].clone(), -x[:,IDX_U].clone()
-                elif op == 7:
-                    x = torch.rot90(torch.flip(x,[2]),1,[2,3])
-                    y = torch.rot90(torch.flip(y,[1]),1,[1,2])
-                    x[:,IDX_U], x[:,IDX_V] = x[:,IDX_V].clone(), x[:,IDX_U].clone()
-                return x, y
+    # pos_weight de la prevalencia MEDIDA, no de un alpha elegido a mano.
+    pos = sum(int((y[0].bool() & m[0].bool()).sum()) for _, y, m in tr.items)
+    ev = sum(int(m[0].bool().sum()) for _, _, m in tr.items)
+    peso = (ev - pos) / pos
+    print(f"⚖️  {pos} positivas de {ev} evaluables ({pos/ev*100:.3f} %) -> pos_weight={peso:.1f}")
 
-        train_ds = PatchDataset(train_dir, transform=AugmentOnly())
-        val_ds   = PatchDataset(val_dir,   transform=None)
+    modelo = RobustFireSpreadModel(input_channels=len(CANALES),
+                                   hidden_dims=args.hidden, dropout=0.15).to(dispositivo)
+    print(f"🧠 {sum(p.numel() for p in modelo.parameters() if p.requires_grad):,} parametros")
 
-        # WeightedRandomSampler usando el flag is_positive guardado en cada .pt
-        weights = []
-        for fp in sorted(_Path(train_dir).glob("sample_*_orig.pt")):
-            d = torch.load(fp, weights_only=False)
-            weights.append(7.0 if d.get('is_positive', True) else 1.0)
-        sampler = WeightedRandomSampler(weights, num_samples=len(train_ds), replacement=True)
-        train_loader = DataLoader(train_ds, batch_size=args.batch_size,
-                                  sampler=sampler, num_workers=args.num_workers)
-        n_pos = sum(1 for w in weights if w == 7.0)
-        n_neg = len(weights) - n_pos
-        print(f"🟥 WeightedSampler: {n_pos} pos (w=7) + {n_neg} neg (w=1) en {train_dir}")
+    crit = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(peso, device=dispositivo),
+                                reduction="none")
+    opt = torch.optim.AdamW(modelo.parameters(), lr=args.lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epocas, eta_min=1e-6)
 
-    else:
-        # ─— Dataset original: solo positivos 224×224 → CenterCrop 32×32 on-the-fly ──
-        print("📂 Usando spread_224_fires_only (solo positivos, crop on-the-fly)")
-        train_dir = f"{base_orig}/train"
-        val_dir   = f"{base_orig}/val"
-        train_pos_ds = PatchDataset(train_dir, transform=RandomAugment())
-        val_ds       = PatchDataset(val_dir,   transform=CenterCrop32())
-        train_ds     = train_pos_ds
-        train_loader = DataLoader(train_ds, batch_size=args.batch_size,
-                                  shuffle=True, num_workers=args.num_workers)
-        print(f"✅ Train: {len(train_ds)} muestras | Crop on-the-fly 224→{CROP}px")
+    c_tr = DataLoader(tr, batch_size=args.batch, shuffle=True, num_workers=0)
+    c_va = DataLoader(va, batch_size=args.batch, shuffle=False, num_workers=0)
 
-    val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
+    historial, mejor, mejor_ep, sin_mejora = [], -1.0, -1, 0
+    estado_mejor = None
+    for ep in range(1, args.epocas + 1):
+        modelo.train()
+        t0, perdidas = time.time(), []
+        for x, y, m in c_tr:
+            x, y, m = x.to(dispositivo), y.to(dispositivo), m.to(dispositivo)
+            opt.zero_grad()
+            logit = modelo(x)["spread_probability"]
+            # Solo puntuan las celdas evaluables: las que ya arden y las que
+            # llevan un valor rellenado quedan fuera del gradiente.
+            perdida = (crit(logit, y) * m).sum() / m.sum().clamp(min=1)
+            perdida.backward()
+            torch.nn.utils.clip_grad_norm_(modelo.parameters(), 1.0)
+            opt.step()
+            perdidas.append(perdida.detach().item())
+        sched.step()
 
+        auprc, *_ = evaluar(modelo, c_va, dispositivo)
+        historial.append({"epoca": ep, "perdida": float(np.mean(perdidas)),
+                          "auprc_val": auprc, "lr": opt.param_groups[0]["lr"]})
+        Path(args.historial).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.historial).write_text(json.dumps(historial, indent=2))
 
-    
-    # 4. Modelo
-    print("🧠 Inicializando Modelo RobustFireSpreadModel...")
-    # Input channels: Features + 1 (Fire Mask)
-    in_channels = len(CHANNELS) + 1 
-    
-    # AJUSTE CRÍTICO PARA 16x16:
-    # Usamos solo 2 niveles de profundidad [64, 128]
-    # Nivel 0: 16x16
-    # Nivel 1: 8x8 (Bottleneck)
-    # Si usáramos 3 niveles, bajaría a 4x4 (muy poco detalle espacial sin skip connections)
-    model = RobustFireSpreadModel(input_channels=in_channels, hidden_dims=[64, 128]).to(device)
-    
-    # 5. Optimizador
-    optimizer = optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
-    
-    # --- LOSS FUNCTION (Focal + Dice) ---
-    # BCE ponderada puede hacer que el modelo converja a una constante baja (ej. 0.17).
-    # Focal Loss fuerza al modelo a enfocarse en los ejemplos "difíciles" (los píxeles de fuego minoritarios).
-    
-    class FocalLoss(nn.Module):
-        def __init__(self, alpha=0.9, gamma=2.0):
-            super().__init__()
-            self.alpha = alpha     # Peso para la clase positiva (fuego)
-            self.gamma = gamma     # Factor de focalización
+        marca = ""
+        if auprc > mejor:
+            mejor, mejor_ep, sin_mejora = auprc, ep, 0
+            estado_mejor = {k: v.detach().cpu().clone() for k, v in modelo.state_dict().items()}
+            marca = "  <- mejor"
+        else:
+            sin_mejora += 1
+        print(f"   ep {ep:02d}/{args.epocas}  perdida {np.mean(perdidas):.4f}  "
+              f"AUPRC val {auprc:.5f}  ({time.time()-t0:.0f}s){marca}", flush=True)
+        if sin_mejora >= args.paciencia:
+            print(f"   parada temprana: {args.paciencia} epocas sin mejorar")
+            break
 
-        def forward(self, inputs, targets):
-            inputs = torch.clamp(inputs, 1e-7, 1 - 1e-7)
-            # p_t: Probabilidad asignada a la clase correcta
-            p_t = inputs * targets + (1 - inputs) * (1 - targets)
-            # alpha_t: Factor de peso
-            alpha_t = self.alpha * targets + (1 - self.alpha) * (1 - targets)
-            
-            focal_loss = -alpha_t * (1 - p_t)**self.gamma * torch.log(p_t)
-            return focal_loss.mean()
-            
-    class DiceLoss(nn.Module):
-        def __init__(self, smooth=1):
-            super(DiceLoss, self).__init__()
-            self.smooth = smooth
+    modelo.load_state_dict(estado_mejor)
+    auprc_val, yv, pv, mv = evaluar(modelo, c_va, dispositivo)
+    umbral, f1 = umbral_por_f1(yv, pv, mv)
+    print(f"\n🏁 mejor epoca {mejor_ep} | AUPRC val {auprc_val:.5f} | "
+          f"umbral {umbral:.5f} (F1 val {f1:.4f})")
 
-        def forward(self, inputs, targets):
-            inputs = inputs.view(-1)
-            targets = targets.view(-1)
-            intersection = (inputs * targets).sum()                            
-            dice = 1 - (2.*intersection + self.smooth)/(inputs.sum() + targets.sum() + self.smooth)  
-            return dice
-    
-    class FocalDiceLoss(nn.Module):
-        def __init__(self, alpha=0.9, gamma=2.0):
-            super().__init__()
-            self.focal = FocalLoss(alpha, gamma)
-            self.dice = DiceLoss()
+    sha = guardar_checkpoint(
+        args.salida, model_state_dict=estado_mejor, canales=CANALES, umbral=umbral,
+        temporal_context=3, hidden_dims=args.hidden, radio=16,
+        prevalencia_entrenamiento=pos / ev, auprc_val=auprc_val, epoca=mejor_ep,
+        calibracion=None,
+    )
+    print(f"💾 {args.salida}\n   sha256 {sha}")
 
-        def forward(self, inputs, targets):
-            return self.focal(inputs, targets) + self.dice(inputs, targets)
-
-    criterion = FocalDiceLoss(alpha=0.9, gamma=2.0)
-    print(f"⚖️ Usando Focal Loss (alpha=0.9, gamma=2.0) + Dice Loss")
-    print(f"   -> Mejor balance precision/recall en test.")
-
-
-    
-    # 6. Loop
-    best_val_iou = 0.0
-
-    for epoch in range(args.epochs):
-        print(f"\n🏷️  Epoch {epoch+1}/{args.epochs}")
-
-        train_loss, train_iou = train_epoch(model, train_loader, criterion, optimizer, device)
-        val_loss, val_iou = validate(model, val_loader, criterion, device)
-
-        print(f"   Train Loss: {train_loss:.4f} | IoU: {train_iou:.4f}")
-        print(f"   Val Loss:   {val_loss:.4f} | IoU: {val_iou:.4f}")
-
-
-        
-        # Checkpoint
-        if val_iou > best_val_iou:
-            best_val_iou = val_iou
-            torch.save(model.state_dict(), "models/best_spread_model.pth")
-            print("   💾 Modelo guardado (Mejor IoU)")
-            
-    print("✨ Entrenamiento finalizado.")
 
 if __name__ == "__main__":
     main()
