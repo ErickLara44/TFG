@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Evaluacion en test del modelo de propagacion.
+
+El umbral se LEE del checkpoint. No se busca aqui: reajustarlo sobre el propio
+conjunto que se reporta es el defecto que la Task 5 de ignicion cerro, y el que
+hacia que el F1 de 0,8863 de la v1 midiera lo bien que se mueve un umbral.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src import config
+from src.models.prop import RobustFireSpreadModel
+from src.models.spread_baselines import auprc_agrupado
+from src.models.spread_checkpoint import cargar_checkpoint
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from train_spread import MuestrasSpread, tensores_de_normalizacion
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--checkpoint", default=str(Path("models") / "spread_effis_v1.pth"))
+    ap.add_argument("--datos", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
+    ap.add_argument("--split", default="test")
+    ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "resultados_spread_v2.json"))
+    args = ap.parse_args()
+
+    ck = cargar_checkpoint(args.checkpoint)
+    umbral = ck["umbral"]
+    print(f"📄 {args.checkpoint}")
+    print(f"   canales {ck['n_channels']} | hidden {ck['hidden_dims']} | "
+          f"umbral {umbral:.5f} (leido, no recalculado)")
+
+    stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
+    media, desv = tensores_de_normalizacion(stats)
+    datos = MuestrasSpread(Path(args.datos) / args.split, media, desv)
+    cargador = DataLoader(datos, batch_size=16, shuffle=False)
+
+    disp = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    modelo = RobustFireSpreadModel(input_channels=ck["n_channels"],
+                                   hidden_dims=ck["hidden_dims"]).to(disp)
+    modelo.load_state_dict(ck["model_state_dict"])
+    modelo.eval()
+
+    Y, P, M = [], [], []
+    with torch.no_grad():
+        for x, y, m in cargador:
+            logit = modelo(x.to(disp))["spread_probability"].cpu()
+            Y.append(y[:, 0].numpy().astype(bool))
+            P.append(torch.sigmoid(logit)[:, 0].numpy())
+            M.append(m[:, 0].numpy().astype(bool))
+    Y = np.concatenate(Y); P = np.concatenate(P); M = np.concatenate(M)
+
+    auprc = auprc_agrupado(list(Y), list(P), list(M))
+    yv, pv = Y[M], P[M]
+    pred = pv >= umbral
+    tp = int((pred & yv).sum()); fp = int((pred & ~yv).sum())
+    fn = int((~pred & yv).sum()); tn = int((~pred & ~yv).sum())
+    prec = tp / (tp + fp) if tp + fp else float("nan")
+    rec = tp / (tp + fn) if tp + fn else float("nan")
+    f1 = 2 * prec * rec / (prec + rec) if tp else 0.0
+    iou = tp / (tp + fp + fn) if (tp + fp + fn) else float("nan")
+
+    linea = json.loads((config.OUTPUTS_DIR / "baselines_spread.json").read_text())
+    res = {
+        "checkpoint": args.checkpoint, "sha256": ck.get("sha256"), "split": args.split,
+        "umbral_leido_del_checkpoint": umbral,
+        "celdas_evaluables": int(M.sum()), "positivas": int(yv.sum()),
+        "prevalencia": float(yv.mean()),
+        "auprc": auprc, "precision": prec, "recall": rec, "f1": f1, "iou": iou,
+        "tp": tp, "fp": fp, "fn": fn, "tn": tn,
+        "lineas_base": {k: linea[k][args.split] for k in
+                        ("quemar_lo_detectado", "dilatacion_calibrada", "logistica_por_pixel")},
+    }
+    Path(args.out).write_text(json.dumps(res, indent=2))
+
+    print(f"\n{'':28s}{'AUPRC':>10s}")
+    print(f"{'quemar lo detectado':28s}{res['lineas_base']['quemar_lo_detectado']:10.5f}")
+    print(f"{'dilatacion calibrada':28s}{res['lineas_base']['dilatacion_calibrada']:10.5f}")
+    print(f"{'logistica por pixel':28s}{res['lineas_base']['logistica_por_pixel']:10.5f}")
+    print(f"{'ConvLSTM (este modelo)':28s}{auprc:10.5f}")
+    print(f"\nal umbral {umbral:.5f}: precision {prec:.4f}  recall {rec:.4f}  "
+          f"F1 {f1:.4f}  IoU {iou:.4f}")
+    print(f"  TP {tp} | FP {fp} | FN {fn} | TN {tn}")
+    print(f"\n✅ {args.out}")
+
+
+if __name__ == "__main__":
+    main()

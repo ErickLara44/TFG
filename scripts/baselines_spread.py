@@ -45,7 +45,12 @@ def cargar(split: str, base: Path):
 
 
 def rasgos(x, fuego):
-    """Distancia, alineacion con el viento y las variables del pixel.
+    """Distancia, geometria local del frente, viento y variables del pixel.
+
+    Los tres rasgos de vecindad (cuantas celdas arden en 3x3, 5x5 y 7x7) se
+    anyadieron despues de ver a la ConvLSTM sacarle 5x a una version que solo
+    tenia distancia: sin ellos la logistica no ve la forma del frente, y ganarle
+    a un rival ciego no demuestra nada. Con ellos la comparacion es honesta.
 
     El signo de la alineacion no se afirma: la logistica ajusta su coeficiente y
     el que salga es el que dicen los datos.
@@ -58,8 +63,13 @@ def rasgos(x, fuego):
     norma[norma == 0] = 1.0
     hoy = x[-1]
     alin = (hoy[WIND_U] * (dx / norma) + hoy[WIND_V] * (dy / norma))
+    f = fuego.astype(np.float32)
+    v3 = ndimage.uniform_filter(f, size=3, mode="constant") * 9.0
+    v5 = ndimage.uniform_filter(f, size=5, mode="constant") * 25.0
+    v7 = ndimage.uniform_filter(f, size=7, mode="constant") * 49.0
     return np.stack([
         dist.astype(np.float32), alin.astype(np.float32),
+        v3.astype(np.float32), v5.astype(np.float32), v7.astype(np.float32),
         hoy[SLOPE], hoy[FWI], hoy[CLC_FOREST] + hoy[CLC_SCRUB],
         hoy[NDVI], hoy[WS_MAX],
     ], axis=-1)
