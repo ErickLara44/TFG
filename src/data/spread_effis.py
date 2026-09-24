@@ -307,3 +307,37 @@ def pendientes(muestras: list, directorio) -> list:
     d = Path(directorio)
     hay = {p.name for p in d.glob("fuego_*.pt")} if d.exists() else set()
     return [m for m in muestras if nombre_de_fichero(m["fire_id"]) not in hay]
+
+
+def resumen_de_disco(salida) -> dict:
+    """Cuenta lo que hay EN DISCO, no lo que produjo esta corrida.
+
+    Con reanudacion las dos cosas no coinciden, y un manifiesto que suma lo de
+    una corrida mientras cuenta los ficheros de todas declara mal su alcance.
+    """
+    import torch
+    from pathlib import Path
+
+    salida = Path(salida)
+    ficheros, rellenadas, fracciones = {}, 0, []
+    for split in ("train", "val", "test"):
+        fs = sorted((salida / split).glob("fuego_*.pt")) if (salida / split).exists() else []
+        ficheros[split] = len(fs)
+        for f in fs:
+            d = torch.load(f, weights_only=False)
+            rellenadas += int(d["rellenadas"])
+            fracciones.append(float(d["fraccion_rellenada"]))
+
+    fr = np.array(fracciones) if fracciones else np.zeros(1)
+    return {
+        "ficheros_por_split": ficheros,
+        "muestras": int(sum(ficheros.values())),
+        "celdas_rellenadas": int(rellenadas),
+        "muestras_sin_huecos": int((fr == 0).sum()) if fracciones else 0,
+        "fraccion_rellenada": {
+            "p50": float(np.percentile(fr, 50)),
+            "p90": float(np.percentile(fr, 90)),
+            "p99": float(np.percentile(fr, 99)),
+            "max": float(fr.max()),
+        },
+    }

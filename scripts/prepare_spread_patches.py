@@ -34,6 +34,7 @@ from src.data.spread_effis import (
     construir_muestra,
     nombre_de_fichero,
     pendientes,
+    resumen_de_disco,
 )
 
 BLOQUE = 781   # troceado temporal del netCDF: leer fuera de orden lo multiplica
@@ -148,7 +149,11 @@ def main():
             resto = (len(por_hacer) - hecho) * (time.time() - t_ini) / hecho
             print(f"   {hecho}/{len(por_hacer)}  quedan ~{resto/60:.0f} min", flush=True)
 
-    cuenta = {s: len(list((salida / s).glob("fuego_*.pt"))) for s in ("train", "val", "test")}
+    # El resumen se lee del disco: con reanudacion, lo que produjo esta corrida
+    # y lo que hay guardado no son lo mismo.
+    print("\n📋 leyendo el disco para el manifiesto...")
+    resumen = resumen_de_disco(salida)
+    cuenta = resumen["ficheros_por_split"]
     manifiesto = {
         "fecha": pd.Timestamp.now().isoformat(timespec="seconds"),
         "commit": _commit(),
@@ -160,21 +165,19 @@ def main():
         "muestras_utilizables": len(muestras),
         "descartes_del_indice": descartes,
         "abortadas_por_relleno": abortadas,
-        "celdas_rellenadas": rellenadas_tot,
-        "max_rellenadas_en_una_muestra": max_rellenadas,
-        "fraccion_rellenada": {
-            "sin_huecos": int(sum(1 for f in fracciones if f == 0)),
-            "p50": float(np.percentile(fracciones, 50)) if fracciones else 0.0,
-            "p90": float(np.percentile(fracciones, 90)) if fracciones else 0.0,
-            "p99": float(np.percentile(fracciones, 99)) if fracciones else 0.0,
-            "max": float(max(fracciones)) if fracciones else 0.0,
-        },
+        "generadas_en_esta_corrida": len(por_hacer) - len(abortadas),
+        # Todo lo que sigue describe el DISCO, no esta corrida.
+        "muestras": resumen["muestras"],
         "ficheros_por_split": cuenta,
+        "celdas_rellenadas": resumen["celdas_rellenadas"],
+        "muestras_sin_huecos": resumen["muestras_sin_huecos"],
+        "fraccion_rellenada": resumen["fraccion_rellenada"],
     }
     (salida / "manifiesto.json").write_text(json.dumps(manifiesto, indent=2, ensure_ascii=False))
 
     print(f"\n✅ {sum(cuenta.values())} muestras en disco: {cuenta}")
-    print(f"   celdas rellenadas : {rellenadas_tot} (maximo en una muestra: {max_rellenadas})")
+    print(f"   celdas rellenadas : {resumen['celdas_rellenadas']} en disco "
+          f"(sin huecos: {resumen['muestras_sin_huecos']} muestras)")
     print(f"   abortadas         : {len(abortadas)}")
     print(f"   manifiesto        : {salida / 'manifiesto.json'}")
 

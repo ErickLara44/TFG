@@ -475,3 +475,27 @@ def test_una_ventana_que_se_sale_del_raster_se_descarta_y_se_cuenta():
 
     assert [x["fire_id"] for x in muestras] == [1]
     assert descartes["fuera_del_raster"] == 1
+
+
+def test_el_resumen_del_manifiesto_sale_del_disco_no_de_la_corrida(tmp_path):
+    """El manifiesto de la primera corrida declaraba mal su propio alcance.
+
+    `celdas_rellenadas` acumulaba durante la corrida mientras `ficheros_por_split`
+    contaba el disco, asi que tras reanudar el manifiesto mezclaba las 2631
+    muestras de la segunda corrida con las 3496 que habia en disco. Un manifiesto
+    cuyo alcance no es el que dice sirve de poco en una auditoria.
+    """
+    import torch
+    from src.data.spread_effis import resumen_de_disco
+
+    for split, ids, rell in (("train", (1, 2), (0, 10)), ("val", (3,), (5,))):
+        (tmp_path / split).mkdir()
+        for fid, r in zip(ids, rell):
+            torch.save({"rellenadas": r, "fraccion_rellenada": r / 100.0},
+                       tmp_path / split / f"fuego_{fid:06d}.pt")
+
+    r = resumen_de_disco(tmp_path)
+
+    assert r["ficheros_por_split"] == {"train": 2, "val": 1, "test": 0}
+    assert r["celdas_rellenadas"] == 15, "suma lo que hay EN DISCO, no lo de esta corrida"
+    assert r["muestras_sin_huecos"] == 1
