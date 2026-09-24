@@ -122,35 +122,24 @@ async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     }
 
 def get_spread_model():
-    global __spread_model
-    if __spread_model is None:
-        try:
-            model_path = Path(__file__).resolve().parents[2] / "models" / "best_convlstm_v4_spread.pth"
-            if model_path.exists():
-                print(f"Loading ConvLSTM Spread model from {model_path}")
-                from src.models.prop import RobustFireSpreadModel
+    """RETIRADO. Ver docs/auditoria_propagacion.md (auditoria del 23/09/2026).
 
-                # NOTE: hardcoded 12 channels para modelos v4 legacy.
-                # Cuando se retrenee con DEFAULT_FEATURE_VARS (29+1=30 ch),
-                # cambiar a: input_channels=len(DEFAULT_FEATURE_VARS) + 1
-                # (requiere extender src/api/data_fetcher.py para cargar las 18 vars nuevas).
-                model = RobustFireSpreadModel(input_channels=12, hidden_dims=[64, 128])
-                
-                checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
-                if isinstance(checkpoint, dict) and 'model_state_dict' in checkpoint:
-                    model.load_state_dict(checkpoint['model_state_dict'])
-                else:
-                    model.load_state_dict(checkpoint)
-                
-                model.eval()
-                __spread_model = model
-            else:
-                print(f"Warning: Spread Model not found at {model_path}.")
-                __spread_model = "DUMMY"
-        except Exception as e:
-            print(f"Error loading spread model: {e}")
-            __spread_model = "DUMMY"
-    return __spread_model
+    Antes cargaba models/best_convlstm_v4_spread.pth dentro de un
+    `except Exception` que asignaba `__spread_model = "DUMMY"`, de modo que un
+    fallo de carga se convertia en un modelo falso que seguia respondiendo.
+    """
+    raise RuntimeError(
+        "El endpoint de propagacion esta retirado. El checkpoint que servia, "
+        "best_convlstm_v4_spread.pth, pierde contra copiar el fuego del dia "
+        "anterior: IoU 0,2695 frente a 0,5523 de la persistencia sobre el "
+        "dominio que documenta resultados_spread_v1.md. Ademas recibia el "
+        "vector viento girado 180 grados, una normalizacion que no coincide en "
+        "ninguna variable con la medida del proyecto, y un fire_state "
+        "fabricado. Vuelve a habilitarse cuando un modelo bata a su linea base "
+        "(AUPRC 0,1057 en test, outputs/baselines_spread.json). "
+        "El detalle esta en docs/auditoria_propagacion.md."
+    )
+
 
 async def predict_spread(tensor_np: np.ndarray, features: dict) -> dict:
     """
@@ -160,9 +149,10 @@ async def predict_spread(tensor_np: np.ndarray, features: dict) -> dict:
     if "error" in features:
         return {"error": features["error"]}
 
+    # get_spread_model lanza: la propagacion esta retirada y el error debe
+    # llegar al llamante, no convertirse en un dict indistinguible de un fallo
+    # de red.
     model = get_spread_model()
-    if model == "DUMMY" or model is None:
-        return {"error": "Spread model not loaded. Weights may be missing."}
         
     try:
         device = next(model.parameters()).device

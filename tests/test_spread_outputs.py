@@ -91,3 +91,23 @@ def test_el_checkpoint_en_produccion_sigue_cargando(model):
     checkpoint = torch.load(LEGACY_CHECKPOINT, map_location="cpu", weights_only=False)
     state = checkpoint.get("model_state_dict", checkpoint) if isinstance(checkpoint, dict) else checkpoint
     model.load_state_dict(state)  # strict=True por defecto: si sobra o falta una clave, falla
+
+
+def test_la_cabeza_devuelve_logits_no_probabilidades(model):
+    """Permite BCEWithLogits, que es estable y admite pos_weight.
+
+    El sexto entrenador aplicaba `nn.BCELoss` sobre una salida que ya habia
+    pasado por Sigmoid, sin ninguna ponderacion de clase. Con una prevalencia
+    medida del 0,227 %, una BCE sin pesos colapsa a predecir cero.
+
+    Sigmoid no tiene parametros, asi que los checkpoints heredados siguen
+    cargando; lo que ya no se puede es umbralizar su salida a 0,5 sin pasarla
+    antes por la sigmoide.
+    """
+    model.eval()
+    with torch.no_grad():
+        salida = model(torch.randn(4, 3, LEGACY_CHANNELS, 32, 32) * 20)
+    p = salida["spread_probability"]
+    assert p.min() < 0.0 or p.max() > 1.0, (
+        "la salida sigue acotada en [0, 1]: la cabeza conserva su Sigmoid"
+    )

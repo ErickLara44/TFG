@@ -233,12 +233,22 @@ class RobustFireSpreadModel(nn.Module):
         # 5. Cabezas de predicción múltiple
         final_channels = hidden_dims[0]
         
-        # Cabeza principal: probabilidad de propagación
+        # Cabeza principal: LOGIT de propagacion, no probabilidad.
+        #
+        # Termino en Sigmoid hasta la auditoria del 24/09/2026. El sexto
+        # entrenador le aplicaba nn.BCELoss encima, que es inestable y no admite
+        # pos_weight; con la prevalencia medida (0,227 %) una BCE sin pesos
+        # colapsa a predecir cero. Devolviendo logits se puede usar
+        # BCEWithLogitsLoss(pos_weight=...), y la sigmoide se aplica al evaluar
+        # y al servir, junto con la calibracion.
+        #
+        # Sigmoid no tiene parametros, asi que los checkpoints heredados siguen
+        # cargando con strict=True. Lo que ya NO vale es umbralizar esta salida
+        # a 0,5: antes hay que pasarla por la sigmoide.
         self.spread_head = nn.Sequential(
             nn.Conv2d(final_channels, final_channels//2, 3, padding=1),
             nn.ReLU(inplace=True),
             nn.Conv2d(final_channels//2, 1, 1),
-            nn.Sigmoid()
         )
         
         # Cabeza de intensidad: NO SE ENTRENA EN NINGUN SITIO.
