@@ -2,14 +2,29 @@
 
 Dos colecciones, porque hacen falta las dos:
   - derived-era5-land-daily-statistics: las agregaciones diarias ya hechas.
-  - reanalysis-era5-land (horaria): lo que necesita la hora concreta, es decir
-    las componentes u/v del viento y el punto de rocio.
+    El catalogo del CDS dice, textualmente, que las variables acumuladas
+    (precipitacion, escorrentia...) se omiten de esta coleccion: nunca puede
+    dar total_precipitation.
+  - reanalysis-era5-land (horaria): lo que necesita la hora concreta -- las
+    componentes u/v del viento, el punto de rocio -- y tambien la
+    precipitacion, que solo existe aqui.
+
+ERA5-Land acumula las variables acumuladas (total_precipitation incluida)
+desde las 00 UTC: el valor de un paso horario es lo acumulado hasta esa hora,
+no la lluvia caida en esa hora sola. El total diario correcto es el valor
+acumulado en el ultimo paso del dia, NUNCA la suma de los pasos horarios --
+sumarlos cuenta la misma agua varias veces y multiplica la lluvia real. En un
+modelo de incendios la lluvia es la senal mas fuerte hacia "no hay fuego":
+inflarla no es un error cosmetico.
 """
 from __future__ import annotations
 
 import calendar
 import datetime
+import zoneinfo
 from pathlib import Path
+
+from src.ingesta.era5_derivadas import HUSO_AGREGACION
 
 COLECCION_DIARIA = "derived-era5-land-daily-statistics"
 COLECCION_HORARIA = "reanalysis-era5-land"
@@ -23,18 +38,31 @@ COBERTURA_MINIMA = datetime.date(1950, 1, 1)
 VARIABLES_DIARIAS = [
     "2m_temperature",
     "surface_pressure",
-    "total_precipitation",
 ]
 VARIABLES_HORARIAS = [
     "2m_temperature",
     "2m_dewpoint_temperature",
     "10m_u_component_of_wind",
     "10m_v_component_of_wind",
+    "total_precipitation",
 ]
 
 
 def _dias_del_mes(anyo: int, mes: int) -> list[str]:
     return [f"{d:02d}" for d in range(1, calendar.monthrange(anyo, mes)[1] + 1)]
+
+
+def _time_zone_cds(huso: str) -> str:
+    """Formato "utc+HH:MM" que exige el CDS, derivado de HUSO_AGREGACION.
+
+    No se repite el literal a mano: si el huso de agregacion cambiase, este
+    valor se mueve con el en vez de divergir en silencio.
+    """
+    referencia = datetime.datetime(2025, 1, 1, tzinfo=zoneinfo.ZoneInfo(huso))
+    offset_minutos = int(referencia.utcoffset().total_seconds() // 60)
+    signo = "+" if offset_minutos >= 0 else "-"
+    horas, minutos = divmod(abs(offset_minutos), 60)
+    return f"utc{signo}{horas:02d}:{minutos:02d}"
 
 
 def peticion_diaria(anyo: int, mes: int) -> dict:
@@ -44,7 +72,7 @@ def peticion_diaria(anyo: int, mes: int) -> dict:
         "month": f"{mes:02d}",
         "day": _dias_del_mes(anyo, mes),
         "daily_statistic": ["daily_mean", "daily_maximum", "daily_minimum"],
-        "time_zone": "utc+00:00",
+        "time_zone": _time_zone_cds(HUSO_AGREGACION),
         "frequency": "1_hourly",
         "area": RECUADRO_IBERIA,
         "data_format": "netcdf",
@@ -86,6 +114,27 @@ def cobertura_disponible(coleccion: str = COLECCION_DIARIA,
             datetime.date.fromisoformat(fin[:10]))
 
 
+def _descargar_a_temporal(coleccion: str, peticion: dict, destino: Path, cliente) -> None:
+    """Descarga a un temporal y renombra al destino final solo si va bien.
+
+    `cliente.retrieve` vuelca el stream directamente sobre la ruta que se le
+    pasa, sin fichero .part ni rename atomico (cdsapi 0.7.7 ->
+    ecmwf-datastores-client -> multiurl). Si esa ruta fuese el destino final,
+    un corte a mitad -- el disco externo se desmonta, ya mato una corrida de
+    11 horas -- dejaria un .nc truncado justo donde `Path.exists()` mira, y la
+    reanudacion lo daria por bueno sin volver a pedirlo. Escribiendo al
+    temporal, el destino final solo existe cuando esta completo: un rename
+    POSIX es atomico.
+    """
+    temporal = destino.with_suffix(destino.suffix + ".tmp")
+    try:
+        cliente.retrieve(coleccion, peticion, str(temporal))
+    except BaseException:
+        temporal.unlink(missing_ok=True)
+        raise
+    temporal.replace(destino)
+
+
 def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
                   ultimo_dia: datetime.date) -> Path:
     """Descarga un mes si no esta ya en disco. Devuelve la ruta del diario.
@@ -107,7 +156,7 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     horario = destino / f"era5land_horario_{anyo}{mes:02d}.nc"
 
     if not diario.exists():
-        cliente.retrieve(COLECCION_DIARIA, peticion_diaria(anyo, mes), str(diario))
+        _descargar_a_temporal(COLECCION_DIARIA, peticion_diaria(anyo, mes), diario, cliente)
     if not horario.exists():
-        cliente.retrieve(COLECCION_HORARIA, peticion_horaria(anyo, mes), str(horario))
+        _descargar_a_temporal(COLECCION_HORARIA, peticion_horaria(anyo, mes), horario, cliente)
     return diario
