@@ -40,20 +40,32 @@ def escribir_mes_atomico(ds, ruta) -> Path:
     return ruta
 
 
-def contrato_de_variables(ds_nuevo, ds_referencia) -> list[str]:
-    """Discrepancias de nombre, dimensiones o dtype. Lista vacia = contrato cumplido."""
+def contrato_de_variables_producidas(ds_nuevo, ds_referencia) -> list[str]:
+    """Discrepancias entre lo que `ds_nuevo` produce y como lo lee el cubo original.
+
+    Recorre las variables de `ds_nuevo`, no las de `ds_referencia`: el cubo
+    original tiene 261 variables y este solo produce 18 dinamicas mas las
+    estaticas, asi que recorrer la referencia marcaria como "falta" mas de 240
+    variables que este cubo nunca pretende producir, en cada mes. Que las 18
+    dinamicas esten todas ya lo garantiza `ensamblar_mes` (lanza si falta
+    alguna); el trabajo de este contrato es mas estrecho y deliberadamente no
+    simetrico: que cada variable que SI se escribe se lea igual que en el cubo
+    original -- mismo nombre, mismas dimensiones, mismo dtype -- porque
+    `scripts/precompute_data.py` abre DATACUBE_PATH y lee por nombre. Una
+    variable presente solo en la referencia no es un hallazgo de este contrato.
+    """
     problemas: list[str] = []
-    for nombre, var in ds_referencia.data_vars.items():
-        if nombre not in ds_nuevo.data_vars:
-            problemas.append(f"falta la variable {nombre}")
+    for nombre, nueva in ds_nuevo.data_vars.items():
+        if nombre not in ds_referencia.data_vars:
+            problemas.append(f"{nombre}: no existe en el cubo de referencia")
             continue
-        nueva = ds_nuevo[nombre]
-        if tuple(nueva.dims) != tuple(var.dims):
+        original = ds_referencia[nombre]
+        if tuple(nueva.dims) != tuple(original.dims):
             problemas.append(
-                f"{nombre}: dims {tuple(nueva.dims)} en vez de {tuple(var.dims)}")
-        if nueva.dtype != var.dtype:
+                f"{nombre}: dims {tuple(nueva.dims)} en vez de {tuple(original.dims)}")
+        if nueva.dtype != original.dtype:
             problemas.append(
-                f"{nombre}: dtype {nueva.dtype} en vez de {var.dtype}")
+                f"{nombre}: dtype {nueva.dtype} en vez de {original.dtype}")
     return problemas
 
 

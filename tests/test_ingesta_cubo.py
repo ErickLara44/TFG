@@ -14,7 +14,17 @@ simultaneas del mismo mes se borren el temporal la una a la otra y, como
 `Path.replace` renombra por ruta y no por descriptor, promuevan al destino el
 fichero de la que termine ultima, quiza parcial. El temporal aqui incorpora el
 pid para que dos procesos nunca compartan ruta.
+
+Cuarto defecto, encontrado en la revision de esta misma tarea: el contrato
+original recorria las variables de la REFERENCIA (el cubo viejo, 261
+variables) y marcaba como "falta" cualquiera que este cubo (18 dinamicas mas
+estaticas) no produce por diseno. Cableado asi, cada mes habria reportado mas
+de 240 "hallazgos" falsos, enterrando cualquier discrepancia real. El contrato
+recorre ahora las variables que el cubo NUEVO produce y comprueba como se leen
+contra la referencia; una variable que solo existe en la referencia no es un
+hallazgo.
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +34,7 @@ import xarray as xr
 
 from src.features import CALENDAR_FEATURES, IGNITION_FEATURES, SPREAD_FEATURES, REGISTRY, Kind
 from src.ingesta.cubo import (
-    VARIABLES_DINAMICAS, contrato_de_variables, escribir_mes_atomico,
+    VARIABLES_DINAMICAS, contrato_de_variables_producidas, escribir_mes_atomico,
 )
 
 
@@ -97,32 +107,58 @@ def test_el_temporal_incluye_el_pid_y_no_lo_comparten_dos_procesos(tmp_path, mon
     assert temporal_pid_a != temporal_pid_b
 
 
-def test_el_contrato_detecta_un_nombre_cambiado():
+def test_el_contrato_detecta_una_variable_producida_con_otro_nombre():
+    """Si el pipeline nuevo escribe una variable bajo un nombre distinto al que
+    lee `scripts/precompute_data.py` (p.ej. "ndvi" en vez de "NDVI"), esa
+    variable no aparece tal cual en la referencia y el contrato debe decirlo,
+    en vez de dejarla pasar por no estar contemplada como "ausencia".
+    """
     referencia = xr.Dataset({"NDVI": ("time", np.array([0.5], dtype=np.float32))},
                             coords={"time": pd.to_datetime(["2025-07-01"])})
     nuevo = xr.Dataset({"ndvi": ("time", np.array([0.5], dtype=np.float32))},
                        coords={"time": pd.to_datetime(["2025-07-01"])})
 
-    problemas = contrato_de_variables(nuevo, referencia)
+    problemas = contrato_de_variables_producidas(nuevo, referencia)
 
-    assert any("NDVI" in p for p in problemas)
+    assert any("ndvi" in p for p in problemas)
 
 
 def test_el_contrato_detecta_un_dtype_cambiado():
+    """Una variable que el nuevo cubo SI produce, con un dtype distinto al de
+    la referencia, tiene que aparecer como hallazgo: es justo lo que rompe a
+    `scripts/precompute_data.py` horas despues y lejos de la causa.
+    """
     referencia = xr.Dataset({"NDVI": ("time", np.array([0.5], dtype=np.float32))},
                             coords={"time": pd.to_datetime(["2025-07-01"])})
     nuevo = xr.Dataset({"NDVI": ("time", np.array([0.5], dtype=np.float64))},
                        coords={"time": pd.to_datetime(["2025-07-01"])})
 
-    problemas = contrato_de_variables(nuevo, referencia)
+    problemas = contrato_de_variables_producidas(nuevo, referencia)
 
-    assert any("dtype" in p for p in problemas)
+    assert any("NDVI" in p and "dtype" in p for p in problemas)
 
 
 def test_el_contrato_no_se_queja_cuando_todo_cuadra():
     ds = xr.Dataset({"NDVI": ("time", np.array([0.5], dtype=np.float32))},
                     coords={"time": pd.to_datetime(["2025-07-01"])})
-    assert contrato_de_variables(ds, ds) == []
+    assert contrato_de_variables_producidas(ds, ds) == []
+
+
+def test_el_contrato_no_marca_una_variable_que_solo_existe_en_la_referencia():
+    """Defecto que fijamos en la revision de esta tarea: el cubo de referencia
+    tiene 261 variables y este solo produce 18 dinamicas mas estaticas: que la
+    referencia tenga algo que este cubo nunca pretende producir no es un
+    hallazgo. Cableado al reves, cada mes reportaria mas de 240 "faltas" falsas
+    y enterraria cualquier discrepancia real entre ellas.
+    """
+    referencia = xr.Dataset({
+        "NDVI": ("time", np.array([0.5], dtype=np.float32)),
+        "variable_solo_del_cubo_viejo": ("time", np.array([1.0], dtype=np.float32)),
+    }, coords={"time": pd.to_datetime(["2025-07-01"])})
+    nuevo = xr.Dataset({"NDVI": ("time", np.array([0.5], dtype=np.float32))},
+                       coords={"time": pd.to_datetime(["2025-07-01"])})
+
+    assert contrato_de_variables_producidas(nuevo, referencia) == []
 
 
 def test_ensamblar_falla_si_a_una_fuente_le_falta_un_dia():
@@ -158,3 +194,72 @@ def test_ensamblar_devuelve_las_18_dinamicas_cuando_no_falta_nada():
 
     assert set(ds.data_vars) == set(VARIABLES_DINAMICAS)
     assert len(ds.time) == len(dias)
+
+
+def test_el_cli_no_escribe_un_mes_si_el_contrato_falla(tmp_path, monkeypatch):
+    """Si el mes ensamblado no coincide con el cubo de referencia, `construir_cubo.py`
+    tiene que pararse antes de `escribir_mes_atomico`, no despues: escribir un
+    .nc que `scripts/precompute_data.py` no puede leer por nombre es peor que no
+    tener el fichero, porque la reanudacion lo da por bueno.
+    """
+    import src.config as config
+    import src.ingesta.clms as clms
+    import src.ingesta.era5 as era5
+    import src.ingesta.fwi_ewds as fwi_ewds
+    from scripts import construir_cubo
+    from src.paths import processed_dir
+
+    monkeypatch.setenv("IBERFIRE_PROCESSED_DIR", str(tmp_path / "processed"))
+    procesado = processed_dir()
+
+    y = np.array([0.0, 1000.0])
+    x = np.array([0.0, 1000.0])
+    comunidades = np.zeros((2, 2), dtype=np.int64)
+    estaticas = xr.Dataset(
+        {"AutonomousCommunities": (("y", "x"), comunidades)},
+        coords={"y": y, "x": x},
+    )
+    estaticas.to_netcdf(procesado / "datacube_static.nc")
+
+    dias = pd.date_range("2025-01-01", periods=31, freq="D")
+    otras = [v for v in VARIABLES_DINAMICAS if v != "is_holiday"]
+    fuentes_meteo = {
+        v: xr.DataArray(
+            np.zeros((len(dias), 2, 2), dtype=np.float32),
+            coords={"time": dias, "y": y, "x": x},
+            dims=("time", "y", "x"),
+        )
+        for v in otras
+    }
+    monkeypatch.setattr(era5, "proveer_mes",
+                        lambda anyo, mes, ds_destino: fuentes_meteo, raising=False)
+    monkeypatch.setattr(fwi_ewds, "proveer_mes",
+                        lambda anyo, mes, ds_destino: {}, raising=False)
+    monkeypatch.setattr(clms, "proveer_mes",
+                        lambda anyo, mes, ds_destino: {}, raising=False)
+
+    referencia_vars = {
+        v: (("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.float32))
+        for v in otras
+    }
+    referencia_vars["is_holiday"] = (
+        ("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.uint8))
+    # El defecto a atrapar: la referencia lee NDVI en float64, el mes nuevo lo
+    # produce en float32.
+    referencia_vars["NDVI"] = (
+        ("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.float64))
+    referencia = xr.Dataset(referencia_vars, coords={"time": dias, "y": y, "x": x})
+    ruta_referencia = tmp_path / "referencia.nc"
+    referencia.to_netcdf(ruta_referencia)
+    monkeypatch.setattr(config, "DATACUBE_PATH", str(ruta_referencia))
+
+    monkeypatch.setattr(construir_cubo, "require_free_space", lambda *a, **k: None)
+    monkeypatch.setattr(
+        sys, "argv",
+        ["construir_cubo.py", "--desde", "2025-01", "--hasta", "2025-01"])
+
+    with pytest.raises(RuntimeError, match="NDVI"):
+        construir_cubo.main()
+
+    assert not (procesado / "cubo_nuevo" / "cubo_202501.nc").exists(), (
+        "se escribio un mes cuyo contrato con el cubo de referencia fallaba")
