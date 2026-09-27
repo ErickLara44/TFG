@@ -17,13 +17,26 @@ pid para que dos procesos nunca compartan ruta.
 
 Cuarto defecto, encontrado en la revision de esta misma tarea: el contrato
 original recorria las variables de la REFERENCIA (el cubo viejo, 261
-variables) y marcaba como "falta" cualquiera que este cubo (18 dinamicas mas
-estaticas) no produce por diseno. Cableado asi, cada mes habria reportado mas
-de 240 "hallazgos" falsos, enterrando cualquier discrepancia real. El contrato
-recorre ahora las variables que el cubo NUEVO produce y comprueba como se leen
-contra la referencia; una variable que solo existe en la referencia no es un
-hallazgo.
+variables) y marcaba como "falta" cualquiera que este cubo (las 18 dinamicas
+que produce `ensamblar_mes`; las estaticas se fusionan aparte, al final,
+segundo plan) no produce por diseno. Cableado asi, cada mes habria reportado
+mas de 240 "hallazgos" falsos, enterrando cualquier discrepancia real. El
+contrato recorre ahora las variables que el cubo NUEVO produce y comprueba
+como se leen contra la referencia; una variable que solo existe en la
+referencia no es un hallazgo.
+
+Quinto defecto, encontrado en la revision de esta misma tarea: el pid en el
+nombre del temporal cierra la carrera entre dos ejecuciones simultaneas, pero
+un proceso que muere sin lanzar -- SIGKILL, el disco externo desconectandose a
+mitad, exactamente lo que ya paso en este proyecto -- deja su temporal en
+disco para siempre, porque ningun pid futuro coincidira con el del proceso
+muerto. Los meses pesan gigabytes y esta maquina tiene ~15 GB libres: los
+huerfanos se acumulan en silencio hasta llenar el disco. Antes de escribir
+cada mes se barren los temporales de esa ruta cuyo pid ya no esta vivo; los de
+un pid vivo se dejan, por si son de otra ejecucion en marcha.
 """
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +48,7 @@ import xarray as xr
 from src.features import CALENDAR_FEATURES, IGNITION_FEATURES, SPREAD_FEATURES, REGISTRY, Kind
 from src.ingesta.cubo import (
     VARIABLES_DINAMICAS, contrato_de_variables_producidas, escribir_mes_atomico,
+    limpiar_temporales_huerfanos,
 )
 
 
@@ -107,6 +121,40 @@ def test_el_temporal_incluye_el_pid_y_no_lo_comparten_dos_procesos(tmp_path, mon
     assert temporal_pid_a != temporal_pid_b
 
 
+def test_limpiar_temporales_huerfanos_borra_el_de_un_pid_muerto(tmp_path):
+    """El pid en el nombre cierra la carrera entre procesos, pero abre un hueco
+    distinto: si el proceso muere sin lanzar (SIGKILL, disco desconectado),
+    nadie vuelve a tener ese pid y el temporal se queda para siempre. Este test
+    fija que `limpiar_temporales_huerfanos` reconoce ese temporal como
+    huerfano -- pid que ya no corresponde a ningun proceso -- y lo borra.
+    """
+    ruta = tmp_path / "mes.nc"
+    proceso = subprocess.Popen([sys.executable, "-c", "pass"])
+    proceso.wait()
+    pid_muerto = proceso.pid
+    huerfano = tmp_path / f"mes.nc.{pid_muerto}.tmp"
+    huerfano.write_bytes(b"escritura truncada de un proceso que ya no existe")
+
+    limpiar_temporales_huerfanos(ruta)
+
+    assert not huerfano.exists()
+
+
+def test_limpiar_temporales_huerfanos_no_toca_el_de_un_pid_vivo(tmp_path):
+    """Un temporal cuyo pid sigue vivo puede pertenecer a otra ejecucion en
+    marcha del mismo mes: borrarlo repetiria justo la carrera que el pid en el
+    nombre vino a cerrar. Este test fija que `limpiar_temporales_huerfanos` no
+    toca el temporal de un proceso vivo -- aqui, el propio proceso de test.
+    """
+    ruta = tmp_path / "mes.nc"
+    vivo = tmp_path / f"mes.nc.{os.getpid()}.tmp"
+    vivo.write_bytes(b"escritura en marcha")
+
+    limpiar_temporales_huerfanos(ruta)
+
+    assert vivo.exists()
+
+
 def test_el_contrato_detecta_una_variable_producida_con_otro_nombre():
     """Si el pipeline nuevo escribe una variable bajo un nombre distinto al que
     lee `scripts/precompute_data.py` (p.ej. "ndvi" en vez de "NDVI"), esa
@@ -146,10 +194,12 @@ def test_el_contrato_no_se_queja_cuando_todo_cuadra():
 
 def test_el_contrato_no_marca_una_variable_que_solo_existe_en_la_referencia():
     """Defecto que fijamos en la revision de esta tarea: el cubo de referencia
-    tiene 261 variables y este solo produce 18 dinamicas mas estaticas: que la
-    referencia tenga algo que este cubo nunca pretende producir no es un
-    hallazgo. Cableado al reves, cada mes reportaria mas de 240 "faltas" falsas
-    y enterraria cualquier discrepancia real entre ellas.
+    tiene 261 variables y `ds_nuevo` (lo que produce `ensamblar_mes`) solo
+    lleva las 18 dinamicas -- las estaticas se fusionan aparte, al ensamblar
+    el cubo final, no aqui --, asi que la referencia tiene algo que este mes
+    nunca pretende producir, y eso no es un hallazgo. Cableado al reves, cada
+    mes reportaria mas de 240 "faltas" falsas y enterraria cualquier
+    discrepancia real entre ellas.
     """
     referencia = xr.Dataset({
         "NDVI": ("time", np.array([0.5], dtype=np.float32)),
@@ -164,6 +214,14 @@ def test_el_contrato_no_marca_una_variable_que_solo_existe_en_la_referencia():
 def test_ensamblar_falla_si_a_una_fuente_le_falta_un_dia():
     """Un mes con un dia ausente no se escribe: se para.
 
+    Defecto que fijamos en la revision de esta tarea: la version anterior le
+    quitaba el mismo dia a las 18 fuentes a la vez, asi que no distinguia "se
+    comprueba cada fuente" de "se comprueba una y se asume que el resto esta
+    alineado" -- justo el caso real que motiva la funcion es que UNA fuente
+    meteorologica pierda un dia que las demas si tienen. Aqui solo una fuente
+    llega corta; las otras 17 llegan completas, y el error tiene que nombrar
+    la que falta, no una cualquiera.
+
     NDVI se puede rellenar desde el vecino decadal, pero a una meteorologica
     ausente no hay nada que la sustituya. Escribir el mes igualmente mete un
     hueco que no se descubre hasta la puerta, o peor, hasta las metricas.
@@ -171,14 +229,27 @@ def test_ensamblar_falla_si_a_una_fuente_le_falta_un_dia():
     from src.ingesta.cubo import ensamblar_mes
 
     dias = pd.date_range("2025-07-01", "2025-07-31", freq="D")
-    faltan = dias.delete(10)  # a la fuente le falta el 11 de julio
-    fuentes = {v: xr.DataArray(
-        np.zeros((len(faltan), 2, 2), dtype=np.float32),
-        coords={"time": faltan, "y": [0, 1], "x": [0, 1]},
-        dims=("time", "y", "x")) for v in VARIABLES_DINAMICAS}
+    incompletos = dias.delete(10)  # a esta fuente le falta el 11 de julio
+    variable_corta = VARIABLES_DINAMICAS[len(VARIABLES_DINAMICAS) // 2]
+    fuentes = {
+        v: xr.DataArray(
+            np.zeros((len(incompletos if v == variable_corta else dias), 2, 2),
+                     dtype=np.float32),
+            coords={
+                "time": incompletos if v == variable_corta else dias,
+                "y": [0, 1], "x": [0, 1],
+            },
+            dims=("time", "y", "x"))
+        for v in VARIABLES_DINAMICAS
+    }
 
-    with pytest.raises(ValueError, match="2025-07-11"):
+    with pytest.raises(ValueError) as excinfo:
         ensamblar_mes(fuentes, dias)
+
+    mensaje = str(excinfo.value)
+    assert f"{variable_corta}: faltan 1 dias, el primero 2025-07-11" in mensaje
+    otras = [v for v in VARIABLES_DINAMICAS if v != variable_corta]
+    assert not any(f"{v}: faltan" in mensaje for v in otras)
 
 
 def test_ensamblar_devuelve_las_18_dinamicas_cuando_no_falta_nada():

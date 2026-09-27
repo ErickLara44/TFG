@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from src.features import (
@@ -16,6 +17,51 @@ VARIABLES_DINAMICAS: list[str] = sorted({
 })
 
 
+def _pid_vivo(pid: int) -> bool:
+    """True si un proceso con ese pid sigue vivo, nuestro o ajeno.
+
+    `os.kill(pid, 0)` no manda senal, solo comprueba si el pid existe.
+    `ProcessLookupError` es la unica respuesta que dice "muerto". Un pid vivo
+    pero de otro usuario responde `PermissionError`, no `ProcessLookupError`:
+    sigue vivo, solo que no podemos enviarle senales.
+    """
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def limpiar_temporales_huerfanos(ruta) -> None:
+    """Borra los temporales de `ruta` que dejo un proceso que ya no existe.
+
+    El pid en el nombre del temporal (`escribir_mes_atomico`) cierra la carrera
+    entre dos ejecuciones simultaneas del mismo mes, pero abre un problema
+    distinto: si el proceso muere sin lanzar -- SIGKILL, o el disco externo
+    desconectandose a mitad, el escenario que ya vivio este proyecto -- el
+    `except BaseException` de `escribir_mes_atomico` nunca se ejecuta y el
+    temporal se queda en disco. Y como esta nombrado con SU pid, ningun
+    proceso futuro lo reconocera como propio para borrarlo: queda huerfano
+    para siempre. Los meses pesan gigabytes y esta maquina tiene ~15 GB
+    libres, asi que los huerfanos acumulados llenan el disco en silencio.
+
+    Se recorre antes de escribir cada mes. Un temporal cuyo pid ya no
+    corresponde a ningun proceso vivo se borra; uno cuyo pid sigue vivo se
+    deja intacto, porque puede ser una escritura en marcha de otra ejecucion.
+    """
+    ruta = Path(ruta)
+    patron = re.compile(rf"^{re.escape(ruta.name)}\.(\d+)\.tmp$")
+    for candidato in ruta.parent.glob(f"{ruta.name}.*.tmp"):
+        coincide = patron.match(candidato.name)
+        if not coincide:
+            continue
+        pid = int(coincide.group(1))
+        if not _pid_vivo(pid):
+            candidato.unlink(missing_ok=True)
+
+
 def escribir_mes_atomico(ds, ruta) -> Path:
     """Escribe a un temporal y renombra. Un rename es atomico en POSIX.
 
@@ -28,8 +74,16 @@ def escribir_mes_atomico(ds, ruta) -> Path:
     como `Path.replace` renombra por ruta y no por descriptor, el destino se
     queda con el fichero de la que termine ultima, completo o no. Con el pid en
     el nombre nunca comparten ruta.
+
+    Eso cierra la carrera pero abre un hueco distinto: un temporal de un
+    proceso que murio sin lanzar -- SIGKILL, disco desmontado -- no lo borra
+    nunca nadie, porque su pid no volvera a repetirse. Por eso, antes de
+    escribir, se barren los temporales de esta misma ruta cuyo pid ya no esta
+    vivo (`limpiar_temporales_huerfanos`); los de un pid vivo se dejan, por si
+    pertenecen a otra ejecucion en marcha.
     """
     ruta = Path(ruta)
+    limpiar_temporales_huerfanos(ruta)
     temporal = ruta.with_name(f"{ruta.name}.{os.getpid()}.tmp")
     try:
         ds.to_netcdf(temporal)
@@ -43,16 +97,24 @@ def escribir_mes_atomico(ds, ruta) -> Path:
 def contrato_de_variables_producidas(ds_nuevo, ds_referencia) -> list[str]:
     """Discrepancias entre lo que `ds_nuevo` produce y como lo lee el cubo original.
 
-    Recorre las variables de `ds_nuevo`, no las de `ds_referencia`: el cubo
-    original tiene 261 variables y este solo produce 18 dinamicas mas las
-    estaticas, asi que recorrer la referencia marcaria como "falta" mas de 240
-    variables que este cubo nunca pretende producir, en cada mes. Que las 18
-    dinamicas esten todas ya lo garantiza `ensamblar_mes` (lanza si falta
-    alguna); el trabajo de este contrato es mas estrecho y deliberadamente no
-    simetrico: que cada variable que SI se escribe se lea igual que en el cubo
-    original -- mismo nombre, mismas dimensiones, mismo dtype -- porque
-    `scripts/precompute_data.py` abre DATACUBE_PATH y lee por nombre. Una
-    variable presente solo en la referencia no es un hallazgo de este contrato.
+    `ds_nuevo` es el resultado de `ensamblar_mes`: solo las 18 dinamicas, sin
+    estaticas. No es un descuido -- las estaticas pesan del orden de 1 GB, y
+    meterlas en cada uno de los 21 ficheros mensuales serian 21 GB de la misma
+    informacion repetida. El reparto de responsabilidad es: los ficheros
+    mensuales llevan solo dinamicas; las estaticas se fusionan una unica vez,
+    al ensamblar el `IberFire_2025_2026.nc` final, que es trabajo del segundo
+    plan y no de este contrato.
+
+    Por eso se recorre `ds_nuevo`, no `ds_referencia`: el cubo original tiene
+    261 variables, y recorrer la referencia marcaria como "falta" a mas de 240
+    que este mes nunca pretende llevar. Que las 18 dinamicas esten todas ya lo
+    garantiza `ensamblar_mes` (lanza si falta alguna); el trabajo de este
+    contrato es mas estrecho y deliberadamente no simetrico: que cada variable
+    que SI se escribe se lea igual que en el cubo original -- mismo nombre,
+    mismas dimensiones, mismo dtype -- porque `scripts/precompute_data.py`
+    abre DATACUBE_PATH y lee por nombre. Una variable presente solo en la
+    referencia -- las estaticas de la referencia incluidas -- no es un
+    hallazgo de este contrato.
     """
     problemas: list[str] = []
     for nombre, nueva in ds_nuevo.data_vars.items():
