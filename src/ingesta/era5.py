@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import calendar
 import datetime
-import zoneinfo
 from pathlib import Path
 
 from src.ingesta.era5_derivadas import HUSO_AGREGACION
@@ -52,27 +51,21 @@ def _dias_del_mes(anyo: int, mes: int) -> list[str]:
     return [f"{d:02d}" for d in range(1, calendar.monthrange(anyo, mes)[1] + 1)]
 
 
-def _time_zone_cds(huso: str) -> str:
-    """Formato "utc+HH:MM" que exige el CDS, derivado de HUSO_AGREGACION.
-
-    No se repite el literal a mano: si el huso de agregacion cambiase, este
-    valor se mueve con el en vez de divergir en silencio.
-    """
-    referencia = datetime.datetime(2025, 1, 1, tzinfo=zoneinfo.ZoneInfo(huso))
-    offset_minutos = int(referencia.utcoffset().total_seconds() // 60)
-    signo = "+" if offset_minutos >= 0 else "-"
-    horas, minutos = divmod(abs(offset_minutos), 60)
-    return f"utc{signo}{horas:02d}:{minutos:02d}"
-
-
 def peticion_diaria(anyo: int, mes: int) -> dict:
+    if HUSO_AGREGACION != "UTC":
+        raise NotImplementedError(
+            f"HUSO_AGREGACION = {HUSO_AGREGACION!r}: peticion_diaria solo sabe "
+            "pedir 'utc+00:00' al CDS. Falta escribir la conversion a time_zone "
+            "para este huso antes de usarlo aqui -- no se inventa un conversor "
+            "sin un caso real delante."
+        )
     return {
         "variable": VARIABLES_DIARIAS,
         "year": str(anyo),
         "month": f"{mes:02d}",
         "day": _dias_del_mes(anyo, mes),
         "daily_statistic": ["daily_mean", "daily_maximum", "daily_minimum"],
-        "time_zone": _time_zone_cds(HUSO_AGREGACION),
+        "time_zone": "utc+00:00",
         "frequency": "1_hourly",
         "area": RECUADRO_IBERIA,
         "data_format": "netcdf",
@@ -125,8 +118,22 @@ def _descargar_a_temporal(coleccion: str, peticion: dict, destino: Path, cliente
     reanudacion lo daria por bueno sin volver a pedirlo. Escribiendo al
     temporal, el destino final solo existe cuando esta completo: un rename
     POSIX es atomico.
+
+    El `.tmp` en si puede sobrevivir a un corte duro -- SIGKILL, el disco
+    desmontandose a mitad de escritura -- porque en ese caso el `except` de
+    abajo no llega a ejecutarse. La cadena real deja `resume_transfers=True`
+    por defecto, asi que en la siguiente corrida `cliente.retrieve` apuntado a
+    ese `.tmp` ya existente intentaria un Range HTTP a partir del offset
+    truncado en vez de volver a empezar. Si el truncado no es un prefijo
+    limpio del fichero completo -- justo lo que deja un desmontaje a mitad de
+    escritura -- el resultado es un fichero de longitud completa pero
+    corrupto, que luego se renombra al destino y se da por bueno para
+    siempre. Por eso cualquier `.tmp` previo se borra antes de reintentar:
+    volver a descargar un parcial es barato, encajar un truncado sucio no se
+    puede deshacer.
     """
     temporal = destino.with_suffix(destino.suffix + ".tmp")
+    temporal.unlink(missing_ok=True)
     try:
         cliente.retrieve(coleccion, peticion, str(temporal))
     except BaseException:

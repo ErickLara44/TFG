@@ -35,6 +35,24 @@ class ClienteFalso:
         Path(destino).write_bytes(b"netcdf-de-mentira")
 
 
+class ClienteQueReanuda:
+    """Reproduce `resume_transfers=True`, el valor por defecto de la cadena
+    real cdsapi 0.7.7 -> ecmwf-datastores-client -> multiurl: si la ruta de
+    destino ya existe, sigue escribiendo a partir de ahi (un Range HTTP)
+    en vez de empezar de cero.
+    """
+
+    def __init__(self):
+        self.peticiones = []
+
+    def retrieve(self, coleccion, peticion, destino):
+        self.peticiones.append((coleccion, peticion, destino))
+        ruta = Path(destino)
+        modo = "ab" if ruta.exists() else "wb"
+        with open(ruta, modo) as f:
+            f.write(b"netcdf-de-mentira")
+
+
 class ClienteQueSeCae:
     """Reproduce la cadena real cdsapi 0.7.7 -> ecmwf-datastores-client ->
     multiurl: `retrieve` escribe bytes directamente sobre la ruta que se le
@@ -99,20 +117,27 @@ def test_la_precipitacion_se_pide_a_la_coleccion_horaria_y_nunca_a_la_diaria():
     assert "total_precipitation" not in peticion_diaria(2025, 7)["variable"]
 
 
-def test_time_zone_de_la_peticion_diaria_se_deriva_de_huso_agregacion(monkeypatch):
-    """Importante: time_zone estaba cableado como el literal "utc+00:00",
-    sin importar era5_derivadas.HUSO_AGREGACION pese a que el brief declara
-    que este modulo lo consume. Cambiar HUSO_AGREGACION tiene que mover
-    time_zone solo, o el dato queda desplazado sin que nada avise.
+def test_peticion_diaria_exige_utc_y_no_calcula_un_offset_para_otro_huso(monkeypatch):
+    """Caveat de la ronda 2: la version anterior (`_time_zone_cds`) derivaba
+    el offset del CDS desde una fecha de referencia fija (2025-01-01),
+    ignorando el mes que se estuviera pidiendo. Un huso con horario de
+    verano habria emitido el offset de enero los doce meses del anyo -- mal
+    para la mitad de ellos, y en silencio. Con HUSO_AGREGACION fijo a "UTC"
+    ese calculo nunca se llegaba a ejercitar: solo podia acertar por
+    coincidencia o fallar callado, que es peor que el literal que
+    reemplazaba. El reemplazo no inventa un conversor: peticion_diaria solo
+    sabe pedir UTC, y si algun dia cambia el huso de agregacion tiene que
+    fallar alto en vez de calcular nada.
     """
     import src.ingesta.era5 as era5
 
     assert era5.HUSO_AGREGACION == "UTC"
     assert peticion_diaria(2025, 7)["time_zone"] == "utc+00:00"
 
-    monkeypatch.setattr(era5, "HUSO_AGREGACION", "Etc/GMT-2")
+    monkeypatch.setattr(era5, "HUSO_AGREGACION", "Europe/Madrid")
 
-    assert peticion_diaria(2025, 7)["time_zone"] == "utc+02:00"
+    with pytest.raises(NotImplementedError, match="Europe/Madrid"):
+        peticion_diaria(2025, 7)
 
 
 def test_pedir_un_mes_fuera_de_cobertura_lanza_excepcion_con_el_rango_real():
@@ -160,6 +185,35 @@ def test_descargar_mes_no_deja_fichero_truncado_si_la_descarga_falla(tmp_path):
     colecciones_pedidas = [coleccion for coleccion, _, _ in cliente_bueno.peticiones]
     assert COLECCION_DIARIA in colecciones_pedidas, "no se volvio a pedir tras el fallo"
     assert diario.exists()
+
+
+def test_descargar_mes_borra_un_tmp_viejo_antes_de_reintentar(tmp_path):
+    """Caveat de la ronda 2: el rename atomico de la ronda 1 limpia el `.tmp`
+    en su propio `except`, pero un corte duro -- SIGKILL, el disco
+    desmontandose a mitad de escritura -- no ejecuta ese `except`, asi que un
+    `.tmp` sucio puede sobrevivir a la corrida que lo dejo a medias. La
+    cadena real deja resume_transfers=True por defecto: si la siguiente
+    corrida apuntase `cliente.retrieve` a ese `.tmp` ya existente, pediria un
+    Range HTTP a partir del offset truncado en vez de volver a empezar, y un
+    truncado que no sea un prefijo limpio -- justo lo que deja un corte a
+    mitad -- produce un fichero de longitud completa pero corrupto que se
+    renombra al destino y se da por bueno para siempre. Se planta ese `.tmp`
+    sucio a mano (simulando el corte anterior) contra un cliente que
+    reanuda como el real, y se exige que el destino final lleve exactamente
+    los bytes de la descarga que se ejecuta ahora, no una mezcla con la
+    basura previa.
+    """
+    destino = tmp_path / "era5"
+    destino.mkdir()
+    tmp_viejo = destino / "era5land_diario_202507.nc.tmp"
+    tmp_viejo.write_bytes(b"basura-de-un-corte-anterior")
+
+    cliente = ClienteQueReanuda()
+    descargar_mes(2025, 7, destino, cliente, ULTIMO_DIA)
+
+    diario = destino / "era5land_diario_202507.nc"
+    assert diario.read_bytes() == b"netcdf-de-mentira"
+    assert not list(destino.glob("*.tmp"))
 
 
 def test_cobertura_disponible_sale_del_catalogo_no_de_una_constante():
