@@ -4,6 +4,10 @@ NDVI y LAI son decadales y el cubo es diario. El autor coloca cada valor en su
 fecha decadal y rellena con interpolate_na(dim="time", method="nearest"), lo que
 produce una serie ESCALONADA con los saltos en los puntos medios entre decadas.
 Medido contra el cubo, no supuesto: ver tests/test_ingesta_clms.py.
+
+`decadal_a_diario` no extrapola: exige que la serie decadal recibida abarque
+(bracket) el rango de dias pedido. La futura `proveer_mes` es quien debe pedir
+un dekad antes y uno despues del mes objetivo para satisfacer ese contrato.
 """
 from __future__ import annotations
 
@@ -18,12 +22,42 @@ COLECCION_LST_CONTROL = "clms_lst_global_5km_hourly_v2_nc"
 
 
 def decadal_a_diario(da_decadal: xr.DataArray, dias) -> xr.DataArray:
-    """Reindexa a diario y rellena los huecos con el vecino temporal mas proximo."""
-    reindexed = da_decadal.reindex(time=dias)
-    interpolated = reindexed.interpolate_na(dim="time", method="nearest")
-    # Use pandas to forward fill remaining NaNs (avoids bottleneck dependency)
-    filled = interpolated.to_pandas().ffill()
-    return xr.DataArray(filled.values, coords={"time": filled.index}, dims="time")
+    """Reindexa a diario y rellena los huecos con el vecino temporal mas proximo.
+
+    No extrapola: si `dias` se sale del rango cubierto por `da_decadal`, lanza
+    ValueError en vez de inventar un valor en el borde. El llamador debe
+    proveer un dekad antes del primer dia pedido y uno despues del ultimo.
+
+    Se queda en xarray de principio a fin: `da_decadal` puede tener dimensiones
+    espaciales ademas de tiempo (NDVI y LAI se expanden sobre toda la rejilla,
+    no pixel a pixel), y `reindex`/`interpolate_na` operan a lo largo de "time"
+    sin tocar esas otras dimensiones.
+    """
+    dias = pd.DatetimeIndex(dias)
+    tiempos_decadales = pd.DatetimeIndex(da_decadal["time"].values)
+    primera_decada = tiempos_decadales.min()
+    ultima_decada = tiempos_decadales.max()
+
+    dias_antes = dias[dias < primera_decada]
+    if len(dias_antes) > 0:
+        raise ValueError(
+            f"faltan {len(dias_antes)} dias antes de la primera decada "
+            f"({primera_decada.date()}): la serie decadal no llega tan atras "
+            "como el rango pedido, y esta funcion no extrapola"
+        )
+
+    dias_despues = dias[dias > ultima_decada]
+    if len(dias_despues) > 0:
+        raise ValueError(
+            f"faltan {len(dias_despues)} dias despues de la ultima decada "
+            f"({ultima_decada.date()}): la serie decadal no llega tan adelante "
+            "como el rango pedido, y esta funcion no extrapola"
+        )
+
+    tiempos_union = tiempos_decadales.union(dias)
+    reindexado = da_decadal.reindex(time=tiempos_union)
+    interpolado = reindexado.interpolate_na(dim="time", method="nearest")
+    return interpolado.sel(time=dias)
 
 
 def media_diaria_desde_horaria(da_horaria: xr.DataArray) -> xr.DataArray:
