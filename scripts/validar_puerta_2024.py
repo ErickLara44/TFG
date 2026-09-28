@@ -28,7 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config
 from src.ingesta.cubo import VARIABLES_DINAMICAS
 from src.ingesta.puerta import (
-    comparar_variable, medir_sigma_informativo, obtener_stats, veredicto,
+    AVISO_SIGMA_LST_PRODUCCION, comparar_variable, medir_sigma_informativo,
+    obtener_stats, veredicto,
 )
 from src.paths import processed_dir
 
@@ -88,7 +89,13 @@ def main():
         else processed_dir() / "cubo_nuevo"
     referencia = xr.open_dataset(config.DATACUBE_PATH)
     stats = json.loads((processed_dir() / "ignition_stats.json").read_text())
-    mascara_espana = referencia["is_spain"].values.astype(bool)
+    # `> 0.5`, como src/firms.py, compute_ignition_stats.py,
+    # precompute_data.py, baseline_persistence.py y
+    # calibrate_cluster_filter.py. `.astype(bool)` metia dentro cualquier valor
+    # fraccionario distinto de cero -- is_waterbody demuestra que las capas de
+    # este cubo pueden serlo -- y convertia NaN en True, o sea medía la puerta
+    # sobre un dominio distinto y mas grande que el que ve el modelo.
+    mascara_espana = referencia["is_spain"].values > 0.5
 
     resultados: list[dict] = []
     informativos: list[dict] = []   # no entran en el veredicto, se reportan
@@ -128,10 +135,25 @@ def main():
         mascara_lst = np.broadcast_to(mascara_espana, lst_produccion.shape)
         desviacion = medir_sigma_informativo(
             lst_produccion, b_lst, mascara_lst, obtener_stats(stats, "LST"))
+        avisa = desviacion > AVISO_SIGMA_LST_PRODUCCION
         informativos.append({"mes": etiqueta, "variable": "LST (3 km V3, produccion)",
-                             "desviacion_sigma": desviacion, "veredicto": "informativo"})
+                             "desviacion_sigma": desviacion,
+                             "umbral_de_aviso": AVISO_SIGMA_LST_PRODUCCION,
+                             "aviso": bool(avisa), "veredicto": "informativo"})
         print(f"   {etiqueta}  {'LST (3 km V3, produccion)':28s} "
               f"{desviacion:.3f} sigma (informativo)")
+        if avisa:
+            # No para la ejecucion: no es un defecto de la cadena. Pero la spec
+            # prohibe recalcular las estadisticas de normalizacion, asi que esta
+            # desviacion viaja entera hasta el modelo.
+            print(f"   *** AVISO ***  LST de produccion se desvia "
+                  f"{desviacion:.3f} sigma del cubo publicado en {etiqueta}, por "
+                  f"encima de {AVISO_SIGMA_LST_PRODUCCION} sigma. El cubo se "
+                  "construyo con la coleccion V2 (5 km) y 2025-2026 usa la V3 "
+                  "(3 km): el canal se normaliza con las estadisticas de "
+                  "entrenamiento de V2, que la spec prohibe recalcular. El "
+                  "cambio de producto V2->V3 debe declararse como limitacion "
+                  "en la memoria.")
 
     global_ = veredicto(resultados)
     salida = config.OUTPUTS_DIR / "validacion_2024_reconstruido.json"
@@ -149,6 +171,14 @@ def main():
         print(f"Variables que paran la ejecucion: {', '.join(culpables)}")
         print("Si son NDVI o LAI, la spec manda pasar al enfoque B "
               "(homogeneizar 2023-26). Si son de ERA5, la cadena esta mal.")
+        if "is_holiday" in culpables:
+            print("is_holiday no cuadra: compara primero la VERSION del paquete "
+                  "`holidays` con la que se construyo el cubo. Las tablas "
+                  "regionales espanyolas cambian entre versiones y el cubo se "
+                  "construyo con una mucho mas antigua, asi que una diferencia "
+                  "aqui es mucho mas probable que sea eso que un error en el "
+                  "mapa de codigos de comunidad autonoma, que es lo que sugiere "
+                  "la spec.")
         if "RH_min" in culpables or "RH_max" in culpables:
             print("RH_min/RH_max no reproduce: sospecha primero la variante de la "
                   "constante de Magnus -- el paper dice 'formula de Magnus' sin fijar "

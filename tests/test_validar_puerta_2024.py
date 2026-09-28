@@ -45,34 +45,58 @@ def _variables_comunes(rng):
     return valores
 
 
-def _dataset(valores: dict, incluir_is_spain: bool) -> xr.Dataset:
+def _dataset(valores: dict, incluir_is_spain: bool,
+             is_spain_fraccionaria: bool = False) -> xr.Dataset:
     data_vars = {
         nombre: (("time", "y", "x"), arr) for nombre, arr in valores.items()
     }
     coords = {"time": _DIAS, "y": _Y, "x": _X}
     if incluir_is_spain:
-        data_vars["is_spain"] = (("y", "x"), np.ones((len(_Y), len(_X)), dtype=bool))
+        if is_spain_fraccionaria:
+            is_spain = np.ones((len(_Y), len(_X)), dtype=np.float32)
+            is_spain[0, 0] = 0.3
+        else:
+            is_spain = np.ones((len(_Y), len(_X)), dtype=bool)
+        data_vars["is_spain"] = (("y", "x"), is_spain)
     return xr.Dataset(data_vars, coords=coords)
 
 
-def _preparar_entorno(tmp_path, monkeypatch, con_control: bool):
+def _preparar_entorno(tmp_path, monkeypatch, con_control: bool,
+                      lst_produccion_desviada: bool = True,
+                      is_spain_fraccionaria: bool = False,
+                      is_holiday_discrepante: bool = False):
     rng = np.random.default_rng(7)
     comunes = _variables_comunes(rng)
 
     lst_referencia = rng.normal(300.0, 5.0, size=_FORMA)
     lst_control = lst_referencia.copy()
-    # Independiente y desplazada: si el criterio leyera esto por error, la
-    # correlacion cae muy por debajo de 0,99 y el veredicto se va a "para".
-    lst_produccion = rng.normal(300.0, 5.0, size=_FORMA) + 40.0
+    if lst_produccion_desviada:
+        # Independiente y desplazada: si el criterio leyera esto por error, la
+        # correlacion cae muy por debajo de 0,99 y el veredicto se va a "para".
+        lst_produccion = rng.normal(300.0, 5.0, size=_FORMA) + 40.0
+    else:
+        # Misma coleccion, diferencia de redondeo: 0,1 sigma con std = 1,0.
+        lst_produccion = lst_referencia + 0.1
 
-    referencia = _dataset({**comunes, "LST": lst_referencia}, incluir_is_spain=True)
+    produccion = {nombre: arr.copy() for nombre, arr in comunes.items()}
+    if is_spain_fraccionaria:
+        # La celda (0, 0) tiene is_spain = 0,3: con `> 0.5` queda FUERA del
+        # dominio, con `.astype(bool)` queda dentro. Se le mete una barbaridad
+        # para que la diferencia entre las dos lecturas sea visible.
+        produccion["t2m_mean"][:, 0, 0] += 500.0
+    if is_holiday_discrepante:
+        produccion["is_holiday"][0, 1, 1] = 1 - produccion["is_holiday"][0, 1, 1]
+
+    referencia = _dataset({**comunes, "LST": lst_referencia}, incluir_is_spain=True,
+                          is_spain_fraccionaria=is_spain_fraccionaria)
     ruta_referencia = tmp_path / "referencia.nc"
     referencia.to_netcdf(ruta_referencia)
     monkeypatch.setattr(config, "DATACUBE_PATH", str(ruta_referencia))
 
     reconstruido = tmp_path / "reconstruido"
     reconstruido.mkdir()
-    produccion_ds = _dataset({**comunes, "LST": lst_produccion}, incluir_is_spain=False)
+    produccion_ds = _dataset({**produccion, "LST": lst_produccion},
+                             incluir_is_spain=False)
     produccion_ds.to_netcdf(reconstruido / "cubo_202402.nc")
     if con_control:
         control_ds = xr.Dataset(
@@ -173,3 +197,92 @@ def test_la_puerta_se_ejecuta_con_las_estadisticas_indexadas_por_canal(
     assert "wind_direction_mean" in comparadas
     assert "wind_direction_at_max_speed" in comparadas
     assert codigo == 0
+
+
+def test_un_lst_de_produccion_muy_desviado_avisa_de_la_limitacion(
+        tmp_path, monkeypatch, capsys):
+    """Hallazgo Importante I6: la medida informativa no tenia consecuencia.
+
+    La desviacion de la coleccion V3 respecto al cubo (construido con V2) se
+    media y se guardaba en `informativos`, sin umbral, y `veredicto` no puede
+    verla por construccion -- mientras la spec, con razon, prohibe recalcular
+    las estadisticas de normalizacion. Resultado: un LST V3 sesgado se
+    normaliza con estadisticas de entrenamiento de V2 durante toda la ventana
+    de test y el unico numero que habla de eso no decide nada.
+
+    No corta la ejecucion, porque no es un defecto de la cadena. Pero por
+    encima del umbral imprime un aviso que dice que el cambio de producto tiene
+    que declararse como limitacion en la memoria.
+    """
+    _preparar_entorno(tmp_path, monkeypatch, con_control=True)
+
+    codigo = validar_puerta_2024.main()
+
+    salida = capsys.readouterr().out
+    assert "AVISO" in salida
+    assert "V2" in salida and "V3" in salida
+    assert "limitacion" in salida and "memoria" in salida
+    assert codigo == 0, "el aviso no puede cambiar el codigo de salida"
+
+
+def test_un_lst_de_produccion_alineado_no_avisa_de_nada(
+        tmp_path, monkeypatch, capsys):
+    """La otra mitad: el aviso tiene umbral, no se imprime siempre. Un aviso
+    que sale en todas las corridas no lo lee nadie."""
+    _preparar_entorno(tmp_path, monkeypatch, con_control=True,
+                      lst_produccion_desviada=False)
+
+    validar_puerta_2024.main()
+
+    assert "AVISO" not in capsys.readouterr().out
+
+
+def test_la_mascara_de_espanya_usa_el_mismo_corte_que_el_resto_del_proyecto(
+        tmp_path, monkeypatch):
+    """Hallazgo Importante I8: `.astype(bool)` medía otro dominio.
+
+    src/firms.py, compute_ignition_stats.py, precompute_data.py,
+    baseline_persistence.py y calibrate_cluster_filter.py usan todos `> 0.5`.
+    La puerta usaba `.astype(bool)`, que mete dentro cualquier valor
+    fraccionario distinto de cero -- y `is_waterbody` demuestra que las capas
+    de este cubo pueden serlo -- ademas de convertir NaN en True. Medir la
+    puerta sobre un dominio mas grande que el que ve el modelo no es un detalle
+    cosmetico: decide que celdas entran en la correlacion.
+
+    Aqui la celda (0, 0) tiene is_spain = 0,3 y una diferencia enorme. Con
+    `> 0.5` queda fuera y el mes pasa; con `.astype(bool)` entraria y t2m_mean
+    pararia la ejecucion.
+    """
+    _preparar_entorno(tmp_path, monkeypatch, con_control=True,
+                      is_spain_fraccionaria=True)
+
+    codigo = validar_puerta_2024.main()
+
+    salida = json.loads((tmp_path / "outputs" / "validacion_2024_reconstruido.json")
+                        .read_text())
+    fila = next(v for v in salida["variables"] if v["variable"] == "t2m_mean")
+    assert fila["n_celdas"] == (len(_Y) * len(_X) - 1) * len(_DIAS)
+    assert fila["veredicto"] == "pasa"
+    assert codigo == 0
+
+
+def test_si_is_holiday_no_cuadra_la_pista_habla_de_la_version_de_holidays(
+        tmp_path, monkeypatch, capsys):
+    """Minor M9: la pista que faltaba, y la que mas falta hace.
+
+    is_holiday es la unica variable con tolerancia cero y la que mas
+    probablemente falle por un motivo que NO es un defecto de la cadena: las
+    tablas regionales espanyolas del paquete `holidays` cambian entre
+    versiones y el cubo se construyo con una mucho mas antigua. La accion que
+    sugiere la spec ("revisar el mapa de codigos de comunidad autonoma") seria
+    el primer sospechoso equivocado.
+    """
+    _preparar_entorno(tmp_path, monkeypatch, con_control=True,
+                      is_holiday_discrepante=True)
+
+    codigo = validar_puerta_2024.main()
+
+    salida = capsys.readouterr().out
+    assert codigo == 1
+    assert "holidays" in salida
+    assert "version" in salida

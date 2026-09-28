@@ -59,6 +59,19 @@ TOLERANCIA_CIRCULAR_GRADOS = 1.0
 FRACCION_DEL_RANGO_TOLERADA_COMO_SESGO = 0.01
 TOLERANCIA_RATIO_STD = 0.05
 
+# Umbral de AVISO de la medida informativa de LST (revision final, I6). No es un
+# criterio -- no puede parar la ejecucion, porque un cambio de producto no es un
+# defecto de la cadena -- pero tampoco puede quedarse en un numero sin
+# consecuencia: la spec prohibe, con razon, recalcular las estadisticas de
+# normalizacion, asi que un LST V3 desviado se normaliza con las de
+# entrenamiento (V2) durante toda la ventana de test. Por encima de este umbral
+# la puerta dice, en una linea destacada, que el cambio V2->V3 tiene que
+# declararse como limitacion en la memoria. Vale 0,25 sigma, el mismo corte que
+# separa "pasa" de "pasa con aviso" en las variables que si tienen criterio en
+# sigmas: por debajo de ahi el proyecto ya ha decidido que la desviacion no
+# merece mencion.
+AVISO_SIGMA_LST_PRODUCCION = 0.25
+
 UMBRALES: dict[str, dict] = {}
 for _v in VARIABLES_DINAMICAS:
     if _v in _EXACTAS:
