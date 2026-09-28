@@ -33,9 +33,21 @@ from src.ingesta.era5_derivadas import HUSO_AGREGACION
 COLECCION_DIARIA = "derived-era5-land-daily-statistics"
 COLECCION_HORARIA = "reanalysis-era5-land"
 
-# norte, oeste, sur, este -- el orden que espera el CDS. Cubre el recuadro del
-# datacubo con holgura; el recorte fino lo hace el remallado.
-RECUADRO_IBERIA = [44.5, -10.0, 35.0, 5.0]
+# norte, oeste, sur, este -- el orden que espera el CDS.
+#
+# Cubre la REJILLA DEL CUBO, no Espanya: son cosas distintas y la diferencia
+# eran 45.060 celdas. La envolvente de las 920x1188 celdas de 1 km en EPSG:3035,
+# reproyectada a lat/lon, es 35,46..45,38 N y -10,59..4,87 E; el recuadro
+# anterior ([44,5, -10,0, 35,0, 5,0]) dejaba fuera el 4,12 % de la rejilla
+# (40.175 celdas por el norte y 4.885 por el oeste) y `remallar_vecino` las
+# rellenaba con el valor del borde, traido de hasta un grado de distancia, sin
+# NaN y sin aviso. Esas celdas caen fuera de `is_spain`, asi que la puerta de
+# 2024 es ciega a ellas, pero van en el fichero de 2025-2026.
+#
+# El margen sobre la envolvente medida es de 0,25 grados por los cuatro lados.
+# El mismo recuadro para ERA5-Land y para el FWI: se remallan sobre la misma
+# rejilla de destino.
+RECUADRO_IBERIA = [46.0, -11.0, 34.5, 5.5]
 
 COBERTURA_MINIMA = datetime.date(1950, 1, 1)
 

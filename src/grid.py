@@ -23,8 +23,13 @@ from __future__ import annotations
 import numpy as np
 
 
-def _resolucion(ds) -> float:
+def resolucion(ds) -> float:
     """Resolucion en metros, exigiendo lo que `celdas_desde_xy` asume en silencio.
+
+    Publica porque `src/ingesta/rejilla.py` la necesita para colocar el centro
+    de cada celda (`x + res/2`, `y - res/2`) sin volver a deducir el tamanyo de
+    celda por su cuenta: media celda de desacuerdo entre dos modulos es
+    exactamente el defecto que este fichero existe para evitar.
 
     R20: antes esto solo leia `ds.x` y la formula de `fil` asumia el eje y
     decreciente en un comentario, sin comprobar ninguna de las dos cosas --
@@ -67,7 +72,7 @@ def _resolucion(ds) -> float:
 
 def celdas_desde_xy(ds, x, y):
     """(fil, col) para arrays de coordenadas EPSG:3035. No recorta al dominio."""
-    res = _resolucion(ds)
+    res = resolucion(ds)
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     col = np.floor((x - float(ds.x[0])) / res).astype(np.int64)

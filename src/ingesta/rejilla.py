@@ -18,7 +18,7 @@ from __future__ import annotations
 import numpy as np
 import pyproj
 
-from src.grid import celdas_desde_xy
+from src.grid import celdas_desde_xy, resolucion
 
 _A_4326 = pyproj.Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
 _A_3035 = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
@@ -33,30 +33,94 @@ def rejilla_destino(ds_referencia):
 def malla_latlon_destino(ds_referencia) -> tuple[np.ndarray, np.ndarray]:
     """Malla 2D (lat, lon) en grados del centro de cada celda del cubo.
 
-    Reproyecta los ejes EPSG:3035 (y, x) del cubo a EPSG:4326 con pyproj.
+    De donde sale el centro: `src/grid.py` adopta la convencion de BORDE --
+    `ds.x[0]` es el borde izquierdo de la primera columna y `ds.y[0]` el borde
+    norte de la primera fila, que es como `celdas_desde_xy` decide en que celda
+    cae un punto, y es la convencion con la que se construyo `is_fire_firms` y
+    con ella los 131.733 parches. El centro de una celda es entonces
+    `x + res/2` y `y - res/2`, con el eje y decreciente.
+
+    Reproyectar los ejes crudos -- lo que hacia esta funcion mientras su
+    docstring ya decia "centro" -- muestrea la esquina noroeste de cada celda:
+    500 m de desplazamiento en x y 500 m en y sobre la rejilla real, y medio
+    pixel de desacuerdo con la familia de la media (`remallar_media`), que si
+    pasa por `celdas_desde_xy`.
+
     El resultado no es separable en (fila, columna): una fila de y
     constante no es una fila de latitud constante (ver cabecera del
     modulo), asi que hacen falta las dos mallas 2D completas, de forma
     (len(y), len(x)), y no dos ejes 1D.
     """
     y, x = rejilla_destino(ds_referencia)
-    x2d, y2d = np.meshgrid(x, y)
+    res = resolucion(ds_referencia)
+    x2d, y2d = np.meshgrid(x + res / 2.0, y - res / 2.0)
     lon2d, lat2d = _A_4326.transform(x2d, y2d)
     return np.asarray(lat2d, dtype=np.float64), np.asarray(lon2d, dtype=np.float64)
 
 
-def _indices_vecino(origen, destino) -> np.ndarray:
-    """Para cada punto de `destino` (cualquier forma), el indice de `origen` mas cercano."""
+def _exigir_dentro_del_dominio(origen_ordenado, destino_flat, nombre, eje) -> None:
+    """Se para si el destino se sale del origen por mas de media celda.
+
+    El margen es media celda de ORIGEN, medido con el espaciado mediano del
+    eje: a esa distancia el vecino mas proximo sigue siendo el que seria si el
+    dominio continuase. Mas alla, el valor que se copiaria es el del borde y no
+    el de la celda que le toca, que es exactamente la clase de numero
+    silenciosamente malo que este proyecto prefiere cambiar por un fallo.
+    """
+    media_celda = 0.5 * float(np.median(np.diff(origen_ordenado)))
+    minimo = float(origen_ordenado[0])
+    maximo = float(origen_ordenado[-1])
+    desborde = np.maximum(minimo - destino_flat, destino_flat - maximo)
+    fuera = desborde > media_celda
+    if not fuera.any():
+        return
+    raise ValueError(
+        f"{nombre}: {int(fuera.sum())} de {destino_flat.size} puntos de "
+        f"destino caen fuera del dominio de origen en {eje or '(sin eje)'}, "
+        f"hasta {float(desborde.max()):.4f} grados, cuando el margen tolerado "
+        f"es media celda de origen ({media_celda:.4f} grados). El dominio de "
+        f"origen va de {minimo:.4f} a {maximo:.4f}. Recortar al borde -- que "
+        "es lo que hacia esta funcion -- le daria a esas celdas el valor del "
+        "borde sin NaN y sin aviso. Amplia el recuadro que se le pide a la "
+        "fuente (RECUADRO_IBERIA) hasta cubrir la rejilla del cubo."
+    )
+
+
+def _indices_vecino(origen, destino, nombre="(sin nombre)", eje="") -> np.ndarray:
+    """Para cada punto de `destino` (cualquier forma), el indice de `origen` mas cercano.
+
+    Lanza si algun punto de destino cae a mas de MEDIA celda de origen fuera
+    del dominio de origen. No es una comprobacion defensiva de mas: antes esta
+    funcion recortaba el `searchsorted` al rango valido, o sea le daba a esas
+    celdas el valor del BORDE, traido de hasta un grado de distancia, sin NaN y
+    sin aviso. Medio pixel de desborde si se tolera: el centro de la celda de
+    destino del borde cae por construccion un poco mas alla del ultimo centro
+    de origen, y eso es lo que el vecino mas proximo puede resolver
+    honestamente.
+    """
     origen = np.asarray(origen, dtype=np.float64)
     destino = np.asarray(destino, dtype=np.float64)
+    if origen.ndim != 1:
+        raise ValueError(
+            f"{nombre}: el eje de origen {eje or '(sin eje)'} tiene "
+            f"{origen.ndim} dimensiones y esta funcion exige ejes 1D "
+            "regulares. Un lat/lon curvilineo 2D -- algunos productos de CLMS "
+            "los sirven asi -- se aplanaria en un sinsentido silencioso, "
+            "porque el searchsorted sobre un array aplanado sin orden devuelve "
+            "indices sin ningun significado geografico. Hace falta un "
+            "remallado para rejillas curvilineas, no aplanar esta."
+        )
     forma = destino.shape
     destino_flat = destino.ravel()
 
     if origen.size == 1:
+        # Un unico punto de origen no define ningun tamanyo de celda, asi que
+        # tampoco define el margen de medio pixel: no hay nada que comprobar.
         return np.zeros(forma, dtype=np.int64)
 
     orden = np.argsort(origen)
     origen_ordenado = origen[orden]
+    _exigir_dentro_del_dominio(origen_ordenado, destino_flat, nombre, eje)
     pos = np.searchsorted(origen_ordenado, destino_flat)
     pos = np.clip(pos, 1, origen.size - 1)
     izquierda = origen_ordenado[pos - 1]
@@ -66,7 +130,8 @@ def _indices_vecino(origen, destino) -> np.ndarray:
     return orden[indices_ordenados].reshape(forma)
 
 
-def remallar_vecino(valores, lat_origen, lon_origen, lat_destino, lon_destino):
+def remallar_vecino(valores, lat_origen, lon_origen, lat_destino, lon_destino,
+                    nombre="(sin nombre)"):
     """Vecino mas proximo, celda a celda, sobre el lat/lon propio de cada destino.
 
     `lat_destino`/`lon_destino` son las mallas 2D de `malla_latlon_destino`
@@ -74,14 +139,26 @@ def remallar_vecino(valores, lat_origen, lon_origen, lat_destino, lon_destino):
     vecino mas cercano en `lat_origen` y en `lon_origen` usando su propia
     latitud y longitud, no una fila o columna compartida con el resto de la
     malla.
+
+    POLITICA FUERA DE DOMINIO: se para. Si una celda de destino cae a mas de
+    media celda de origen fuera del dominio descargado, lanza nombrando
+    `nombre` y cuanto se sale. Es la politica OPUESTA a la de
+    `remallar_media`, que deja esas celdas en NaN, y la diferencia no es un
+    descuido: la media sabe decir "aqui no cayo ningun punto de origen"
+    (cuenta cero -> NaN), mientras que el vecino mas proximo siempre tiene un
+    indice que devolver y no puede distinguir "el vecino legitimo" de "el
+    borde del recuadro". Su unico aviso posible es pararse.
+
+    `nombre` solo se usa en el mensaje de error: sin el, un fallo del recuadro
+    no dice que variable lo provoco.
     """
     lat_destino = np.asarray(lat_destino, dtype=np.float64)
     lon_destino = np.asarray(lon_destino, dtype=np.float64)
     if lat_destino.shape != lon_destino.shape:
         raise ValueError("lat_destino y lon_destino deben tener la misma forma")
 
-    fil = _indices_vecino(lat_origen, lat_destino)
-    col = _indices_vecino(lon_origen, lon_destino)
+    fil = _indices_vecino(lat_origen, lat_destino, nombre, "lat")
+    col = _indices_vecino(lon_origen, lon_destino, nombre, "lon")
     return np.asarray(valores, dtype=np.float64)[fil, col]
 
 
@@ -98,6 +175,15 @@ def remallar_media(valores, lat_origen, lon_origen, ds_destino):
     Un NaN en origen no contamina la celda de destino: se descarta antes de
     sumar y de contar, en vez de usar `np.nanmean` por celda (a LAI le
     falta el 15% de los valores dentro de Espanya).
+
+    POLITICA FUERA DE DOMINIO: NaN, y sin avisar. Un punto de ORIGEN que cae
+    fuera de la rejilla de destino se descarta (la mascara `dentro`), y una
+    celda de DESTINO en la que no cayo ningun punto de origen sale NaN, no
+    rellenada desde su vecina. Es la politica opuesta a la de
+    `remallar_vecino`, que se para: aqui el "no hay dato" es representable, y
+    aguas abajo `ensamblar_mes` comprueba que cada variable tenga una fraccion
+    minima de valores finitos dentro de Espanya, asi que un producto que no
+    cubra la huella no pasa desapercibido.
     """
     lat_origen = np.asarray(lat_origen, dtype=np.float64)
     lon_origen = np.asarray(lon_origen, dtype=np.float64)

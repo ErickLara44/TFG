@@ -14,6 +14,8 @@ funcion compartida, que tiene los suyos.
 import datetime
 from pathlib import Path
 
+import numpy as np
+import pyproj
 import pytest
 
 from tests.test_ingesta_descarga import (
@@ -28,19 +30,42 @@ from src.ingesta.era5 import (
 ULTIMO_DIA = datetime.date(2026, 9, 19)  # verificado contra el catalogo el 2026-09-25
 
 
-def test_la_peticion_diaria_pide_un_recuadro_que_cubre_iberia_y_baleares():
-    """Minor: comparar p["area"] contra RECUADRO_IBERIA era una tautologia
-    (la funcion usa esa misma constante), pasaria igual aunque el recuadro
-    estuviese mal. Se comprueba la geografia real: Tarifa (36,0 N), Estaca de
-    Bares (43,79 N), Cabo Touriñan (-9,30 E) y la punta este de Menorca
-    (4,32 E) tienen que caer dentro del recuadro [norte, oeste, sur, este].
+def test_la_peticion_diaria_cubre_la_rejilla_ENTERA_del_cubo_no_solo_espanya():
+    """Hallazgo Importante I1: "cubre Espanya" era el criterio equivocado.
+
+    El test anterior exigia que el recuadro cubriera Tarifa, Estaca de Bares,
+    Cabo Touriñan y Menorca -- geografia real, si, pero no la pregunta que hay
+    que hacerse. Lo que hay que cubrir es la REJILLA DEL CUBO, que es mas
+    grande que Espanya: son 920x1188 celdas de 1 km en EPSG:3035 y su
+    envolvente en lat/lon llega a 45,38 N y a -10,59 E. Con el recuadro
+    anterior ([44,5, -10,0, 35,0, 5,0]) se quedaban fuera 45.060 celdas, el
+    4,12 % de la rejilla, y `remallar_vecino` las rellenaba desde el borde sin
+    avisar. Caen fuera de `is_spain`, asi que la puerta de 2024 ni las mira,
+    pero van en el fichero de 2025-2026 igual.
+
+    La envolvente no se cablea: se reproyecta aqui la rejilla real (mismos
+    x0/y0 que usa el resto de este fichero de tests) y se exige que el recuadro
+    la cubra con margen. Se comprueban las dos convenciones -- bordes y centros
+    de celda -- porque `malla_latlon_destino` muestrea centros y
+    `celdas_desde_xy` razona con bordes.
     """
     norte, oeste, sur, este = peticion_diaria(2025, 7)["area"]
 
-    assert sur <= 36.0, "Tarifa queda fuera del recuadro por el sur"
-    assert norte >= 43.79, "Estaca de Bares queda fuera del recuadro por el norte"
-    assert oeste <= -9.30, "Cabo Touriñan queda fuera del recuadro por el oeste"
-    assert este >= 4.32, "la punta este de Menorca queda fuera del recuadro"
+    res = 1000.0
+    y = 2_492_195.9911 - np.arange(920, dtype=np.float64) * res
+    x = 2_674_734.3466 + np.arange(1188, dtype=np.float64) * res
+    a_4326 = pyproj.Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
+
+    for etiqueta, (xs, ys) in {
+        "bordes": (x, y),
+        "centros": (x + res / 2, y - res / 2),
+    }.items():
+        x2d, y2d = np.meshgrid(xs, ys)
+        lon2d, lat2d = a_4326.transform(x2d, y2d)
+        assert norte >= lat2d.max() + 0.25, f"por el norte, {etiqueta}"
+        assert sur <= lat2d.min() - 0.25, f"por el sur, {etiqueta}"
+        assert oeste <= lon2d.min() - 0.25, f"por el oeste, {etiqueta}"
+        assert este >= lon2d.max() + 0.25, f"por el este, {etiqueta}"
 
 
 def test_la_peticion_diaria_cubre_el_mes_entero():

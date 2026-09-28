@@ -74,21 +74,61 @@ def test_vecino_usa_la_latitud_y_longitud_propias_de_cada_celda_de_destino():
     assert salida[0, 1] == pytest.approx(11.0)
 
 
-def test_malla_latlon_destino_reproyecta_con_pyproj():
-    """malla_latlon_destino debe coincidir, celda a celda, con pyproj EPSG:3035->4326."""
+def test_malla_latlon_destino_reproyecta_los_centros_no_los_bordes():
+    """Hallazgo Importante I2: media celda de desacuerdo entre las dos familias.
+
+    `src/grid.py` fija la convencion de BORDE -- `ds.x[0]` es el borde
+    izquierdo de la primera columna, y `celdas_desde_xy` lo implementa con
+    `floor((x - ds.x[0]) / res)` -- y la familia de la media pasa por ahi. La
+    familia del vecino reproyectaba `ds.x`/`ds.y` crudos, o sea muestreaba en la
+    ESQUINA noroeste de cada celda mientras su docstring decia "el centro":
+    500 m de desplazamiento en x y 500 m en y sobre la rejilla real. NDVI y LAI
+    quedaban medio pixel desplazados respecto a ERA5, FWI, LST y SWI.
+
+    Se adopta BORDE en las dos, que es la convencion que el proyecto ya eligio
+    por un motivo documentado (es la que construyo is_fire_firms y los 131.733
+    parches). El centro de la celda es entonces `x + res/2`, `y - res/2`,
+    porque el eje y decrece.
+    """
     x = np.array([3_000_000.0, 3_100_000.0, 3_200_000.0])
     y = np.array([2_300_000.0, 2_200_000.0])
+    res = 100_000.0
     ds = xr.Dataset(coords={"y": y, "x": x})
 
     lat2d, lon2d = malla_latlon_destino(ds)
 
     transformador = pyproj.Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
-    lon_esperado, lat_esperado = transformador.transform(x[2], y[0])
+    lon_centro, lat_centro = transformador.transform(x[2] + res / 2, y[0] - res / 2)
+    lon_borde, lat_borde = transformador.transform(x[2], y[0])
 
     assert lat2d.shape == (2, 3)
     assert lon2d.shape == (2, 3)
-    assert lat2d[0, 2] == pytest.approx(lat_esperado)
-    assert lon2d[0, 2] == pytest.approx(lon_esperado)
+    assert lat2d[0, 2] == pytest.approx(lat_centro)
+    assert lon2d[0, 2] == pytest.approx(lon_centro)
+    assert lat2d[0, 2] != pytest.approx(lat_borde), (
+        "sigue muestreando en la esquina noroeste de la celda")
+
+
+def test_la_malla_del_vecino_cae_medio_pixel_dentro_de_la_celda_de_grid():
+    """La media celda, medida en metros contra la fuente unica del proyecto.
+
+    `src.grid.celdas_desde_xy` es quien decide en que celda cae un punto. El
+    centro que devuelve `malla_latlon_destino` tiene que volver, al
+    reproyectarlo de vuelta, a media celda del borde que usa esa funcion: ni al
+    borde (lo de antes) ni a una celda entera de distancia.
+    """
+    res = 1000.0
+    y = 2_492_195.9911 - np.arange(4, dtype=np.float64) * res
+    x = 2_674_734.3466 + np.arange(5, dtype=np.float64) * res
+    ds = xr.Dataset(coords={"y": y, "x": x})
+
+    lat2d, lon2d = malla_latlon_destino(ds)
+
+    a_3035 = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+    x_vuelta, y_vuelta = a_3035.transform(lon2d[2, 3], lat2d[2, 3])
+
+    assert x_vuelta - x[3] == pytest.approx(res / 2, abs=1e-3)
+    assert y[2] - y_vuelta == pytest.approx(res / 2, abs=1e-3)
 
 
 def test_media_agrega_un_bloque_de_origen_por_celda_de_destino():
@@ -172,3 +212,67 @@ def test_media_a_escala_realista_termina_en_segundos_no_en_minutos():
 
     assert salida.shape == (920, 1188)
     assert duracion < 15.0
+
+
+def test_el_vecino_no_rellena_en_silencio_una_celda_de_fuera_del_dominio():
+    """Hallazgo Importante I1: el 4,12 % de la rejilla se rellenaba del borde.
+
+    `_indices_vecino` recortaba el `searchsorted` al rango valido, asi que una
+    celda de destino fuera del recuadro descargado recibia el valor del borde
+    mas cercano -- traido de hasta ~1 grado de distancia -- sin NaN y sin
+    aviso. Medido sobre la rejilla real contra el recuadro anterior
+    ([44,5, -10,0, 35,0, 5,0]): 45.060 celdas de 1.092.960, 40.175 por el norte
+    y 4.885 por el oeste. Caen fuera de `is_spain`, asi que la puerta de 2024
+    es ciega a ellas, pero van en el fichero de 2025-2026.
+
+    Medio pixel de desborde se tolera (es la celda de destino que cae justo
+    detras del ultimo centro de origen); un grado, no.
+    """
+    valores = np.array([[10.0, 20.0], [30.0, 40.0]])
+    lat_origen = np.array([44.0, 43.0])
+    lon_origen = np.array([-6.0, -5.0])
+    lat_destino = np.array([[45.0]])   # un grado al norte del dominio
+    lon_destino = np.array([[-5.5]])
+
+    with pytest.raises(ValueError) as excinfo:
+        remallar_vecino(valores, lat_origen, lon_origen,
+                        lat_destino, lon_destino, nombre="t2m_mean")
+
+    mensaje = str(excinfo.value)
+    assert "t2m_mean" in mensaje
+    assert "lat" in mensaje
+
+
+def test_el_vecino_tolera_medio_pixel_de_desborde():
+    """La otra mitad: la tolerancia no es cero.
+
+    El centro de la celda de destino del borde cae, por construccion, un poco
+    mas alla del ultimo centro de la celda de origen. Media celda de origen es
+    el limite de lo que el vecino mas proximo puede resolver honestamente.
+    """
+    valores = np.array([[10.0, 20.0], [30.0, 40.0]])
+    lat_origen = np.array([44.0, 43.0])
+    lon_origen = np.array([-6.0, -5.0])
+    lat_destino = np.array([[44.4]])   # 0,4 grados: menos de media celda (0,5)
+    lon_destino = np.array([[-5.5]])
+
+    salida = remallar_vecino(valores, lat_origen, lon_origen,
+                             lat_destino, lon_destino, nombre="t2m_mean")
+
+    assert salida[0, 0] == pytest.approx(10.0)
+
+
+def test_el_vecino_rechaza_un_lat_lon_de_origen_curvilineo():
+    """Minor M8: algunos productos de CLMS sirven lat/lon 2D (curvilineo).
+
+    `_indices_vecino` asume ejes 1D regulares y los aplanaria en un sinsentido
+    silencioso: el `searchsorted` sobre un array aplanado no ordenado devuelve
+    indices sin ningun significado geografico.
+    """
+    valores = np.zeros((2, 2))
+    lat_origen = np.array([[44.0, 44.0], [43.0, 43.0]])
+    lon_origen = np.array([[-6.0, -5.0], [-6.0, -5.0]])
+    destino = np.array([[43.5]])
+
+    with pytest.raises(ValueError, match="1D"):
+        remallar_vecino(valores, lat_origen, lon_origen, destino, destino)

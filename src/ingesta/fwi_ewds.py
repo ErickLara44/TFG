@@ -12,7 +12,11 @@ from pathlib import Path
 from src.ingesta.descarga import descargar_a_temporal
 
 COLECCION_FWI = "cems-fire-historical-v1"
-RECUADRO_IBERIA = [44.5, -10.0, 35.0, 5.0]
+
+# El mismo recuadro que ERA5-Land, y por el mismo motivo: cubre la rejilla del
+# cubo (35,46..45,38 N, -10,59..4,87 E) con 0,25 grados de margen, no solo
+# Espanya. Ver el comentario extenso en src/ingesta/era5.py.
+RECUADRO_IBERIA = [46.0, -11.0, 34.5, 5.5]
 
 
 def cliente_ewds():
