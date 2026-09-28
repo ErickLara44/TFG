@@ -43,6 +43,31 @@ def _ruta_control(reconstruido: Path, anyo: int, mes: int) -> Path:
     return reconstruido / f"cubo_{anyo}{mes:02d}_lst_control.nc"
 
 
+def _linea_de_diagnostico(r: dict) -> str:
+    """Los numeros que la spec, seccion 5, manda reportar, en una linea.
+
+    El JSON los lleva todos; esto es lo que ve el operador mientras corre. Se
+    imprimen pase o no pase la variable: un "pasa" con el sesgo pegado al
+    umbral es lo que hay que mirar antes de la siguiente corrida.
+    """
+    partes = []
+    if r.get("correlacion") is not None:
+        partes.append(f"r={r['correlacion']:.6f}")
+    if r.get("mediana_circular_grados") is not None:
+        partes.append(f"mediana_circular={r['mediana_circular_grados']:.3f} grados")
+    if r.get("desviacion_sigma") is not None:
+        partes.append(f"desviacion={r['desviacion_sigma']:.3f} sigma")
+    if r.get("sesgo") is not None:
+        partes.append(f"sesgo={r['sesgo']:+.4g}")
+    if r.get("ratio_std") is not None:
+        partes.append(f"ratio_std={r['ratio_std']:.4g}")
+    if r.get("mae") is not None:
+        partes.append(f"MAE={r['mae']:.4g}")
+    if r.get("p95") is not None:
+        partes.append(f"p95={r['p95']:.4g}")
+    return "  ".join(partes)
+
+
 def _exigir(ruta: Path, anyo: int, mes: int, lst_coleccion: str) -> None:
     if ruta.exists():
         return
@@ -95,7 +120,8 @@ def main():
             r = comparar_variable(a, b, mascara, nombre, stats)
             r["mes"] = etiqueta
             resultados.append(r)
-            print(f"   {etiqueta}  {nombre:28s} {r['veredicto']}")
+            print(f"   {etiqueta}  {nombre:28s} {r['veredicto']:14s} "
+                  f"{_linea_de_diagnostico(r)}")
 
         lst_produccion = nuevo["LST"].values
         b_lst = referencia["LST"].sel(time=dias).values

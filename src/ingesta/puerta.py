@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from src.features import REGISTRY
 from src.ingesta.cubo import VARIABLES_DINAMICAS
 
 _EXACTAS = {
@@ -19,12 +20,6 @@ _EXACTAS = {
 # comparan con diferencia circular y una tolerancia absoluta en grados.
 _CIRCULARES = {"wind_direction_mean", "wind_direction_at_max_speed"}
 
-# Grados de desvio que se toleran en la mediana de la diferencia circular. Es una
-# tolerancia absoluta y no una correlacion porque el remallado de vecino mas
-# proximo puede elegir una celda de origen distinta en las fronteras, y ahi la
-# direccion cambia unas decimas de grado; cinco grados ya no es eso, es la cadena
-# mal (u/v intercambiadas, signo invertido, huso equivocado).
-TOLERANCIA_CIRCULAR_GRADOS = 1.0
 # LST se compara contra el cubo usando la coleccion VIEJA (5 km V2, COLECCION_LST_CONTROL
 # en src/ingesta/clms.py), que es la que uso el autor: asi el umbral sigue midiendo si la
 # cadena es correcta. La desviacion de la coleccion NUEVA (3 km V3, COLECCION_LST_PRODUCCION),
@@ -34,6 +29,35 @@ TOLERANCIA_CIRCULAR_GRADOS = 1.0
 # es scripts/validar_puerta_2024.py. Ver el ruling en la Task 5 y la revision de la Task 8.
 _TOLERANTES = {"SWI_001", "SWI_020", "LST"}
 _EN_SIGMAS = {"NDVI", "LAI"}
+
+# Grados de desvio que se toleran en la mediana de la diferencia circular. Es una
+# tolerancia absoluta y no una correlacion porque el remallado de vecino mas
+# proximo puede elegir una celda de origen distinta en las fronteras, y ahi la
+# direccion cambia unas decimas de grado; cinco grados ya no es eso, es la cadena
+# mal (u/v intercambiadas, signo invertido, huso equivocado).
+TOLERANCIA_CIRCULAR_GRADOS = 1.0
+
+# Los dos cortes que acompanyan a la correlacion (revision final, C1). La spec,
+# seccion 5, pide "correlacion > 0,999 Y error a nivel de ruido de float32": la
+# correlacion sola no implementa la segunda clausula, porque Pearson es
+# invariante bajo cualquier transformacion afin positiva. r = 1,000000000 exacto
+# para K en vez de grados Celsius, Pa en vez de hPa y m en vez de mm, que son
+# justo las tres conversiones que ERA5-Land exige.
+#
+# El corte NO es un error maximo. La puerta compara nuestra reconstruccion
+# contra el cubo PUBLICADO y los dos difieren por motivos legitimos (revisiones
+# del reanalisis, cambios de version de producto), asi que un techo sobre el
+# error maximo suspenderia por diferencias reales. El sesgo y el ratio de
+# desviaciones tipicas, en cambio, separan limpiamente el error sistematico de
+# unidades del ruido legitimo:
+#   - K vs grados Celsius: sesgo 273,15 sobre un rango de 85  -> cae por sesgo.
+#   - Pa vs hPa:           ratio_std = 100                    -> cae por ratio.
+#   - m vs mm:             ratio_std = 0,001                  -> cae por ratio.
+#     (En un mes seco el sesgo de esta ultima esta por debajo del umbral: por eso
+#     hacen falta las dos y no solo el sesgo.)
+# MAE y percentiles se reportan siempre y no cortan: son diagnostico.
+FRACCION_DEL_RANGO_TOLERADA_COMO_SESGO = 0.01
+TOLERANCIA_RATIO_STD = 0.05
 
 UMBRALES: dict[str, dict] = {}
 for _v in VARIABLES_DINAMICAS:
@@ -116,6 +140,49 @@ def medir_sigma_informativo(nuevo, referencia, mascara, stats, nombre="LST") -> 
     return _sigma_desviacion(nuevo, referencia, stats, nombre)
 
 
+def _resumen_del_error(diferencias, nuevo, referencia, con_ratio_std=True) -> dict:
+    """MAE, sesgo con signo, ratio de std y percentiles de |error|.
+
+    Se calculan para todas las familias de variables y se reportan siempre,
+    corten o no: son el "se reportan MAE, sesgo, correlacion y percentiles del
+    error" de la spec, seccion 5, y son lo unico que distingue una variable que
+    pasa holgada de una que pasa por los pelos.
+
+    `con_ratio_std=False` para los angulos: la desviacion tipica de una serie de
+    grados que cruza el 0/360 no mide dispersion, mide cuantas celdas caen a
+    cada lado del corte.
+    """
+    diferencias = np.asarray(diferencias, dtype=np.float64)
+    if diferencias.size == 0:
+        return {"mae": None, "sesgo": None, "ratio_std": None,
+                "p50": None, "p95": None, "p99": None}
+
+    absolutas = np.abs(diferencias)
+    std_referencia = float(np.std(referencia))
+    ratio = None
+    if con_ratio_std and std_referencia > 0.0:
+        ratio = float(np.std(nuevo) / std_referencia)
+    return {
+        "mae": float(np.mean(absolutas)),
+        "sesgo": float(np.mean(diferencias)),
+        "ratio_std": ratio,
+        "p50": float(np.percentile(absolutas, 50)),
+        "p95": float(np.percentile(absolutas, 95)),
+        "p99": float(np.percentile(absolutas, 99)),
+    }
+
+
+def sesgo_maximo_tolerado(nombre: str) -> float:
+    """El 1 % del rango que `src/features.py` declara para esa variable.
+
+    El umbral sale del registro y no de un numero escrito aqui porque es el
+    registro quien sabe en que unidades vive cada canal: 0,85 grados para
+    t2m_mean (rango -30..55), 4,0 hPa para la presion, 4,0 mm para la lluvia.
+    """
+    f = REGISTRY[nombre]
+    return FRACCION_DEL_RANGO_TOLERADA_COMO_SESGO * (f.vmax - f.vmin)
+
+
 def diferencia_circular(nuevo, referencia):
     """Diferencia angular con signo, en grados, por el camino corto.
 
@@ -142,6 +209,7 @@ def comparar_variable(nuevo, referencia, mascara, nombre, stats) -> dict:
          "mediana_circular_grados": None}
 
     if umbral["tipo"] == "sigmas":
+        r.update(_resumen_del_error(nuevo - referencia, nuevo, referencia))
         r["desviacion_sigma"] = _sigma_desviacion(
             nuevo, referencia, obtener_stats(stats, nombre), nombre)
         if r["desviacion_sigma"] < umbral["aviso"]:
@@ -153,8 +221,10 @@ def comparar_variable(nuevo, referencia, mascara, nombre, stats) -> dict:
         return r
 
     if umbral["tipo"] == "circular":
-        r["mediana_circular_grados"] = float(np.median(
-            np.abs(diferencia_circular(nuevo, referencia))))
+        diferencias = diferencia_circular(nuevo, referencia)
+        r.update(_resumen_del_error(diferencias, nuevo, referencia,
+                                    con_ratio_std=False))
+        r["mediana_circular_grados"] = float(np.median(np.abs(diferencias)))
         r["tolerancia_grados"] = umbral["tolerancia_grados"]
         r["veredicto"] = ("pasa"
                           if r["mediana_circular_grados"] <= umbral["tolerancia_grados"]
@@ -162,11 +232,22 @@ def comparar_variable(nuevo, referencia, mascara, nombre, stats) -> dict:
         return r
 
     if umbral["tipo"] == "exacta":
+        r.update(_resumen_del_error(nuevo - referencia, nuevo, referencia))
         r["veredicto"] = "pasa" if np.array_equal(nuevo, referencia) else "para"
         return r
 
+    r.update(_resumen_del_error(nuevo - referencia, nuevo, referencia))
     r["correlacion"] = float(np.corrcoef(nuevo, referencia)[0, 1])
-    r["veredicto"] = "pasa" if r["correlacion"] > umbral["minimo"] else "para"
+    r["sesgo_maximo"] = sesgo_maximo_tolerado(nombre)
+    # Las TRES condiciones, no solo la correlacion (ver la cabecera de los
+    # umbrales): una sola de ellas deja pasar un error de unidades entero.
+    pasa = (
+        r["correlacion"] > umbral["minimo"]
+        and r["sesgo"] is not None and abs(r["sesgo"]) <= r["sesgo_maximo"]
+        and r["ratio_std"] is not None
+        and abs(r["ratio_std"] - 1.0) <= TOLERANCIA_RATIO_STD
+    )
+    r["veredicto"] = "pasa" if pasa else "para"
     return r
 
 

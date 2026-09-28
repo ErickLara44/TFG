@@ -55,9 +55,15 @@ def test_una_variable_de_era5_identica_pasa():
     assert r["correlacion"] == pytest.approx(1.0)
 
 
-def test_una_variable_de_era5_desplazada_para_la_ejecucion():
-    """Un sesgo constante mata la correlacion menos que el ruido, asi que el
-    test usa ruido: si la cadena esta mal, no correlaciona."""
+def test_una_variable_de_era5_sin_ninguna_relacion_con_la_referencia_para():
+    """El nombre anterior ("desplazada") mentia sobre lo que hace el cuerpo.
+
+    El cuerpo usa ruido INDEPENDIENTE, que es otro defecto distinto del
+    desplazamiento, y la propia docstring admitia que un sesgo constante no se
+    detectaria -- justo el agujero que arregla C1. Aqui se queda el caso que el
+    cuerpo si prueba (dos campos sin relacion) y el desplazamiento tiene sus
+    propios tests: los tres de conversion de unidades de mas abajo.
+    """
     rng = np.random.default_rng(1)
     a = rng.normal(20.0, 5.0, size=1000)
     b = rng.normal(20.0, 5.0, size=1000)  # independiente
@@ -270,3 +276,103 @@ def test_una_direccion_del_viento_de_verdad_equivocada_para_la_ejecucion():
 
     assert r["mediana_circular_grados"] == pytest.approx(5.0, abs=1e-6)
     assert r["veredicto"] == "para"
+
+
+def test_una_t2m_en_kelvin_en_vez_de_celsius_no_pasa_la_puerta():
+    """Critico C1: la correlacion sola acepta cualquier error de unidades.
+
+    Pearson es invariante bajo cualquier transformacion afin positiva, asi que
+    una `t2m_mean` en Kelvin da r = 1,000000000 exacto. Y ERA5-Land sirve la
+    temperatura en Kelvin: es una de las tres conversiones que la cadena tiene
+    que hacer y que ni la spec ni el plan mencionan en ningun sitio. Un canal
+    en Kelvin entra en la normalizacion con las estadisticas de entrenamiento y
+    produce un conjunto de test plausible y enteramente falso -- que es peor que
+    un crash, porque nadie lo mira dos veces.
+
+    Lo caza el sesgo: 273,15 sobre un rango declarado de 85 grados.
+    """
+    rng = np.random.default_rng(20)
+    referencia = rng.normal(15.0, 8.0, size=2000)
+    nuevo = referencia + 273.15
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "t2m_mean", {})
+
+    assert r["correlacion"] == pytest.approx(1.0)
+    assert r["sesgo"] == pytest.approx(273.15)
+    assert r["veredicto"] == "para"
+
+
+def test_una_presion_en_pascales_en_vez_de_hectopascales_no_pasa_la_puerta():
+    """La segunda de las tres: ERA5-Land sirve `surface_pressure` en Pa y el
+    cubo la guarda en hPa. La correlacion vuelve a ser exactamente 1."""
+    rng = np.random.default_rng(21)
+    referencia = rng.normal(1013.0, 6.0, size=2000)
+    nuevo = referencia * 100.0
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "surface_pressure_mean", {})
+
+    assert r["correlacion"] == pytest.approx(1.0)
+    assert r["ratio_std"] == pytest.approx(100.0)
+    assert r["veredicto"] == "para"
+
+
+def test_una_precipitacion_en_metros_en_vez_de_milimetros_no_pasa_la_puerta():
+    """La tercera, y la que explica por que hacen falta las DOS comprobaciones.
+
+    ERA5-Land acumula `total_precipitation` en metros y el cubo la guarda en
+    mm. En un mes seco el sesgo de esa conversion es de un par de milimetros --
+    muy por debajo del 1 % del rango declarado (4,0 mm), asi que el sesgo SOLO
+    dejaria pasar el error. Lo que lo caza es el ratio de desviaciones tipicas:
+    0,001.
+    """
+    rng = np.random.default_rng(22)
+    referencia = np.abs(rng.normal(2.0, 1.5, size=2000))
+    nuevo = referencia / 1000.0
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara,
+                          "total_precipitation_mean", {})
+
+    assert abs(r["sesgo"]) <= r["sesgo_maximo"], (
+        "el caso ya no ejerce el defecto: aqui el sesgo solo NO basta")
+    assert r["ratio_std"] == pytest.approx(0.001)
+    assert r["veredicto"] == "para"
+
+
+def test_un_ruido_pequenyo_y_legitimo_sigue_pasando():
+    """La otra mitad de C1: no se puede apretar tanto que la puerta suspenda
+    diferencias reales y legitimas.
+
+    La puerta compara nuestra reconstruccion contra el cubo PUBLICADO, y los dos
+    difieren por motivos que no son defectos: revisiones del reanalisis, cambios
+    de version de producto, redondeos de float32. Un ruido asi tiene sesgo casi
+    nulo y ratio de std casi 1, que es justo lo que separa "ruido legitimo" de
+    "error sistematico de unidades".
+    """
+    rng = np.random.default_rng(23)
+    referencia = rng.normal(15.0, 8.0, size=5000)
+    nuevo = referencia + rng.normal(0.0, 0.05, size=5000)
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "t2m_mean", {})
+
+    assert r["veredicto"] == "pasa"
+
+
+def test_el_informe_lleva_siempre_mae_sesgo_ratio_y_percentiles():
+    """La spec, seccion 5, pide "MAE, sesgo, correlacion y percentiles del
+    error", no solo la correlacion. MAE y percentiles no cortan: son
+    diagnostico, y son lo que dice si una variable que pasa lo hace por los
+    pelos."""
+    rng = np.random.default_rng(24)
+    referencia = rng.normal(15.0, 8.0, size=1000)
+    nuevo = referencia + rng.normal(0.0, 0.05, size=1000)
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "t2m_mean", {})
+
+    for clave in ("mae", "sesgo", "ratio_std", "p50", "p95", "p99"):
+        assert r[clave] is not None, clave
+    assert r["p50"] <= r["p95"] <= r["p99"]
