@@ -7,10 +7,24 @@ from src.ingesta.cubo import VARIABLES_DINAMICAS
 
 _EXACTAS = {
     "t2m_mean", "t2m_max", "t2m_range", "RH_min", "RH_max",
-    "wind_speed_mean", "wind_speed_max", "wind_direction_mean",
-    "wind_direction_at_max_speed", "surface_pressure_mean",
+    "wind_speed_mean", "wind_speed_max", "surface_pressure_mean",
     "total_precipitation_mean", "FWI",
 }
+# Las dos direcciones de viento salieron de _EXACTAS (revision final, C2b): estan
+# en GRADOS, y la correlacion de Pearson sobre un angulo trata 359 y 1 como si
+# distasen 358 grados cuando distan 2. Con ~1M de celdas, el ~0,5 % que cae cerca
+# del corte 0/360 mete errores cuadraticos enormes y puede hundir la correlacion
+# por debajo de 0,999 sin que la cadena tenga ningun defecto: un fallo FALSO de la
+# puerta, y ademas con el mensaje de error apuntando al sitio equivocado. Se
+# comparan con diferencia circular y una tolerancia absoluta en grados.
+_CIRCULARES = {"wind_direction_mean", "wind_direction_at_max_speed"}
+
+# Grados de desvio que se toleran en la mediana de la diferencia circular. Es una
+# tolerancia absoluta y no una correlacion porque el remallado de vecino mas
+# proximo puede elegir una celda de origen distinta en las fronteras, y ahi la
+# direccion cambia unas decimas de grado; cinco grados ya no es eso, es la cadena
+# mal (u/v intercambiadas, signo invertido, huso equivocado).
+TOLERANCIA_CIRCULAR_GRADOS = 1.0
 # LST se compara contra el cubo usando la coleccion VIEJA (5 km V2, COLECCION_LST_CONTROL
 # en src/ingesta/clms.py), que es la que uso el autor: asi el umbral sigue midiendo si la
 # cadena es correcta. La desviacion de la coleccion NUEVA (3 km V3, COLECCION_LST_PRODUCCION),
@@ -27,6 +41,8 @@ for _v in VARIABLES_DINAMICAS:
         UMBRALES[_v] = {"tipo": "correlacion", "minimo": 0.999}
     elif _v in _TOLERANTES:
         UMBRALES[_v] = {"tipo": "correlacion", "minimo": 0.99}
+    elif _v in _CIRCULARES:
+        UMBRALES[_v] = {"tipo": "circular", "tolerancia_grados": TOLERANCIA_CIRCULAR_GRADOS}
     elif _v in _EN_SIGMAS:
         UMBRALES[_v] = {"tipo": "sigmas", "aviso": 0.25, "corte": 0.5}
     else:
@@ -41,6 +57,17 @@ def obtener_stats(stats: dict, nombre: str) -> dict:
     el sentido del umbral en sigmas sin avisar -- un std inventado de 1.0 no rompe
     nada visible, solo vuelve el umbral un numero sin sentido. Si `nombre` no esta,
     se para nombrandolo, no se sustituye.
+
+    SOLO se llama desde donde las estadisticas hacen falta de verdad: la rama en
+    sigmas de `comparar_variable` y la medicion informativa de LST. Llamarla de
+    forma ANSIOSA para las 18 variables -- como hacia `validar_puerta_2024.py` --
+    convierte este error, que es correcto donde importa, en un crash garantizado:
+    `ignition_stats.json` esta indexado por CANAL, y los canales de direccion del
+    viento son `wind_direction_mean_sin`/`_cos` y
+    `wind_direction_at_max_speed_sin`/`_cos`. `wind_direction_mean` y
+    `wind_direction_at_max_speed` no existen ahi como clave, ni existiran nunca
+    por mucho que se regeneren las estadisticas, y no necesitan ninguna: se
+    comparan con diferencia circular.
     """
     if nombre not in stats:
         raise KeyError(
@@ -89,21 +116,49 @@ def medir_sigma_informativo(nuevo, referencia, mascara, stats, nombre="LST") -> 
     return _sigma_desviacion(nuevo, referencia, stats, nombre)
 
 
+def diferencia_circular(nuevo, referencia):
+    """Diferencia angular con signo, en grados, por el camino corto.
+
+    `(a - b + 180) % 360 - 180` lleva cualquier diferencia al intervalo
+    (-180, 180]: 359 grados menos 1 grado son -2, no 358.
+    """
+    return (np.asarray(nuevo, dtype=np.float64)
+            - np.asarray(referencia, dtype=np.float64) + 180.0) % 360.0 - 180.0
+
+
 def comparar_variable(nuevo, referencia, mascara, nombre, stats) -> dict:
+    """Compara una variable contra el cubo publicado y emite su veredicto.
+
+    `stats` es el JSON de `ignition_stats.json` ENTERO, no las estadisticas de
+    esta variable ya extraidas: la busqueda se hace dentro de la rama que las
+    necesita (ver `obtener_stats`). Doce de las dieciocho variables no las
+    necesitan y dos de ellas ni siquiera figuran en el fichero.
+    """
     nuevo, referencia = _filtrar(nuevo, referencia, mascara)
 
     umbral = UMBRALES[nombre]
     r = {"variable": nombre, "n_celdas": int(nuevo.size),
-         "correlacion": None, "desviacion_sigma": None}
+         "correlacion": None, "desviacion_sigma": None,
+         "mediana_circular_grados": None}
 
     if umbral["tipo"] == "sigmas":
-        r["desviacion_sigma"] = _sigma_desviacion(nuevo, referencia, stats, nombre)
+        r["desviacion_sigma"] = _sigma_desviacion(
+            nuevo, referencia, obtener_stats(stats, nombre), nombre)
         if r["desviacion_sigma"] < umbral["aviso"]:
             r["veredicto"] = "pasa"
         elif r["desviacion_sigma"] <= umbral["corte"]:
             r["veredicto"] = "pasa_con_aviso"
         else:
             r["veredicto"] = "para"
+        return r
+
+    if umbral["tipo"] == "circular":
+        r["mediana_circular_grados"] = float(np.median(
+            np.abs(diferencia_circular(nuevo, referencia))))
+        r["tolerancia_grados"] = umbral["tolerancia_grados"]
+        r["veredicto"] = ("pasa"
+                          if r["mediana_circular_grados"] <= umbral["tolerancia_grados"]
+                          else "para")
         return r
 
     if umbral["tipo"] == "exacta":

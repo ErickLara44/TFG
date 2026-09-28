@@ -87,7 +87,12 @@ def main():
             b = referencia[nombre].sel(time=dias).values
             # La mascara 2D se repite por dia para casar con (time, y, x).
             mascara = np.broadcast_to(mascara_espana, a.shape)
-            r = comparar_variable(a, b, mascara, nombre, obtener_stats(stats, nombre))
+            # `stats` entero, no `obtener_stats(stats, nombre)`: la busqueda es
+            # perezosa a proposito (Critico C2). El fichero esta indexado por
+            # CANAL y las dos direcciones de viento no figuran ahi con el nombre
+            # de la variable -- buscarlas por adelantado mataba la puerta con un
+            # KeyError antes de producir ningun veredicto.
+            r = comparar_variable(a, b, mascara, nombre, stats)
             r["mes"] = etiqueta
             resultados.append(r)
             print(f"   {etiqueta}  {nombre:28s} {r['veredicto']}")

@@ -20,6 +20,7 @@ import xarray as xr
 
 from scripts import validar_puerta_2024
 from src import config
+from src.features import IGNITION_CHANNELS
 from src.ingesta.cubo import VARIABLES_DINAMICAS
 
 _DIAS = pd.date_range("2024-02-01", periods=5, freq="D")
@@ -82,7 +83,17 @@ def _preparar_entorno(tmp_path, monkeypatch, con_control: bool):
 
     procesado = tmp_path / "processed"
     procesado.mkdir()
-    stats = {nombre: {"mean": 0.0, "std": 1.0} for nombre in VARIABLES_DINAMICAS}
+    # Critico C2: el fixture anterior indexaba las estadisticas por VARIABLE
+    # (`for nombre in VARIABLES_DINAMICAS`), o sea como el codigo queria en vez
+    # de como el fichero real esta escrito, y por eso los tests no vieron que la
+    # puerta no podia ejecutarse. `data/processed/ignition_stats.json` esta
+    # indexado por CANAL: 36 claves, y las de direccion del viento son
+    # `wind_direction_mean_sin` / `_cos` y `wind_direction_at_max_speed_sin` /
+    # `_cos`. `wind_direction_mean` y `wind_direction_at_max_speed` NO estan, y
+    # regenerar el fichero jamas los producira. El fixture se construye ahora
+    # desde `src.features.IGNITION_CHANNELS`, que es de donde salen esas claves.
+    stats = {canal: {"mean": 0.0, "std": 1.0} for canal in IGNITION_CHANNELS}
+    assert "wind_direction_mean" not in stats
     (procesado / "ignition_stats.json").write_text(json.dumps(stats))
     monkeypatch.setenv("IBERFIRE_PROCESSED_DIR", str(procesado))
 
@@ -133,4 +144,32 @@ def test_la_medicion_informativa_de_lst_no_cambia_el_veredicto(tmp_path, monkeyp
     assert informativo["veredicto"] == "informativo"
     assert informativo["desviacion_sigma"] > 0.5
     assert salida["veredicto"] == "pasa"
+    assert codigo == 0
+
+
+def test_la_puerta_se_ejecuta_con_las_estadisticas_indexadas_por_canal(
+        tmp_path, monkeypatch):
+    """Critico C2: la puerta moria antes de dar ningun veredicto.
+
+    `obtener_stats(stats, nombre)` se llamaba para las 18 variables, de forma
+    ANSIOSA, antes de mirar si el umbral de esa variable necesita
+    estadisticas. Como el fichero real esta indexado por canal,
+    `wind_direction_mean` y `wind_direction_at_max_speed` lanzaban KeyError --
+    con un consejo ("regenera con compute_ignition_stats.py") que no puede
+    funcionar nunca -- y la ejecucion moria sobre dos variables que no
+    necesitan estadisticas en absoluto.
+
+    Este test corre la puerta entera contra un `ignition_stats.json` con las
+    claves REALES. Si alguien vuelve a hacer la busqueda ansiosa, vuelve el
+    KeyError y este test lo caza.
+    """
+    _preparar_entorno(tmp_path, monkeypatch, con_control=True)
+
+    codigo = validar_puerta_2024.main()
+
+    salida = json.loads((tmp_path / "outputs" / "validacion_2024_reconstruido.json")
+                        .read_text())
+    comparadas = {v["variable"] for v in salida["variables"]}
+    assert "wind_direction_mean" in comparadas
+    assert "wind_direction_at_max_speed" in comparadas
     assert codigo == 0

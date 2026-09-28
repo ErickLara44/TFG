@@ -20,7 +20,27 @@ from src.ingesta.puerta import (
 )
 
 
-def _stats(media=0.4, sigma=0.2):
+def _stats(media=0.4, sigma=0.2, nombre="NDVI"):
+    """El diccionario COMPLETO de estadisticas, indexado por canal.
+
+    `comparar_variable` recibe el JSON entero, no las estadisticas de una
+    variable ya extraidas: la busqueda tiene que ser PEREZOSA (solo la rama en
+    sigmas necesita mean/std) porque `ignition_stats.json` esta indexado por
+    CANAL y dos de las 18 variables -- `wind_direction_mean` y
+    `wind_direction_at_max_speed` -- no existen ahi con ese nombre: el fichero
+    guarda sus proyecciones `_sin` y `_cos`. Ver `test_una_variable_que_no_va_en
+    _sigmas_no_pide_estadisticas`.
+    """
+    return {nombre: _stats_de_una(media, sigma)}
+
+
+def _stats_de_una(media=0.4, sigma=0.2):
+    """Las estadisticas de UNA variable, ya extraidas.
+
+    Es lo que devuelve `obtener_stats` y lo que recibe
+    `medir_sigma_informativo`, que mide una unica variable conocida (LST) y
+    por eso si puede pedirlas por adelantado.
+    """
     return {"mean": media, "std": sigma}
 
 
@@ -131,7 +151,7 @@ def test_obtener_stats_sin_la_variable_para_con_su_nombre():
     convierte el umbral en sigmas en un numero sin sentido en vez de fallar.
     `obtener_stats` debe pararse nombrando la variable ausente."""
     with pytest.raises(KeyError, match="NDVI"):
-        obtener_stats({"LAI": _stats()}, "NDVI")
+        obtener_stats({"LAI": _stats_de_una()}, "NDVI")
 
 
 def test_std_cero_para_en_vez_de_sustituir_por_uno():
@@ -160,7 +180,8 @@ def test_la_medicion_informativa_de_lst_no_pasa_por_umbrales():
     # consultara UMBRALES[nombre] como comparar_variable, esto lanzaria
     # KeyError antes de llegar al assert.
     desviacion = medir_sigma_informativo(
-        nuevo, ref, mascara, _stats(sigma=5.0), nombre="LST_produccion_3km")
+        nuevo, ref, mascara, _stats_de_una(sigma=5.0),
+        nombre="LST_produccion_3km")
 
     assert isinstance(desviacion, float)
     assert desviacion > 0.5
@@ -178,3 +199,74 @@ def test_ningun_umbral_se_escribe_a_mano_fuera_de_variables_dinamicas():
     from src.ingesta.cubo import VARIABLES_DINAMICAS
     sin_umbral = [v for v in VARIABLES_DINAMICAS if v not in UMBRALES]
     assert sin_umbral == []
+
+
+def test_una_variable_que_no_va_en_sigmas_no_pide_estadisticas():
+    """Critico C2: la puerta no podia ni ejecutarse.
+
+    `scripts/validar_puerta_2024.py` llamaba a `obtener_stats(stats, nombre)`
+    para las 18 variables ANTES de saber si el umbral de esa variable necesita
+    estadisticas. Pero `ignition_stats.json` esta indexado por CANAL, y los dos
+    canales de direccion del viento son `wind_direction_mean_sin` /
+    `_cos` (idem para `wind_direction_at_max_speed`): `wind_direction_mean` no
+    existe ahi como clave y nunca existira, porque regenerar el fichero con
+    `scripts/compute_ignition_stats.py` vuelve a producir las proyecciones. La
+    puerta moria con un KeyError sobre dos variables que no necesitan
+    estadisticas para nada.
+
+    La busqueda se hace ahora dentro de la rama que la usa. Este test pasa un
+    diccionario de estadisticas VACIO: si alguien vuelve a hacerla ansiosa,
+    salta el KeyError aqui y no tres meses despues delante del cubo real.
+    """
+    referencia = np.array([10.0, 200.0, 350.0, 45.0])
+    nuevo = referencia.copy()
+    mascara = np.ones(4, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "wind_direction_mean", {})
+
+    assert r["veredicto"] == "pasa"
+
+
+def test_la_direccion_del_viento_se_compara_en_circular_no_por_correlacion():
+    """Critico C2b: 359 grados y 1 grado distan 2 grados, no 358.
+
+    La correlacion de Pearson sobre un angulo trata el corte 0/360 como un
+    error de casi una vuelta entera. Con ~1M de celdas, el medio por ciento que
+    cae cerca del corte mete errores cuadraticos enormes y hunde la correlacion
+    por debajo de 0,999 SIN que haya ningun defecto en la cadena: un fallo
+    falso, y ademas con el mensaje apuntando al sitio equivocado.
+
+    Aqui la reconstruccion se desvia medio grado en todas las celdas -- es
+    decir, es correcta -- y la correlacion de Pearson la suspenderia igual.
+    """
+    rng = np.random.default_rng(11)
+    referencia = rng.uniform(0.0, 360.0, size=5000)
+    nuevo = (referencia + 0.5) % 360.0
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    pearson = float(np.corrcoef(nuevo, referencia)[0, 1])
+    assert pearson < 0.999, "el caso ya no ejerce el defecto que fija este test"
+
+    r = comparar_variable(nuevo, referencia, mascara, "wind_direction_mean", {})
+
+    assert r["mediana_circular_grados"] == pytest.approx(0.5, abs=1e-6)
+    assert r["veredicto"] == "pasa"
+
+
+def test_una_direccion_del_viento_de_verdad_equivocada_para_la_ejecucion():
+    """La otra mitad: la diferencia circular no es una tolerancia infinita.
+
+    Cinco grados de desvio sistematico no es el corte 0/360, es la cadena mal
+    (componentes u/v intercambiadas, signo invertido, huso equivocado), y la
+    puerta tiene que pararse.
+    """
+    rng = np.random.default_rng(12)
+    referencia = rng.uniform(0.0, 360.0, size=5000)
+    nuevo = (referencia + 5.0) % 360.0
+    mascara = np.ones(referencia.size, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara,
+                          "wind_direction_at_max_speed", {})
+
+    assert r["mediana_circular_grados"] == pytest.approx(5.0, abs=1e-6)
+    assert r["veredicto"] == "para"
