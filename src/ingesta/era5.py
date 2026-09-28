@@ -307,3 +307,176 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
         extraer_si_es_zip(archivo, extraido / f"horario{sufijo_horario or '_mes'}")
 
     return extraido
+
+
+# Las 11 de ERA5-Land, derivadas de VARIABLES_DINAMICAS y no enumeradas a
+# mano: el plan las enumeraba y se equivocaba en tres (inventaba `t2m_min` y
+# `RH_mean`, que el cubo no guarda, y se dejaba `wind_speed_max`, que si).
+VARIABLES_QUE_PRODUCE = (
+    "t2m_mean", "t2m_max", "t2m_range",
+    "RH_min", "RH_max",
+    "wind_speed_mean", "wind_speed_max",
+    "wind_direction_mean", "wind_direction_at_max_speed",
+    "surface_pressure_mean", "total_precipitation_mean",
+)
+
+_CERO_ABSOLUTO_C = 273.15
+
+
+def _diario(raiz: Path, largo: str, etiqueta: str, corto: str):
+    """Abre un NetCDF diario del ZIP del CDS.
+
+    El estadistico esta en el NOMBRE del fichero y no dentro: la variable se
+    llama `t2m` igual en `daily-mean` que en `daily-maximum`, asi que abrir el
+    fichero equivocado no da ningun error, solo otros numeros.
+    """
+    import xarray as xr
+
+    ruta = Path(raiz) / f"{largo}_0_{etiqueta}.nc"
+    if not ruta.exists():
+        raise FileNotFoundError(
+            f"Falta {ruta.name} en {raiz}. Lo produce `descargar_mes` al "
+            "extraer el ZIP del CDS; si no esta, la descarga de ese "
+            "estadistico no llego a completarse.")
+    return xr.open_dataset(ruta)[corto]
+
+
+def proveer_mes(anyo: int, mes: int, estaticas, cliente=None,
+                ultimo_dia: datetime.date | None = None, destino: Path | None = None,
+                _extraido: Path | None = None, _dias=None) -> dict:
+    """Las 11 variables de ERA5-Land del mes, sobre la rejilla del cubo.
+
+    Orquesta lo que ya existe -- descarga atomica, derivadas que fijan Magnus
+    y la convencion de viento, remallado que reproyecta de verdad -- y anyade
+    lo que solo tiene sentido aqui: las conversiones de unidad y la lectura
+    del paso que cierra cada dia.
+
+    LAS CONVERSIONES SE HACEN AQUI, no en las derivadas. ERA5-Land entrega
+    kelvin, pascales y metros; el cubo guarda grados Celsius, hectopascales y
+    milimetros. Las derivadas reciben Celsius por contrato. Olvidar una de las
+    tres da una correlacion de 1,000000000 exacta contra la referencia, asi
+    que solo la cazan el sesgo y el ratio de desviaciones de la puerta.
+
+    `_extraido` y `_dias` se inyectan en los tests para no depender del CDS.
+    """
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    from src.ingesta.era5_derivadas import (
+        humedad_relativa, rango_termico_crudo, velocidad_y_direccion,
+    )
+    from src.ingesta.rejilla import indices_vecino, malla_latlon_destino
+
+    dias = pd.DatetimeIndex(_dias if _dias is not None
+                            else dias_cubiertos(anyo, mes, ultimo_dia))
+    if _extraido is None:
+        from src.paths import processed_dir
+        destino = Path(destino) if destino else processed_dir() / "era5"
+        _extraido = descargar_mes(anyo, mes, destino, cliente, ultimo_dia)
+    raiz = Path(_extraido)
+
+    # --- diarias: un fichero por estadistico -------------------------------
+    t2m_mean_K = _diario(raiz, "2m_temperature", "daily-mean", "t2m")
+    t2m_max_K = _diario(raiz, "2m_temperature", "daily-maximum", "t2m")
+    t2m_min_K = _diario(raiz, "2m_temperature", "daily-minimum", "t2m")
+    sp_Pa = _diario(raiz, "surface_pressure", "daily-mean", "sp")
+
+    # --- horarias: el mes y el paso de cierre ------------------------------
+    horarios = [xr.open_dataset(raiz / "horario_mes" / "data_0.nc")]
+    cierre = raiz / "horario_cierre" / "data_0.nc"
+    if cierre.exists():
+        horarios.append(xr.open_dataset(cierre))
+    # Un mes parcial no tiene paso de cierre: su ultimo dia se queda sin total
+    # de precipitacion cerrable, y sale NaN en vez de un total de 23 horas.
+    # Ver `descargar_mes`.
+    completo = xr.concat(horarios, dim="valid_time").sortby("valid_time")
+
+    # El paso de cierre pertenece al dia SIGUIENTE al ultimo del mes: entra en
+    # `completo` porque la precipitacion lo necesita, pero no puede entrar en
+    # las estadisticas horarias del mes, donde anyadiria un dia de una sola
+    # hora. RH, velocidad y direccion se calculan sobre `horario`; solo `tp`
+    # mira `completo`.
+    del_dia_completo = completo["valid_time"].dt.floor("D")
+    horario = completo.sel(valid_time=del_dia_completo.isin(np.asarray(dias)))
+
+    del_dia = horario["valid_time"].dt.floor("D")
+
+    rh = xr.DataArray(
+        humedad_relativa(horario["t2m"].values - _CERO_ABSOLUTO_C,
+                         horario["d2m"].values - _CERO_ABSOLUTO_C),
+        coords=horario["t2m"].coords, dims=horario["t2m"].dims)
+
+    velocidad_v, direccion_v = velocidad_y_direccion(horario["u10"].values,
+                                                     horario["v10"].values)
+    velocidad = xr.DataArray(velocidad_v, coords=horario["u10"].coords,
+                             dims=horario["u10"].dims)
+    direccion = xr.DataArray(direccion_v, coords=horario["u10"].coords,
+                             dims=horario["u10"].dims)
+
+    def _por_dia(da, como):
+        agrupado = da.groupby(del_dia.rename("dia"))
+        return getattr(agrupado, como)().rename({"dia": "valid_time"})
+
+    # La direccion MEDIA es la del vector medio, no la media de los angulos:
+    # promediar 350 y 10 grados da 180, que apunta al lado contrario. La
+    # velocidad media, en cambio, es la media escalar de las velocidades, que
+    # es la definicion meteorologica al uso.
+    u_medio = _por_dia(horario["u10"], "mean")
+    v_medio = _por_dia(horario["v10"], "mean")
+    _, direccion_media_v = velocidad_y_direccion(u_medio.values, v_medio.values)
+
+    # La direccion en la hora del maximo: no es un promedio de nada.
+    hora_del_maximo = velocidad.groupby(del_dia.rename("dia")).map(
+        lambda g: g.isel(valid_time=g.argmax("valid_time").compute()
+                         if hasattr(g.argmax("valid_time"), "compute")
+                         else g.argmax("valid_time")))
+    direccion_al_maximo = direccion.groupby(del_dia.rename("dia")).map(
+        lambda g: g.isel(valid_time=velocidad.sel(valid_time=g.valid_time)
+                         .argmax("valid_time")))
+
+    # La precipitacion del dia D es el acumulado en el paso de las 00:00 del
+    # dia D+1, NUNCA la suma de los pasos horarios: ERA5-Land acumula desde
+    # las 00 UTC, asi que sumarlos cuenta la misma agua muchas veces.
+    cierres = pd.DatetimeIndex(dias) + pd.Timedelta(days=1)
+    tp_cierre = completo["tp"].reindex(valid_time=cierres)
+
+    lat_o = completo["latitude"].values
+    lon_o = completo["longitude"].values
+    lat_d, lon_d = malla_latlon_destino(estaticas)
+    fil, col = indices_vecino(lat_o, lon_o, lat_d, lon_d, "ERA5-Land")
+    y_destino = np.asarray(estaticas.y.values, dtype=np.float64)
+    x_destino = np.asarray(estaticas.x.values, dtype=np.float64)
+
+    def _a_la_rejilla(valores):
+        """Remalla una serie (tiempo, lat, lon) con los indices ya resueltos."""
+        crudo = np.asarray(valores, dtype=np.float64)[:, fil, col]
+        return xr.DataArray(crudo, dims=("time", "y", "x"),
+                            coords={"time": dias, "y": y_destino, "x": x_destino})
+
+    def _dias_de(da):
+        """Los valores del array, recortados a los dias del mes y en su orden."""
+        eje = "valid_time" if "valid_time" in da.dims else da.dims[0]
+        return da.reindex({eje: dias}).values
+
+    t2m_max_C = t2m_max_K.values - _CERO_ABSOLUTO_C
+    t2m_min_C = t2m_min_K.values - _CERO_ABSOLUTO_C
+
+    return {
+        "t2m_mean": _a_la_rejilla(t2m_mean_K.values - _CERO_ABSOLUTO_C),
+        "t2m_max": _a_la_rejilla(t2m_max_C),
+        # Desplazada -273,15, reproduciendo el artefacto del cubo publicado:
+        # `Transform.OFFSET_K` se la vuelve a sumar aguas abajo.
+        "t2m_range": _a_la_rejilla(rango_termico_crudo(t2m_max_C, t2m_min_C)),
+        # RH por HORAS y luego reducida: depende de t2m y d2m en la MISMA
+        # hora, asi que calcularla desde los extremos diarios usaria un rocio
+        # que no es el de esa hora.
+        "RH_min": _a_la_rejilla(_dias_de(_por_dia(rh, "min"))),
+        "RH_max": _a_la_rejilla(_dias_de(_por_dia(rh, "max"))),
+        "wind_speed_mean": _a_la_rejilla(_dias_de(_por_dia(velocidad, "mean"))),
+        "wind_speed_max": _a_la_rejilla(_dias_de(_por_dia(velocidad, "max"))),
+        "wind_direction_mean": _a_la_rejilla(direccion_media_v),
+        "wind_direction_at_max_speed": _a_la_rejilla(_dias_de(direccion_al_maximo)),
+        "surface_pressure_mean": _a_la_rejilla(sp_Pa.values / 100.0),
+        "total_precipitation_mean": _a_la_rejilla(tp_cierre.values * 1000.0),
+    }

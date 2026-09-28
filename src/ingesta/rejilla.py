@@ -152,14 +152,31 @@ def remallar_vecino(valores, lat_origen, lon_origen, lat_destino, lon_destino,
     `nombre` solo se usa en el mensaje de error: sin el, un fallo del recuadro
     no dice que variable lo provoco.
     """
+    fil, col = indices_vecino(lat_origen, lon_origen, lat_destino, lon_destino, nombre)
+    return np.asarray(valores, dtype=np.float64)[fil, col]
+
+
+def indices_vecino(lat_origen, lon_origen, lat_destino, lon_destino,
+                   nombre="(sin nombre)"):
+    """Los indices `(fil, col)` que llevan del origen al destino, UNA sola vez.
+
+    Existe para remallar series temporales sin repetir el trabajo: los
+    indices dependen solo de las dos mallas, no de los valores, asi que se
+    calculan una vez y se aplican a todos los pasos con
+    `valores[:, fil, col]` -- que con `fil`/`col` de forma (Y, X) y un array
+    (T, lat, lon) devuelve (T, Y, X).
+
+    Medido en la rama anterior: resolver la malla completa (920x1188) cuesta
+    ~1,7 s. Un mes de ERA5 son 31 dias x 11 variables = 341 remallados; a 1,7 s
+    cada uno son diez minutos por mes, y la ventana son 21 meses.
+    """
     lat_destino = np.asarray(lat_destino, dtype=np.float64)
     lon_destino = np.asarray(lon_destino, dtype=np.float64)
     if lat_destino.shape != lon_destino.shape:
         raise ValueError("lat_destino y lon_destino deben tener la misma forma")
 
-    fil = _indices_vecino(lat_origen, lat_destino, nombre, "lat")
-    col = _indices_vecino(lon_origen, lon_destino, nombre, "lon")
-    return np.asarray(valores, dtype=np.float64)[fil, col]
+    return (_indices_vecino(lat_origen, lat_destino, nombre, "lat"),
+            _indices_vecino(lon_origen, lon_destino, nombre, "lon"))
 
 
 def remallar_media(valores, lat_origen, lon_origen, ds_destino):

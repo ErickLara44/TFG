@@ -276,3 +276,34 @@ def test_el_vecino_rechaza_un_lat_lon_de_origen_curvilineo():
 
     with pytest.raises(ValueError, match="1D"):
         remallar_vecino(valores, lat_origen, lon_origen, destino, destino)
+
+
+def test_los_indices_del_vecino_se_calculan_una_vez_y_sirven_para_toda_la_serie():
+    """Remallar una serie temporal no puede recalcular los indices por paso.
+
+    Medido en la Task 1 de la rama anterior: una malla de destino completa
+    (920x1188) tarda ~1,7 s en resolverse. Un mes son 31 dias x 11 variables
+    de ERA5 = 341 remallados; recalcular los indices en cada uno son ~10
+    minutos por mes, y la ventana son 21 meses. Los indices dependen solo de
+    las dos mallas, asi que se calculan una vez y se aplican a todos los
+    pasos con `valores[:, fil, col]`.
+    """
+    import numpy as np
+
+    from src.ingesta.rejilla import indices_vecino, remallar_vecino
+
+    lat_o = np.array([44.0, 43.0, 42.0])
+    lon_o = np.array([-6.0, -5.0])
+    lat_d = np.array([[43.9, 43.9], [42.1, 42.1]])
+    lon_d = np.array([[-5.9, -5.1], [-5.9, -5.1]])
+
+    fil, col = indices_vecino(lat_o, lon_o, lat_d, lon_d, "prueba")
+
+    serie = np.arange(3 * 3 * 2, dtype=np.float64).reshape(3, 3, 2)
+    remallada = serie[:, fil, col]
+
+    assert remallada.shape == (3, 2, 2)
+    for t in range(3):
+        esperado = remallar_vecino(serie[t], lat_o, lon_o, lat_d, lon_d)
+        assert np.array_equal(remallada[t], esperado), (
+            f"el paso {t} no coincide con remallar_vecino aplicado a ese paso")
