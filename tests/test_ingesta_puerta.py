@@ -376,3 +376,47 @@ def test_el_informe_lleva_siempre_mae_sesgo_ratio_y_percentiles():
     for clave in ("mae", "sesgo", "ratio_std", "p50", "p95", "p99"):
         assert r[clave] is not None, clave
     assert r["p50"] <= r["p95"] <= r["p99"]
+
+
+def test_exigir_stats_completas_nombra_TODAS_las_que_faltan_de_una_vez():
+    """Residuo de la revision final: el KeyError no desaparecio, se mudo.
+
+    El arreglo del Critico C2 volvio perezosa la busqueda de estadisticas, y
+    con eso `wind_direction_mean` y `wind_direction_at_max_speed` -- que son de
+    tipo "correlacion" y nunca necesitaron estadisticas -- dejaron de pedirse.
+    Pero quedaba `LAI`, que SI es de tipo "sigmas" y SI se pide. Medido contra
+    el fichero real: `IGNITION_CHANNELS` tiene 37 claves y
+    `data/processed/ignition_stats.json` tiene 36; la que falta es exactamente
+    `LAI`. O sea que la puerta seguia muriendo, solo que mas tarde.
+
+    A diferencia del caso de la direccion del viento, aqui el consejo SI vale:
+    `scripts/compute_ignition_stats.py --strict` valida contra
+    `IGNITION_CHANNELS` y se negaria a guardar un fichero al que le falte
+    `LAI`. El fichero no esta mal disenyado, esta RANCIO.
+
+    Lo que no vale es descubrirlo a mitad de corrida. La puerta abre tres meses
+    de control del cubo publicado, en un disco externo, y compara 18 variables:
+    estrellarse en la doceava despues de veinte minutos de E/S, y volver a
+    estrellarse en la siguiente cuando arreglas esa, es el patron que este
+    comprobante corta. Se piden todas de golpe, antes de abrir nada.
+    """
+    from src.ingesta.puerta import exigir_stats_completas, variables_que_necesitan_stats
+
+    necesarias = variables_que_necesitan_stats()
+    assert "LAI" in necesarias, "LAI es de tipo sigmas: la puerta le pide estadisticas"
+    assert "wind_direction_mean" not in necesarias, (
+        "la direccion del viento se compara en circular y no necesita estadisticas; "
+        "si vuelve a aparecer aqui, el arreglo de C2 se ha deshecho")
+
+    completas = {n: {"mean": 0.0, "std": 1.0} for n in necesarias}
+    exigir_stats_completas(completas)          # no lanza
+
+    faltan_dos = {n: v for n, v in completas.items()
+                  if n not in (necesarias[0], necesarias[-1])}
+    with pytest.raises(KeyError) as excinfo:
+        exigir_stats_completas(faltan_dos)
+
+    mensaje = str(excinfo.value)
+    assert necesarias[0] in mensaje and necesarias[-1] in mensaje, (
+        "tiene que nombrar las dos que faltan, no pararse en la primera")
+    assert "compute_ignition_stats.py" in mensaje

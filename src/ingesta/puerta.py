@@ -56,6 +56,18 @@ TOLERANCIA_CIRCULAR_GRADOS = 1.0
 #     (En un mes seco el sesgo de esta ultima esta por debajo del umbral: por eso
 #     hacen falta las dos y no solo el sesgo.)
 # MAE y percentiles se reportan siempre y no cortan: son diagnostico.
+# El 0,01 es UNIFORME a proposito, y eso ata tambien a la familia tolerante
+# (SWI_001, SWI_020 y LST, las de correlacion 0,99): son 1,0 puntos de SWI y
+# 1,8 K de LST. Se podria haber aflojado para ellas con el argumento de que su
+# producto cambio entre la version del cubo publicado y la de hoy -- pero eso
+# es especular sobre datos que nadie ha visto todavia, porque la puerta no ha
+# corrido nunca contra el cubo real. Una puerta que PARA es recuperable: el
+# informe trae r, sesgo, ratio_std, MAE y p95 de cada variable, y con eso se
+# decide si es cambio de producto o defecto de cadena (para LST, esa pregunta
+# la responde la medida informativa de mas abajo). Una puerta que deja pasar un
+# error de unidades, no: ese numero se va al conjunto de test y contamina la
+# conclusion. Si algun dia para por sesgo en SWI o LST y se comprueba que es el
+# producto, este es el sitio donde aflojarlo, con la medida escrita al lado.
 FRACCION_DEL_RANGO_TOLERADA_COMO_SESGO = 0.01
 TOLERANCIA_RATIO_STD = 0.05
 
@@ -85,6 +97,53 @@ for _v in VARIABLES_DINAMICAS:
     else:
         # is_holiday y cualquier binaria futura: coincidencia exacta.
         UMBRALES[_v] = {"tipo": "exacta"}
+
+
+def variables_que_necesitan_stats() -> list[str]:
+    """Las variables cuya comparacion consulta `ignition_stats.json`.
+
+    Solo las de tipo "sigmas": las de correlacion se comparan contra el propio
+    cubo de referencia y las circulares contra una tolerancia en grados, asi
+    que ninguna de las dos necesita un mean/std. Se deriva de `UMBRALES` en vez
+    de escribirse a mano para que anyadir una variable en sigmas no deje este
+    comprobante atras. `LST` se anyade aparte: no es de tipo sigmas, pero la
+    medida informativa de la coleccion de produccion si pide sus estadisticas.
+    """
+    necesarias = [v for v in VARIABLES_DINAMICAS if UMBRALES[v]["tipo"] == "sigmas"]
+    if "LST" not in necesarias:
+        necesarias.append("LST")
+    return necesarias
+
+
+def exigir_stats_completas(stats: dict) -> None:
+    """Comprueba de una vez que estan TODAS, antes de abrir ningun cubo.
+
+    Residuo de la revision final. Volver perezosa la busqueda (arreglo de C2)
+    quito las dos variables de direccion del viento, que nunca la necesitaron,
+    pero dejo `LAI`: medido contra el fichero real, `IGNITION_CHANNELS` declara
+    37 canales y el `ignition_stats.json` en disco tiene 36, y el que falta es
+    `LAI`, que si es de tipo sigmas.
+
+    Aqui el consejo de regenerar SI funciona -- `compute_ignition_stats.py
+    --strict` valida contra `IGNITION_CHANNELS` y se niega a guardar un fichero
+    incompleto -- asi que el fichero no esta mal disenyado, esta rancio. Lo que
+    no puede ser es enterarse a mitad de camino: la puerta abre tres meses del
+    cubo publicado desde un disco externo y compara 18 variables. Descubrir la
+    primera ausencia despues de veinte minutos de E/S, arreglarla, y volver a
+    estrellarse en la siguiente, es el bucle que esto corta. Se nombran todas
+    juntas.
+    """
+    faltan = [n for n in variables_que_necesitan_stats() if n not in stats]
+    if faltan:
+        raise KeyError(
+            "ignition_stats.json no tiene estadisticas para "
+            f"{len(faltan)} variable(s) que la puerta necesita: "
+            + ", ".join(faltan)
+            + ". El fichero se genero antes de que estos canales existieran. "
+            "Regeneralo con:\n"
+            "    ./.venv/bin/python scripts/compute_ignition_stats.py --strict\n"
+            "El --strict es lo que impide que vuelva a quedarse corto: valida "
+            "el resultado contra src.features.IGNITION_CHANNELS.")
 
 
 def obtener_stats(stats: dict, nombre: str) -> dict:

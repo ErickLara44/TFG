@@ -478,21 +478,37 @@ def test_ensamblar_acepta_los_huecos_legitimos_de_nubes():
 def test_ensamblar_mide_la_fraccion_solo_dentro_de_espanya():
     """El umbral se mide sobre la mascara de Espanya, no sobre la rejilla
     entera: fuera de Espanya el NaN es lo normal (mar, Francia, Portugal
-    segun la capa) y contarlo hundiria la fraccion de todas las variables."""
+    segun la capa) y contarlo hundiria la fraccion de todas las variables.
+
+    La version anterior de este test no podia fallar. Ponia NaN en dos de las
+    cuatro columnas, o sea fraccion 0,500 sin mascara, contra un corte de
+    `< 0,50` estricto: el mes se escribia mirase donde mirase, y la unica
+    asercion (`"NDVI" in ds.data_vars`) se cumplia en los dos casos. Era el
+    sexto test no discriminante de esta rama. Aqui los dos lados estan
+    separados de verdad: 1,00 dentro de la mascara contra 0,25 fuera, con el
+    corte en 0,50 en medio, y se comprueba que sin la mascara el mes se
+    RECHAZA.
+    """
     from src.ingesta.cubo import ensamblar_mes
 
     dias = pd.date_range("2025-07-01", "2025-07-31", freq="D")
     fuentes = _fuentes_completas(dias)
-    todo_nan_fuera = fuentes["NDVI"].values.copy()
-    todo_nan_fuera[:, :, 2:] = np.nan
-    fuentes["NDVI"] = fuentes["NDVI"].copy(data=todo_nan_fuera)
+    solo_la_primera = fuentes["NDVI"].values.copy()
+    solo_la_primera[:, :, 1:] = np.nan    # 3 de 4 columnas sin dato
+    fuentes["NDVI"] = fuentes["NDVI"].copy(data=solo_la_primera)
 
-    mascara = np.zeros((4, 4), dtype=bool)
-    mascara[:, :2] = True                 # Espanya son las dos primeras columnas
+    espanya = np.zeros((4, 4), dtype=bool)
+    espanya[:, 0] = True                  # Espanya es la primera columna
 
-    ds = ensamblar_mes(fuentes, dias, mascara)
+    ds = ensamblar_mes(fuentes, dias, espanya)
+    assert "NDVI" in ds.data_vars         # dentro de Espanya la fraccion es 1,00
 
-    assert "NDVI" in ds.data_vars
+    toda_la_rejilla = np.ones((4, 4), dtype=bool)
+    with pytest.raises(ValueError) as excinfo:
+        ensamblar_mes(fuentes, dias, toda_la_rejilla)
+    assert "NDVI" in str(excinfo.value), (
+        "sin mascara la fraccion es 0,25 y el mes tiene que rechazarse: si esto "
+        "pasa, la fraccion no se esta midiendo sobre la mascara")
 
 
 def test_pedir_un_proveer_mes_que_no_existe_nombra_la_pieza_que_falta():
@@ -504,7 +520,6 @@ def test_pedir_un_proveer_mes_que_no_existe_nombra_la_pieza_que_falta():
     pelado justo despues de la comprobacion de espacio libre, sin ninguna
     indicacion de que la pieza que falta esta sin escribir a proposito.
     """
-    import src.ingesta.era5 as era5_modulo
     from scripts.construir_cubo import exigir_proveer_mes
 
     class ModuloSinProveer:
@@ -516,7 +531,12 @@ def test_pedir_un_proveer_mes_que_no_existe_nombra_la_pieza_que_falta():
     mensaje = str(excinfo.value)
     assert "proveer_mes" in mensaje
     assert "una fuente" in mensaje
-    assert hasattr(era5_modulo, "proveer_mes") or "CDSE" in mensaje
+    # Sin disyuncion con `hasattr(era5, "proveer_mes")`: el mensaje lo produce
+    # `exigir_proveer_mes` contra el modulo de pega de arriba, asi que no
+    # depende de si la pieza real existe ya. Con la disyuncion, el dia que
+    # `proveer_mes` se escriba la asercion se volveria vacia sin que nadie lo
+    # note, aunque el texto que fija siga siendo el del codigo.
+    assert "CDSE" in mensaje
 
 
 def test_la_docstring_del_cli_avisa_mientras_proveer_mes_no_exista():

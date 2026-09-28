@@ -28,8 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config
 from src.ingesta.cubo import VARIABLES_DINAMICAS
 from src.ingesta.puerta import (
-    AVISO_SIGMA_LST_PRODUCCION, comparar_variable, medir_sigma_informativo,
-    obtener_stats, veredicto,
+    AVISO_SIGMA_LST_PRODUCCION, comparar_variable, exigir_stats_completas,
+    medir_sigma_informativo, obtener_stats, veredicto,
 )
 from src.paths import processed_dir
 
@@ -87,8 +87,13 @@ def main():
 
     reconstruido = Path(args.reconstruido) if args.reconstruido \
         else processed_dir() / "cubo_nuevo"
-    referencia = xr.open_dataset(config.DATACUBE_PATH)
+    # Las estadisticas primero, y completas, ANTES de abrir nada: el cubo
+    # publicado son 30 GB en un disco externo y los meses reconstruidos otro
+    # tanto. Descubrir en la variable doceava que falta un mean/std cuesta
+    # veinte minutos de E/S por cada ausencia.
     stats = json.loads((processed_dir() / "ignition_stats.json").read_text())
+    exigir_stats_completas(stats)
+    referencia = xr.open_dataset(config.DATACUBE_PATH)
     # `> 0.5`, como src/firms.py, compute_ignition_stats.py,
     # precompute_data.py, baseline_persistence.py y
     # calibrate_cluster_filter.py. `.astype(bool)` metia dentro cualquier valor

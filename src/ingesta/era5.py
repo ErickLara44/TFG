@@ -217,6 +217,14 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     borrar el fichero a mano. Con el ultimo dia en el nombre, una corrida
     posterior con mas cobertura pide un nombre distinto y rehace el mes; el
     parcial viejo se queda en disco, que es barato y permite ver que paso.
+
+    Un caso que este esquema NO cubre: el mes cuya cobertura termina justo en
+    su ultimo dia cuenta como completo, asi que no lleva marca `_hasta` -- y
+    tampoco tiene todavia el paso horario que cierra ese ultimo dia, porque
+    cae fuera de la cobertura. El fichero horario de cierre se pide solo, con
+    su propio `exists()`, asi que una corrida posterior lo baja sin rehacer
+    nada; pero el mes del CUBO ya construido con ese hueco no se rehace solo.
+    Ver el aviso de `scripts/construir_cubo.py` sobre borrar a mano.
     """
     dias = dias_cubiertos(anyo, mes, ultimo_dia)
 
