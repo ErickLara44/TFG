@@ -65,6 +65,25 @@ def test_las_dinamicas_cubren_ignicion_y_propagacion():
     assert necesarias <= set(VARIABLES_DINAMICAS)
 
 
+def test_nombre_fichero_mes_produccion_mantiene_el_nombre_historico():
+    """Critico (revision Task 8): la coleccion de LST de produccion es la que
+    ya escribe todo lo demas (precompute_data.py, la puerta), asi que su
+    nombre de fichero no puede cambiar con la nueva opcion --lst-coleccion."""
+    from scripts.construir_cubo import nombre_fichero_mes
+    assert nombre_fichero_mes(2024, 2, "produccion") == "cubo_202402.nc"
+
+
+def test_nombre_fichero_mes_control_no_pisa_el_de_produccion():
+    """La otra mitad: el build de control (5 km V2, solo para la puerta) tiene
+    que caer en un fichero distinto del de produccion del mismo mes, o la
+    segunda ejecucion sobreescribiria a la primera."""
+    from scripts.construir_cubo import nombre_fichero_mes
+    produccion = nombre_fichero_mes(2024, 2, "produccion")
+    control = nombre_fichero_mes(2024, 2, "control")
+    assert control != produccion
+    assert control == "cubo_202402_lst_control.nc"
+
+
 def test_la_escritura_atomica_no_deja_fichero_si_falla(tmp_path):
     ruta = tmp_path / "mes.nc"
 
@@ -307,7 +326,7 @@ def test_el_cli_no_escribe_un_mes_si_el_contrato_falla(tmp_path, monkeypatch):
     monkeypatch.setattr(fwi_ewds, "proveer_mes",
                         lambda anyo, mes, ds_destino: {}, raising=False)
     monkeypatch.setattr(clms, "proveer_mes",
-                        lambda anyo, mes, ds_destino: {}, raising=False)
+                        lambda anyo, mes, ds_destino, **_kw: {}, raising=False)
 
     referencia_vars = {
         v: (("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.float32))

@@ -5,6 +5,15 @@
 
 Codigo de salida 0 si pasa (con o sin aviso), 1 si para. Escribe el detalle en
 outputs/validacion_2024_reconstruido.json.
+
+LST se lee de DOS ficheros por mes de control (ver Task 5 y la revision de la
+Task 8): el build de PRODUCCION (cubo_AAAAMM.nc, coleccion 3 km V3, el mismo
+que usan las demas variables) y el build de CONTROL (cubo_AAAAMM_lst_control.nc,
+coleccion 5 km V2, la que uso el autor del cubo original). El criterio que
+puede parar la ejecucion es el de CONTROL, porque es la unica comparacion que
+aisla si la cadena esta bien de si el producto cambio. El de PRODUCCION se
+reporta en sigmas como informacion, nunca como criterio. Ambos ficheros los
+produce scripts/construir_cubo.py --lst-coleccion {produccion,control}.
 """
 import argparse
 import json
@@ -18,16 +27,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
 from src.ingesta.cubo import VARIABLES_DINAMICAS
-from src.ingesta.puerta import comparar_variable, veredicto
+from src.ingesta.puerta import (
+    comparar_variable, medir_sigma_informativo, obtener_stats, veredicto,
+)
 from src.paths import processed_dir
 
 MESES_DE_CONTROL = [(2024, 2), (2024, 7), (2024, 10)]
 
 
+def _ruta_produccion(reconstruido: Path, anyo: int, mes: int) -> Path:
+    return reconstruido / f"cubo_{anyo}{mes:02d}.nc"
+
+
+def _ruta_control(reconstruido: Path, anyo: int, mes: int) -> Path:
+    return reconstruido / f"cubo_{anyo}{mes:02d}_lst_control.nc"
+
+
+def _exigir(ruta: Path, anyo: int, mes: int, lst_coleccion: str) -> None:
+    if ruta.exists():
+        return
+    etiqueta = f"{anyo}-{mes:02d}"
+    raise SystemExit(
+        f"Falta {ruta}. Reconstruye ese mes primero:\n"
+        f"  ./.venv/bin/python scripts/construir_cubo.py --desde {etiqueta} "
+        f"--hasta {etiqueta} --lst-coleccion {lst_coleccion}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--reconstruido", default=None,
-                    help="directorio con los cubo_2024MM.nc de construir_cubo.py")
+                    help="directorio con los cubo_2024MM*.nc de construir_cubo.py")
     args = ap.parse_args()
 
     reconstruido = Path(args.reconstruido) if args.reconstruido \
@@ -39,41 +68,39 @@ def main():
     resultados: list[dict] = []
     informativos: list[dict] = []   # no entran en el veredicto, se reportan
     for anyo, mes in MESES_DE_CONTROL:
-        ruta = reconstruido / f"cubo_{anyo}{mes:02d}.nc"
-        if not ruta.exists():
-            raise SystemExit(
-                f"Falta {ruta}. Reconstruye los meses de control primero:\n"
-                f"  ./.venv/bin/python scripts/construir_cubo.py "
-                f"--desde {anyo}-{mes:02d} --hasta {anyo}-{mes:02d}")
-        nuevo = xr.open_dataset(ruta)
+        etiqueta = f"{anyo}-{mes:02d}"
+
+        ruta_produccion = _ruta_produccion(reconstruido, anyo, mes)
+        _exigir(ruta_produccion, anyo, mes, "produccion")
+        nuevo = xr.open_dataset(ruta_produccion)
         dias = nuevo.time.values
 
+        ruta_control = _ruta_control(reconstruido, anyo, mes)
+        _exigir(ruta_control, anyo, mes, "control")
+        control = xr.open_dataset(ruta_control)
+
         for nombre in VARIABLES_DINAMICAS:
-            a = nuevo[nombre].values
+            # LST es la unica variable con dos colecciones (ver docstring del
+            # modulo): el criterio lee el build de CONTROL, no el de produccion.
+            fuente = control if nombre == "LST" else nuevo
+            a = fuente[nombre].values
             b = referencia[nombre].sel(time=dias).values
             # La mascara 2D se repite por dia para casar con (time, y, x).
             mascara = np.broadcast_to(mascara_espana, a.shape)
-            r = comparar_variable(a, b, mascara, nombre,
-                                  stats.get(nombre, {"mean": 0.0, "std": 1.0}))
-            r["mes"] = f"{anyo}-{mes:02d}"
+            r = comparar_variable(a, b, mascara, nombre, obtener_stats(stats, nombre))
+            r["mes"] = etiqueta
             resultados.append(r)
-            print(f"   {r['mes']}  {nombre:28s} {r['veredicto']}")
+            print(f"   {etiqueta}  {nombre:28s} {r['veredicto']}")
 
-        # LST se ingiere por las dos colecciones (ver ruling en la Task 5). La vieja ya se
-        # ha comparado arriba como criterio; la nueva se mide en sigmas y se REPORTA, sin
-        # entrar en el veredicto: un cambio de producto no es un fallo de la cadena.
-        ruta_v3 = reconstruido / f"cubo_{anyo}{mes:02d}_lst_v3.nc"
-        if ruta_v3.exists():
-            lst_v3 = xr.open_dataset(ruta_v3)["LST"].values
-            b = referencia["LST"].sel(time=dias).values
-            mascara = np.broadcast_to(mascara_espana, lst_v3.shape)
-            sigma = stats.get("LST", {"std": 1.0})["std"] or 1.0
-            finitos = np.isfinite(lst_v3) & np.isfinite(b) & mascara
-            desviacion = float(np.median(np.abs(lst_v3[finitos] - b[finitos])) / sigma)
-            informativos.append({"mes": f"{anyo}-{mes:02d}", "variable": "LST (3 km V3)",
-                                 "desviacion_sigma": desviacion, "veredicto": "informativo"})
-            print(f"   {anyo}-{mes:02d}  {'LST (3 km V3)':28s} "
-                  f"{desviacion:.3f} sigma (informativo)")
+        lst_produccion = nuevo["LST"].values
+        b_lst = referencia["LST"].sel(time=dias).values
+        mascara_lst = np.broadcast_to(mascara_espana, lst_produccion.shape)
+        desviacion = medir_sigma_informativo(
+            lst_produccion, b_lst, mascara_lst, obtener_stats(stats, "LST"))
+        informativos.append({"mes": etiqueta, "variable": "LST (3 km V3, produccion)",
+                             "desviacion_sigma": desviacion, "veredicto": "informativo"})
+        print(f"   {etiqueta}  {'LST (3 km V3, produccion)':28s} "
+              f"{desviacion:.3f} sigma (informativo)")
 
     global_ = veredicto(resultados)
     salida = config.OUTPUTS_DIR / "validacion_2024_reconstruido.json"

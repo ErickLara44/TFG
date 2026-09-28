@@ -5,6 +5,12 @@
 
 Un fichero por mes en <PROCESSED_DIR>/cubo_nuevo/. Reanudable: salta los meses
 que ya existen, igual que scripts/download_firms.py.
+
+--lst-coleccion elige la coleccion CLMS de LST: "produccion" (3 km V3, por
+defecto, la que va al cubo final) o "control" (5 km V2, la que uso el autor
+del cubo original -- solo para reconstruir los meses de control que consume
+scripts/validar_puerta_2024.py). El nombre del fichero de salida cambia con
+la eleccion para que los dos builds del mismo mes no se pisen.
 """
 import argparse
 import sys
@@ -13,6 +19,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.paths import processed_dir, require_free_space
+
+
+def nombre_fichero_mes(anyo: int, mes: int, lst_coleccion: str) -> str:
+    """Nombre del .nc de un mes, distinto por coleccion de LST.
+
+    "produccion" mantiene el nombre historico (cubo_AAAAMM.nc) para no romper
+    a quien ya lo lee por ese patron (scripts/precompute_data.py, la propia
+    puerta). "control" anyade un sufijo: es un build aparte del mismo mes, con
+    la coleccion vieja de LST (COLECCION_LST_CONTROL en src/ingesta/clms.py),
+    que solo existe para alimentar el criterio de la puerta.
+    """
+    sufijo = "" if lst_coleccion == "produccion" else f"_lst_{lst_coleccion}"
+    return f"cubo_{anyo}{mes:02d}{sufijo}.nc"
 
 
 def meses(desde: str, hasta: str):
@@ -30,14 +49,20 @@ def main():
     ap.add_argument("--hasta", required=True, help="AAAA-MM")
     ap.add_argument("--solo-listar", dest="solo_listar", action="store_true",
                     help="enumera los meses pendientes y sale, sin descargar nada")
+    ap.add_argument("--lst-coleccion", dest="lst_coleccion",
+                    choices=["produccion", "control"], default="produccion",
+                    help="coleccion CLMS de LST a ingerir: 'produccion' (3 km V3, "
+                    "por defecto) o 'control' (5 km V2, para la puerta de "
+                    "validacion). Cambia el nombre del fichero de salida.")
     args = ap.parse_args()
 
     destino = processed_dir() / "cubo_nuevo"
     destino.mkdir(parents=True, exist_ok=True)
 
     pendientes = [(a, m) for a, m in meses(args.desde, args.hasta)
-                  if not (destino / f"cubo_{a}{m:02d}.nc").exists()]
-    print(f"{len(pendientes)} meses pendientes, destino {destino}")
+                  if not (destino / nombre_fichero_mes(a, m, args.lst_coleccion)).exists()]
+    print(f"{len(pendientes)} meses pendientes, destino {destino}, "
+          f"coleccion LST: {args.lst_coleccion}")
     if args.solo_listar:
         for a, m in pendientes:
             print(f"   {a}-{m:02d}")
@@ -52,6 +77,7 @@ def main():
 
     from src.config import DATACUBE_PATH
     from src.ingesta.calendario import construir_is_holiday
+    from src.ingesta.clms import COLECCION_LST_CONTROL, COLECCION_LST_PRODUCCION
     from src.ingesta.clms import proveer_mes as proveer_clms
     from src.ingesta.cubo import (
         contrato_de_variables_producidas, ensamblar_mes, escribir_mes_atomico,
@@ -59,6 +85,9 @@ def main():
     from src.ingesta.era5 import proveer_mes as proveer_era5
     from src.ingesta.fwi_ewds import proveer_mes as proveer_fwi
     from src.ingesta.rejilla import rejilla_destino
+
+    coleccion_lst = {"produccion": COLECCION_LST_PRODUCCION,
+                     "control": COLECCION_LST_CONTROL}[args.lst_coleccion]
 
     estaticas = xr.open_dataset(processed_dir() / "datacube_static.nc")
     y_destino, x_destino = rejilla_destino(estaticas)
@@ -72,7 +101,9 @@ def main():
         fuentes = {}
         fuentes.update(proveer_era5(a, m, estaticas))
         fuentes.update(proveer_fwi(a, m, estaticas))
-        fuentes.update(proveer_clms(a, m, estaticas))
+        # coleccion_lst es la coleccion CLMS real (no solo el nombre corto de la CLI): el
+        # dia que proveer_mes exista, la recibe lista para usar, sin traducir de nuevo.
+        fuentes.update(proveer_clms(a, m, estaticas, coleccion_lst=coleccion_lst))
         fuentes["is_holiday"] = xr.DataArray(
             construir_is_holiday(dias, comunidades),
             coords={"time": dias, "y": y_destino, "x": x_destino},
@@ -84,7 +115,7 @@ def main():
             raise RuntimeError(
                 f"{a}-{m:02d}: no se escribe, no coincide con el cubo de "
                 "referencia:\n  " + "\n  ".join(problemas))
-        escribir_mes_atomico(ds, destino / f"cubo_{a}{m:02d}.nc")
+        escribir_mes_atomico(ds, destino / nombre_fichero_mes(a, m, args.lst_coleccion))
         print(f"   {a}-{m:02d} listo")
     return 0
 

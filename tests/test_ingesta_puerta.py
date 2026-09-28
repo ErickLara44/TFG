@@ -14,7 +14,10 @@ contra el cubo publicado. Los umbrales salen de la spec, seccion 5:
 import numpy as np
 import pytest
 
-from src.ingesta.puerta import UMBRALES, comparar_variable, veredicto
+from src.ingesta.puerta import (
+    UMBRALES, comparar_variable, medir_sigma_informativo, obtener_stats,
+    veredicto,
+)
 
 
 def _stats(media=0.4, sigma=0.2):
@@ -97,6 +100,70 @@ def test_el_veredicto_global_es_el_peor_de_los_individuales():
                       {"veredicto": "pasa_con_aviso"}]) == "pasa_con_aviso"
     assert veredicto([{"veredicto": "pasa_con_aviso"},
                       {"veredicto": "para"}]) == "para"
+
+
+def test_la_variable_exacta_identica_pasa():
+    """Minor: la rama 'exacta' (is_holiday y binarias futuras) no tenia test."""
+    referencia = np.array([0.0, 1.0, 0.0, 1.0])
+    nuevo = referencia.copy()
+    mascara = np.ones(4, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "is_holiday", _stats())
+
+    assert r["veredicto"] == "pasa"
+
+
+def test_la_variable_exacta_con_una_celda_distinta_para():
+    """La otra mitad del mismo defecto: una sola celda que difiere debe parar,
+    no pasar con aviso -- 'exacta' no tiene banda intermedia."""
+    referencia = np.array([0.0, 1.0, 0.0, 1.0])
+    nuevo = np.array([0.0, 1.0, 0.0, 0.0])
+    mascara = np.ones(4, dtype=bool)
+
+    r = comparar_variable(nuevo, referencia, mascara, "is_holiday", _stats())
+
+    assert r["veredicto"] == "para"
+
+
+def test_obtener_stats_sin_la_variable_para_con_su_nombre():
+    """Defecto Importante: `stats.get(nombre, {"mean": 0.0, "std": 1.0})`
+    inventaba un std cuando ignition_stats.json no cubria la variable, lo que
+    convierte el umbral en sigmas en un numero sin sentido en vez de fallar.
+    `obtener_stats` debe pararse nombrando la variable ausente."""
+    with pytest.raises(KeyError, match="NDVI"):
+        obtener_stats({"LAI": _stats()}, "NDVI")
+
+
+def test_std_cero_para_en_vez_de_sustituir_por_uno():
+    """Minor: `float(stats["std"]) or 1.0` sustituia un std de 0.0 por 1.0 en
+    silencio. Debe pararse nombrando la variable, no inventar el umbral."""
+    rng = np.random.default_rng(5)
+    ref = rng.normal(0.4, 0.2, size=100)
+    nuevo = ref + 0.05
+    mascara = np.ones(100, dtype=bool)
+
+    with pytest.raises(ValueError, match="NDVI"):
+        comparar_variable(nuevo, ref, mascara, "NDVI", _stats(sigma=0.0))
+
+
+def test_la_medicion_informativa_de_lst_no_pasa_por_umbrales():
+    """Critico: la desviacion de la coleccion de PRODUCCION de LST es
+    informacion, no criterio. `medir_sigma_informativo` no consulta UMBRALES
+    ni devuelve un 'veredicto': estructuralmente no puede colarse en
+    `resultados` ni cambiar lo que decide `veredicto()`."""
+    rng = np.random.default_rng(6)
+    ref = rng.normal(300.0, 5.0, size=200)
+    nuevo = ref + 100.0  # desviacion enorme, digna de parar si fuera criterio
+    mascara = np.ones(200, dtype=bool)
+
+    # "LST_produccion_3km" no esta en UMBRALES a proposito: si la funcion
+    # consultara UMBRALES[nombre] como comparar_variable, esto lanzaria
+    # KeyError antes de llegar al assert.
+    desviacion = medir_sigma_informativo(
+        nuevo, ref, mascara, _stats(sigma=5.0), nombre="LST_produccion_3km")
+
+    assert isinstance(desviacion, float)
+    assert desviacion > 0.5
 
 
 def test_ningun_umbral_se_escribe_a_mano_fuera_de_variables_dinamicas():
