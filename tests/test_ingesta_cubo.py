@@ -52,17 +52,37 @@ from src.ingesta.cubo import (
 )
 
 
+def _mascara(alto=2, ancho=2):
+    """La mascara de Espanya de un test: todas las celdas cuentan."""
+    return np.ones((alto, ancho), dtype=bool)
+
+
 def test_las_dinamicas_son_las_18_que_lee_el_pipeline():
     assert len(VARIABLES_DINAMICAS) == 18
 
 
-def test_las_dinamicas_cubren_ignicion_y_propagacion():
-    """Si falta una, el tensor de entrada se construye con un canal vacio."""
-    necesarias = {
-        n for n in set(IGNITION_FEATURES) | set(SPREAD_FEATURES)
-        if n not in CALENDAR_FEATURES and REGISTRY[n].kind is Kind.DYNAMIC
+def test_las_dinamicas_son_exactamente_las_que_lee_el_cubo_de_referencia():
+    """Minor M1: el test anterior no podia fallar.
+
+    Recomputaba `VARIABLES_DINAMICAS` con la comprension identica a la de
+    `src/ingesta/cubo.py:14-17` y luego afirmaba que el resultado es
+    subconjunto de si mismo. Aqui la lista va escrita a mano, tomada de la
+    tabla de la spec (2026-09-25, seccion 4.1: las 18 dinamicas del cubo
+    publicado, 11 de ERA5-Land, 5 de CLMS, FWI y is_holiday). Si la
+    comprension del modulo cambia de resultado -- porque alguien toque
+    IGNITION_FEATURES, SPREAD_FEATURES o un Kind -- este test se entera, que es
+    justo lo que el anterior no podia hacer.
+    """
+    del_cubo_publicado = {
+        "t2m_mean", "t2m_max", "t2m_range", "RH_min", "RH_max",
+        "wind_speed_mean", "wind_speed_max", "wind_direction_mean",
+        "wind_direction_at_max_speed", "surface_pressure_mean",
+        "total_precipitation_mean",
+        "NDVI", "LAI", "SWI_001", "SWI_020", "LST",
+        "FWI",
+        "is_holiday",
     }
-    assert necesarias <= set(VARIABLES_DINAMICAS)
+    assert set(VARIABLES_DINAMICAS) == del_cubo_publicado
 
 
 def test_nombre_fichero_mes_produccion_mantiene_el_nombre_historico():
@@ -263,7 +283,7 @@ def test_ensamblar_falla_si_a_una_fuente_le_falta_un_dia():
     }
 
     with pytest.raises(ValueError) as excinfo:
-        ensamblar_mes(fuentes, dias)
+        ensamblar_mes(fuentes, dias, _mascara(2, 2))
 
     mensaje = str(excinfo.value)
     assert f"{variable_corta}: faltan 1 dias, el primero 2025-07-11" in mensaje
@@ -280,7 +300,7 @@ def test_ensamblar_devuelve_las_18_dinamicas_cuando_no_falta_nada():
         coords={"time": dias, "y": [0, 1], "x": [0, 1]},
         dims=("time", "y", "x")) for v in VARIABLES_DINAMICAS}
 
-    ds = ensamblar_mes(fuentes, dias)
+    ds = ensamblar_mes(fuentes, dias, _mascara(2, 2))
 
     assert set(ds.data_vars) == set(VARIABLES_DINAMICAS)
     assert len(ds.time) == len(dias)
@@ -306,7 +326,10 @@ def test_el_cli_no_escribe_un_mes_si_el_contrato_falla(tmp_path, monkeypatch):
     x = np.array([0.0, 1000.0])
     comunidades = np.zeros((2, 2), dtype=np.int64)
     estaticas = xr.Dataset(
-        {"AutonomousCommunities": (("y", "x"), comunidades)},
+        {
+            "AutonomousCommunities": (("y", "x"), comunidades),
+            "is_spain": (("y", "x"), np.ones((2, 2), dtype=np.float32)),
+        },
         coords={"y": y, "x": x},
     )
     estaticas.to_netcdf(procesado / "datacube_static.nc")
@@ -353,3 +376,117 @@ def test_el_cli_no_escribe_un_mes_si_el_contrato_falla(tmp_path, monkeypatch):
 
     assert not (procesado / "cubo_nuevo" / "cubo_202501.nc").exists(), (
         "se escribio un mes cuyo contrato con el cubo de referencia fallaba")
+
+
+def test_el_contrato_detecta_una_rejilla_desplazada_una_celda():
+    """Hallazgo Importante I3: nada comprobaba la geometria del cubo producido.
+
+    El contrato miraba nombre, dims y dtype, y la puerta compara `.values`
+    crudos: un desplazamiento de UNA celda en y o en x pasa el contrato entero
+    y en la puerta aparece como una correlacion mala que se atribuye a otra
+    cosa -- al huso horario, a la formula de Magnus, al remallado. Aqui el
+    contrato compara los valores de las coordenadas y dice cual de los dos ejes
+    difiere y en cuanto.
+    """
+    dias = pd.to_datetime(["2025-07-01"])
+    y = np.array([2_492_195.9911, 2_491_195.9911])
+    x = np.array([2_674_734.3466, 2_675_734.3466])
+    referencia = xr.Dataset(
+        {"NDVI": (("time", "y", "x"), np.zeros((1, 2, 2), dtype=np.float32))},
+        coords={"time": dias, "y": y, "x": x})
+    nuevo = xr.Dataset(
+        {"NDVI": (("time", "y", "x"), np.zeros((1, 2, 2), dtype=np.float32))},
+        coords={"time": dias, "y": y - 1000.0, "x": x})
+
+    problemas = contrato_de_variables_producidas(nuevo, referencia)
+
+    assert any("y" in p and "1000" in p for p in problemas), problemas
+    assert not any(p.startswith("coordenada x") for p in problemas)
+
+
+def test_el_contrato_detecta_un_eje_con_otra_longitud():
+    """La otra forma de romper la geometria: la rejilla no tiene ni el mismo
+    numero de celdas. Comparar valores uno a uno reventaria; el contrato tiene
+    que decirlo, no explotar."""
+    dias = pd.to_datetime(["2025-07-01"])
+    referencia = xr.Dataset(
+        {"NDVI": (("time", "y", "x"), np.zeros((1, 2, 3), dtype=np.float32))},
+        coords={"time": dias, "y": [2.0, 1.0], "x": [0.0, 1.0, 2.0]})
+    nuevo = xr.Dataset(
+        {"NDVI": (("time", "y", "x"), np.zeros((1, 2, 2), dtype=np.float32))},
+        coords={"time": dias, "y": [2.0, 1.0], "x": [0.0, 1.0]})
+
+    problemas = contrato_de_variables_producidas(nuevo, referencia)
+
+    assert any("coordenada x" in p for p in problemas), problemas
+
+
+def _fuentes_completas(dias, alto=4, ancho=4, valor=1.0):
+    return {
+        v: xr.DataArray(
+            np.full((len(dias), alto, ancho), valor, dtype=np.float32),
+            coords={"time": dias, "y": np.arange(alto), "x": np.arange(ancho)},
+            dims=("time", "y", "x"))
+        for v in VARIABLES_DINAMICAS
+    }
+
+
+def test_ensamblar_falla_si_una_variable_llega_entera_en_nan():
+    """Hallazgo Importante I4: un canal muerto era invisible.
+
+    `ensamblar_mes` solo validaba completitud temporal. Un NDVI o un LAI
+    enteramente NaN -- el resultado natural de un tile de CLMS que no cubre la
+    huella, o de bins vacios en `remallar_media` -- se escribia tan tranquilo.
+    Y aguas abajo `nan_fill_values` y `LAI.nan_neutral=True` sustituyen el NaN
+    por la media del canal, asi que un canal muerto durante TODO el test de
+    2025-26 no aparece en ninguna comprobacion automatica: sale un modelo que
+    "funciona" con un canal constante.
+    """
+    from src.ingesta.cubo import ensamblar_mes
+
+    dias = pd.date_range("2025-07-01", "2025-07-31", freq="D")
+    fuentes = _fuentes_completas(dias)
+    fuentes["LAI"] = fuentes["LAI"] * np.nan
+
+    with pytest.raises(ValueError) as excinfo:
+        ensamblar_mes(fuentes, dias, _mascara(4, 4))
+
+    mensaje = str(excinfo.value)
+    assert "LAI" in mensaje
+    assert "0.00" in mensaje
+
+
+def test_ensamblar_acepta_los_huecos_legitimos_de_nubes():
+    """La otra mitad: LST y NDVI tienen huecos de verdad, por nubes, y el
+    umbral (0,50) esta puesto para no confundirlos con un canal muerto."""
+    from src.ingesta.cubo import ensamblar_mes
+
+    dias = pd.date_range("2025-07-01", "2025-07-31", freq="D")
+    fuentes = _fuentes_completas(dias)
+    con_nubes = fuentes["LST"].values.copy()
+    con_nubes[:, :, :1] = np.nan          # la cuarta parte de la huella
+    fuentes["LST"] = fuentes["LST"].copy(data=con_nubes)
+
+    ds = ensamblar_mes(fuentes, dias, _mascara(4, 4))
+
+    assert set(ds.data_vars) == set(VARIABLES_DINAMICAS)
+
+
+def test_ensamblar_mide_la_fraccion_solo_dentro_de_espanya():
+    """El umbral se mide sobre la mascara de Espanya, no sobre la rejilla
+    entera: fuera de Espanya el NaN es lo normal (mar, Francia, Portugal
+    segun la capa) y contarlo hundiria la fraccion de todas las variables."""
+    from src.ingesta.cubo import ensamblar_mes
+
+    dias = pd.date_range("2025-07-01", "2025-07-31", freq="D")
+    fuentes = _fuentes_completas(dias)
+    todo_nan_fuera = fuentes["NDVI"].values.copy()
+    todo_nan_fuera[:, :, 2:] = np.nan
+    fuentes["NDVI"] = fuentes["NDVI"].copy(data=todo_nan_fuera)
+
+    mascara = np.zeros((4, 4), dtype=bool)
+    mascara[:, :2] = True                 # Espanya son las dos primeras columnas
+
+    ds = ensamblar_mes(fuentes, dias, mascara)
+
+    assert "NDVI" in ds.data_vars

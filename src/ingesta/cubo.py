@@ -17,6 +17,29 @@ VARIABLES_DINAMICAS: list[str] = sorted({
 })
 
 
+# Fraccion minima de valores finitos que se le exige a una variable dentro de
+# Espanya para escribir el mes. El 0,50 no es un numero redondo por casualidad:
+# LST y NDVI tienen huecos legitimos por nubes -- de ahi que no valga exigir
+# casi el 100 % -- pero ninguna variable real baja de la mitad en un mes
+# entero, asi que por debajo de ahi lo que hay es un canal muerto.
+FRACCION_FINITA_MINIMA = 0.50
+
+
+def fraccion_finita(valores, mascara_espana) -> float:
+    """Fraccion de valores finitos dentro de la mascara, sobre (time, y, x)."""
+    import numpy as np
+
+    valores = np.asarray(valores)
+    mascara = np.broadcast_to(np.asarray(mascara_espana, dtype=bool), valores.shape)
+    dentro = int(mascara.sum())
+    if dentro == 0:
+        raise ValueError(
+            "la mascara de Espanya no selecciona ninguna celda: medir una "
+            "fraccion de valores finitos sobre un conjunto vacio daria un "
+            "numero sin sentido")
+    return float(np.isfinite(valores[mascara]).sum()) / float(dentro)
+
+
 def _pid_vivo(pid: int) -> bool:
     """True si un proceso con ese pid sigue vivo, nuestro o ajeno.
 
@@ -94,6 +117,39 @@ def escribir_mes_atomico(ds, ruta) -> Path:
     return ruta
 
 
+def _contrato_de_coordenadas(ds_nuevo, ds_referencia) -> list[str]:
+    """Discrepancias en los ejes `y`/`x`, nombrando cual difiere y en cuanto.
+
+    Un eje ausente en los dos datasets no es un hallazgo (los tests unitarios
+    del contrato trabajan con series de solo tiempo); ausente en uno de los
+    dos, si.
+    """
+    import numpy as np
+
+    problemas: list[str] = []
+    for eje in ("y", "x"):
+        en_nuevo = eje in ds_nuevo.coords
+        en_referencia = eje in ds_referencia.coords
+        if not en_nuevo and not en_referencia:
+            continue
+        if not en_nuevo or not en_referencia:
+            donde = "el cubo nuevo" if en_referencia else "la referencia"
+            problemas.append(f"coordenada {eje}: no existe en {donde}")
+            continue
+        nueva = np.asarray(ds_nuevo[eje].values, dtype=np.float64)
+        original = np.asarray(ds_referencia[eje].values, dtype=np.float64)
+        if nueva.shape != original.shape:
+            problemas.append(
+                f"coordenada {eje}: {nueva.size} valores en vez de "
+                f"{original.size}")
+        elif not np.array_equal(nueva, original):
+            desvio = float(np.max(np.abs(nueva - original)))
+            problemas.append(
+                f"coordenada {eje}: no coincide con la del cubo de "
+                f"referencia, desplazamiento maximo {desvio:.4f} m")
+    return problemas
+
+
 def contrato_de_variables_producidas(ds_nuevo, ds_referencia) -> list[str]:
     """Discrepancias entre lo que `ds_nuevo` produce y como lo lee el cubo original.
 
@@ -115,8 +171,15 @@ def contrato_de_variables_producidas(ds_nuevo, ds_referencia) -> list[str]:
     abre DATACUBE_PATH y lee por nombre. Una variable presente solo en la
     referencia -- las estaticas de la referencia incluidas -- no es un
     hallazgo de este contrato.
+
+    Ademas de nombre, dims y dtype se comparan los VALORES de las coordenadas
+    `y` y `x`. Sin eso, un desplazamiento de una sola celda pasa el contrato
+    entero -- las dims cuadran, el dtype cuadra -- y reaparece en la puerta
+    como una correlacion mala que se atribuye al huso horario, a la formula de
+    Magnus o al remallado, o sea a cualquier sitio menos al suyo.
     """
     problemas: list[str] = []
+    problemas.extend(_contrato_de_coordenadas(ds_nuevo, ds_referencia))
     for nombre, nueva in ds_nuevo.data_vars.items():
         if nombre not in ds_referencia.data_vars:
             problemas.append(f"{nombre}: no existe en el cubo de referencia")
@@ -131,21 +194,42 @@ def contrato_de_variables_producidas(ds_nuevo, ds_referencia) -> list[str]:
     return problemas
 
 
-def ensamblar_mes(fuentes: dict, dias) -> "xr.Dataset":
+def ensamblar_mes(fuentes: dict, dias, mascara_espana) -> "xr.Dataset":
     """Une las 18 dinamicas ya remalladas en un Dataset del mes.
 
     `fuentes` es {nombre: DataArray(time, y, x)} con las variables YA en la
     rejilla del cubo. Aqui no se descarga ni se remalla: esta funcion es pura y
     por eso se puede probar sin red.
 
-    Falla si a alguna fuente le falta algun dia de `dias`. Rellenar en silencio
-    es justo lo que este proyecto no hace: un hueco tapado no se descubre hasta
-    las metricas, y entonces ya no se sabe de donde salio.
+    `dias` es la lista de dias ESPERADA, que para un mes parcialmente cubierto
+    por la fuente es la lista corta (ver `src/ingesta/era5.dias_cubiertos`), no
+    el mes entero.
+
+    Dos comprobaciones, y las dos paran el mes:
+
+    1. Completitud temporal: falla si a alguna fuente le falta algun dia de
+       `dias`. Rellenar en silencio es justo lo que este proyecto no hace: un
+       hueco tapado no se descubre hasta las metricas, y entonces ya no se sabe
+       de donde salio.
+
+    2. Que la variable contenga DATOS: cada una tiene que tener al menos
+       FRACCION_FINITA_MINIMA de valores finitos dentro de `mascara_espana`.
+       Una variable enteramente NaN -- un tile de CLMS que no cubre la huella,
+       o bins vacios en `remallar_media` -- pasaba la comprobacion temporal sin
+       problema, y aguas abajo `nan_fill_values` y `LAI.nan_neutral=True`
+       sustituyen el NaN por la media del canal: un canal muerto durante toda
+       la ventana de test es entonces invisible para cualquier comprobacion
+       automatica, y lo unico que se ve es un modelo que rinde algo peor.
+
+    La fraccion se mide DENTRO de Espanya porque fuera el NaN es lo normal, y
+    contarlo hundiria la fraccion de todas las variables a la vez.
     """
+    import numpy as np
     import pandas as pd
     import xarray as xr
 
     dias = pd.DatetimeIndex(dias)
+    mascara_espana = np.asarray(mascara_espana, dtype=bool)
     faltan: list[str] = []
     for nombre in VARIABLES_DINAMICAS:
         if nombre not in fuentes:
@@ -159,4 +243,18 @@ def ensamblar_mes(fuentes: dict, dias) -> "xr.Dataset":
     if faltan:
         raise ValueError("El mes no se escribe, faltan datos:\n  " + "\n  ".join(faltan))
 
-    return xr.Dataset({n: fuentes[n].sel(time=dias) for n in VARIABLES_DINAMICAS})
+    del_mes = {n: fuentes[n].sel(time=dias) for n in VARIABLES_DINAMICAS}
+
+    vacias: list[str] = []
+    for nombre, variable in del_mes.items():
+        fraccion = fraccion_finita(variable.values, mascara_espana)
+        if fraccion < FRACCION_FINITA_MINIMA:
+            vacias.append(
+                f"{nombre}: solo el {fraccion:.2%} de los valores dentro de "
+                f"Espanya es finito (minimo {FRACCION_FINITA_MINIMA:.0%})")
+    if vacias:
+        raise ValueError(
+            "El mes no se escribe, hay variables sin datos:\n  "
+            + "\n  ".join(vacias))
+
+    return xr.Dataset(del_mes)

@@ -92,6 +92,15 @@ def main():
     estaticas = xr.open_dataset(processed_dir() / "datacube_static.nc")
     y_destino, x_destino = rejilla_destino(estaticas)
     comunidades = estaticas["AutonomousCommunities"].values
+    if "is_spain" not in estaticas:
+        raise KeyError(
+            "datacube_static.nc no tiene is_spain: sin el no se puede medir si "
+            "una variable llega vacia dentro del dominio, que es la "
+            "comprobacion que impide escribir un canal muerto")
+    # `> 0.5` y no `.astype(bool)`: es la convencion del resto del proyecto
+    # (src/firms.py, compute_ignition_stats.py, precompute_data.py...), y con
+    # una mascara fraccionaria las dos cosas no miden el mismo dominio.
+    mascara_espana = estaticas["is_spain"].values > 0.5
     referencia = xr.open_dataset(DATACUBE_PATH)
 
     for a, m in pendientes:
@@ -109,7 +118,7 @@ def main():
             coords={"time": dias, "y": y_destino, "x": x_destino},
             dims=("time", "y", "x"))
 
-        ds = ensamblar_mes(fuentes, dias)
+        ds = ensamblar_mes(fuentes, dias, mascara_espana)
         problemas = contrato_de_variables_producidas(ds, referencia)
         if problemas:
             raise RuntimeError(
