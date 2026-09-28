@@ -63,32 +63,37 @@ Planificar ahora la construcción del conjunto y las evaluaciones sería escribi
 **Esta tarea la hace el humano, no un subagente.** Crear la cuenta exige un formulario web y un clic en un correo de verificación; ningún comando lo sustituye.
 
 **Files:**
-- Modify: `.env` (gitignored, nunca se commitea)
+- Modify: `.env` (gitignored, nunca se commitea). Las credenciales **no se pegan en el chat ni en ningun fichero con seguimiento**: acaban en el transcript de la sesion y en el historial de git respectivamente.
 - Test: `tests/test_ingesta_cdse.py` (creado en Task 1; esta tarea solo deja las credenciales puestas)
 
 - [ ] **Paso 1: crear la cuenta gratuita**
 
 Registro en `https://dataspace.copernicus.eu/` → "Register". Verificar el correo.
 
-- [ ] **Paso 2: poner las credenciales en `.env`**
+- [ ] **Paso 2: crear un cliente OAuth y poner sus credenciales en `.env`**
+
+En el panel de la cuenta de CDSE, *User Settings → OAuth clients → Create*. Da un `client_id` y un `client_secret`.
+
+Se usa la concesión **`client_credentials`**, no usuario/contraseña. No es un capricho: la credencial de cliente no expone la contraseña de la cuenta, se revoca por separado sin cambiarla, y es la vía máquina-a-máquina que CDSE documenta para acceso programático.
 
 ```bash
-# NO commitear. .env está en .gitignore (comprobado: línea 24, sin seguimiento).
-CDSE_USERNAME=<el correo de la cuenta>
-CDSE_PASSWORD=<la contraseña>
+# NO commitear. .env está en .gitignore (comprobado, sin seguimiento).
+CDSE_CLIENT_ID=<el client id>
+CDSE_CLIENT_SECRET=<el client secret>
 ```
 
 - [ ] **Paso 3: comprobar que el token se obtiene de verdad**
 
 ```bash
-curl -s -d 'client_id=cdse-public' \
-     -d "username=$CDSE_USERNAME" -d "password=$CDSE_PASSWORD" \
-     -d 'grant_type=password' \
+set -a; . ./.env; set +a
+curl -s -d "client_id=$CDSE_CLIENT_ID" \
+     -d "client_secret=$CDSE_CLIENT_SECRET" \
+     -d 'grant_type=client_credentials' \
      'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token' \
   | head -c 200
 ```
 
-Esperado: un JSON con `access_token`. Si devuelve `invalid_grant`, la cuenta no está verificada todavía.
+Esperado: un JSON con `access_token` y `expires_in`. Si devuelve `invalid_client`, el secreto está mal copiado o el cliente se creó en otro realm.
 
 **Criterio de terminación:** el comando devuelve un `access_token`. Sin esto, las Tasks 1 y 4 no se pueden ejercitar contra la fuente real y la Task 6 no puede correr.
 
@@ -103,7 +108,7 @@ Esperado: un JSON con `access_token`. Si devuelve `invalid_grant`, la cuenta no 
 **Interfaces:**
 - Consumes: `descargar_a_temporal(coleccion, peticion, destino, cliente)` de `src/ingesta/descarga.py` — **no vale tal cual**, porque espera un cliente con `.retrieve(coleccion, peticion, ruta)`. Este módulo reimplementa el mismo contrato de atomicidad sobre HTTP directo, y la docstring debe decir por qué no se reutiliza.
 - Produces:
-  - `token_cdse(usuario=None, contrasenya=None) -> str`
+  - `token_cdse(client_id=None, client_secret=None) -> tuple[str, float]` — devuelve `(token, segundos_de_vida)`, que es lo que `TokenCache` espera de su emisor. Lee de `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` si no se le pasan, y lanza `RuntimeError` nombrando la variable que falta -- nunca intenta una peticion anonima que devolveria un 401 confuso.
   - `TokenCache` con `.vigente() -> str` (renueva si quedan menos de 60 s)
   - `buscar_items(coleccion: str, inicio: datetime.date, fin: datetime.date, bbox=BBOX_IBERIA) -> list[dict]`
   - `descargar_item(item: dict, destino: Path, cache: TokenCache) -> Path`
