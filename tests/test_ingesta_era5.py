@@ -3,12 +3,22 @@
 Defecto que fija: `download_firms.py` ya aprendio que truncar en silencio es la
 peor forma de fallar (un fichero corto que parece completo). Aqui se exige lo
 mismo: pedir un mes que la fuente no cubre lanza excepcion con el rango real.
+
+Los dobles de cliente (`ClienteFalso`, `ClienteQueReanuda`, `ClienteQueSeCae`)
+viven en `tests/test_ingesta_descarga.py` desde que la escritura atomica se
+subio a `src/ingesta/descarga.py`, que es el modulo que comparten ERA5-Land y
+el FWI. Los tests de aqui siguen siendo utiles porque prueban el ENSAMBLAJE
+-- que `descargar_mes` no salta un fichero que no esta completo -- y no la
+funcion compartida, que tiene los suyos.
 """
 import datetime
 from pathlib import Path
 
 import pytest
 
+from tests.test_ingesta_descarga import (
+    ClienteFalso, ClienteQueReanuda, ClienteQueSeCae,
+)
 from src.ingesta.era5 import (
     COLECCION_DIARIA, cobertura_disponible, descargar_mes, peticion_diaria,
     peticion_horaria,
@@ -16,60 +26,6 @@ from src.ingesta.era5 import (
 
 
 ULTIMO_DIA = datetime.date(2026, 9, 19)  # verificado contra el catalogo el 2026-09-25
-
-
-class ClienteFalso:
-    """cdsapi.Client de mentira: registra lo que se le pide y escribe un fichero.
-
-    Expone SOLO lo que expone un cdsapi.Client real, que es `retrieve`. La
-    cobertura de la fuente se pasa aparte, porque un doble de test no puede
-    obligar al codigo de produccion a leer un atributo que el cliente real no
-    tiene.
-    """
-
-    def __init__(self):
-        self.peticiones = []
-
-    def retrieve(self, coleccion, peticion, destino):
-        self.peticiones.append((coleccion, peticion, destino))
-        Path(destino).write_bytes(b"netcdf-de-mentira")
-
-
-class ClienteQueReanuda:
-    """Reproduce `resume_transfers=True`, el valor por defecto de la cadena
-    real cdsapi 0.7.7 -> ecmwf-datastores-client -> multiurl: si la ruta de
-    destino ya existe, sigue escribiendo a partir de ahi (un Range HTTP)
-    en vez de empezar de cero.
-    """
-
-    def __init__(self):
-        self.peticiones = []
-
-    def retrieve(self, coleccion, peticion, destino):
-        self.peticiones.append((coleccion, peticion, destino))
-        ruta = Path(destino)
-        modo = "ab" if ruta.exists() else "wb"
-        with open(ruta, modo) as f:
-            f.write(b"netcdf-de-mentira")
-
-
-class ClienteQueSeCae:
-    """Reproduce la cadena real cdsapi 0.7.7 -> ecmwf-datastores-client ->
-    multiurl: `retrieve` escribe bytes directamente sobre la ruta que se le
-    pasa, sin fichero .part ni rename atomico, y luego revienta a mitad de
-    la coleccion indicada -- el equivalente a que el disco externo se
-    desmonte durante la descarga.
-    """
-
-    def __init__(self, coleccion_que_falla):
-        self.peticiones = []
-        self._coleccion_que_falla = coleccion_que_falla
-
-    def retrieve(self, coleccion, peticion, destino):
-        self.peticiones.append((coleccion, peticion, destino))
-        Path(destino).write_bytes(b"a medias")
-        if coleccion == self._coleccion_que_falla:
-            raise OSError("el disco externo se desmonto a mitad de la descarga")
 
 
 def test_la_peticion_diaria_pide_un_recuadro_que_cubre_iberia_y_baleares():

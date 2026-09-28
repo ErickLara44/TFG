@@ -23,6 +23,7 @@ import calendar
 import datetime
 from pathlib import Path
 
+from src.ingesta.descarga import descargar_a_temporal
 from src.ingesta.era5_derivadas import HUSO_AGREGACION
 
 COLECCION_DIARIA = "derived-era5-land-daily-statistics"
@@ -107,41 +108,6 @@ def cobertura_disponible(coleccion: str = COLECCION_DIARIA,
             datetime.date.fromisoformat(fin[:10]))
 
 
-def _descargar_a_temporal(coleccion: str, peticion: dict, destino: Path, cliente) -> None:
-    """Descarga a un temporal y renombra al destino final solo si va bien.
-
-    `cliente.retrieve` vuelca el stream directamente sobre la ruta que se le
-    pasa, sin fichero .part ni rename atomico (cdsapi 0.7.7 ->
-    ecmwf-datastores-client -> multiurl). Si esa ruta fuese el destino final,
-    un corte a mitad -- el disco externo se desmonta, ya mato una corrida de
-    11 horas -- dejaria un .nc truncado justo donde `Path.exists()` mira, y la
-    reanudacion lo daria por bueno sin volver a pedirlo. Escribiendo al
-    temporal, el destino final solo existe cuando esta completo: un rename
-    POSIX es atomico.
-
-    El `.tmp` en si puede sobrevivir a un corte duro -- SIGKILL, el disco
-    desmontandose a mitad de escritura -- porque en ese caso el `except` de
-    abajo no llega a ejecutarse. La cadena real deja `resume_transfers=True`
-    por defecto, asi que en la siguiente corrida `cliente.retrieve` apuntado a
-    ese `.tmp` ya existente intentaria un Range HTTP a partir del offset
-    truncado en vez de volver a empezar. Si el truncado no es un prefijo
-    limpio del fichero completo -- justo lo que deja un desmontaje a mitad de
-    escritura -- el resultado es un fichero de longitud completa pero
-    corrupto, que luego se renombra al destino y se da por bueno para
-    siempre. Por eso cualquier `.tmp` previo se borra antes de reintentar:
-    volver a descargar un parcial es barato, encajar un truncado sucio no se
-    puede deshacer.
-    """
-    temporal = destino.with_suffix(destino.suffix + ".tmp")
-    temporal.unlink(missing_ok=True)
-    try:
-        cliente.retrieve(coleccion, peticion, str(temporal))
-    except BaseException:
-        temporal.unlink(missing_ok=True)
-        raise
-    temporal.replace(destino)
-
-
 def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
                   ultimo_dia: datetime.date) -> Path:
     """Descarga un mes si no esta ya en disco. Devuelve la ruta del diario.
@@ -163,7 +129,9 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     horario = destino / f"era5land_horario_{anyo}{mes:02d}.nc"
 
     if not diario.exists():
-        _descargar_a_temporal(COLECCION_DIARIA, peticion_diaria(anyo, mes), diario, cliente)
+        descargar_a_temporal(
+            COLECCION_DIARIA, peticion_diaria(anyo, mes), diario, cliente)
     if not horario.exists():
-        _descargar_a_temporal(COLECCION_HORARIA, peticion_horaria(anyo, mes), horario, cliente)
+        descargar_a_temporal(
+            COLECCION_HORARIA, peticion_horaria(anyo, mes), horario, cliente)
     return diario

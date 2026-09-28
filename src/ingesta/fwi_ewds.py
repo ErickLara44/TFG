@@ -9,6 +9,8 @@ import calendar
 import os
 from pathlib import Path
 
+from src.ingesta.descarga import descargar_a_temporal
+
 COLECCION_FWI = "cems-fire-historical-v1"
 RECUADRO_IBERIA = [44.5, -10.0, 35.0, 5.0]
 
@@ -50,9 +52,18 @@ def peticion_fwi(anyo: int, mes: int) -> dict:
 
 
 def descargar_mes(anyo: int, mes: int, destino: Path, cliente) -> Path:
+    """Descarga el mes de FWI si no esta ya en disco. Devuelve su ruta.
+
+    La descarga pasa por `src.ingesta.descarga.descargar_a_temporal`, igual que
+    la de ERA5-Land. Este modulo tenia el defecto verbatim que la tarea de
+    ERA5-Land ya habia arreglado -- `cliente.retrieve` directo sobre la ruta
+    final -- porque el arreglo nunca se propago: un corte a mitad dejaba aqui
+    un .nc truncado justo donde mira el `exists()` de la linea de abajo, y la
+    reanudacion lo daba por bueno para siempre.
+    """
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     fichero = destino / f"fwi_{anyo}{mes:02d}.nc"
     if not fichero.exists():
-        cliente.retrieve(COLECCION_FWI, peticion_fwi(anyo, mes), str(fichero))
+        descargar_a_temporal(COLECCION_FWI, peticion_fwi(anyo, mes), fichero, cliente)
     return fichero
