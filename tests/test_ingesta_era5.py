@@ -22,8 +22,8 @@ from tests.test_ingesta_descarga import (
     ClienteFalso, ClienteQueReanuda, ClienteQueSeCae,
 )
 from src.ingesta.era5 import (
-    COLECCION_DIARIA, cobertura_disponible, descargar_mes, peticion_diaria,
-    peticion_horaria,
+    COLECCION_DIARIA, cobertura_disponible, descargar_mes, dias_cubiertos,
+    peticion_diaria, peticion_horaria,
 )
 
 
@@ -256,3 +256,80 @@ def test_descargar_mes_baja_tambien_el_fichero_del_paso_de_cierre(tmp_path):
 
     assert (destino / "era5land_horario_202507.nc").exists()
     assert (destino / "era5land_horario_202507_cierre.nc").exists()
+
+
+def test_un_mes_entero_dentro_de_la_cobertura_se_pide_entero():
+    dias = dias_cubiertos(2025, 7, ULTIMO_DIA)
+    assert len(dias) == 31
+    assert dias[-1] == datetime.date(2025, 7, 31)
+
+
+def test_un_mes_a_medio_cubrir_solo_llega_hasta_donde_llega_la_fuente():
+    dias = dias_cubiertos(2026, 9, ULTIMO_DIA)   # ERA5-Land llega al 19
+    assert len(dias) == 19
+    assert dias[-1] == datetime.date(2026, 9, 19)
+
+
+def test_un_mes_parcial_se_descarga_con_el_ultimo_dia_en_el_nombre(tmp_path):
+    """Hallazgo Importante I7: los meses del borde se congelaban para siempre.
+
+    `descargar_mes` solo rechazaba el mes cuyo PRIMER dia excede la cobertura.
+    Septiembre de 2026 (ERA5-Land llega al 19) se pedia ENTERO; lo que
+    devolviera el CDS aterrizaba en la ruta final, `Path.exists()` lo saltaba
+    para siempre y `ensamblar_mes` abortaba ese mes en cada corrida posterior.
+    La unica cura era saber que habia que borrar el fichero a mano. Y le pega
+    justo al mes del panel NRT que pide la spec.
+
+    Ahora un mes parcial se descarga, pero pidiendo solo los dias cubiertos y
+    diciendo en el nombre hasta donde llega.
+    """
+    cliente = ClienteFalso()
+    destino = tmp_path / "era5"
+
+    diario = descargar_mes(2026, 9, destino, cliente, ULTIMO_DIA)
+
+    assert diario == destino / "era5land_diario_202609_hasta19.nc"
+    assert diario.exists()
+    assert not (destino / "era5land_diario_202609.nc").exists()
+    peticion_del_diario = next(p for c, p, _ in cliente.peticiones
+                               if c == COLECCION_DIARIA)
+    assert peticion_del_diario["day"][-1] == "19"
+    assert "20" not in peticion_del_diario["day"]
+
+
+def test_un_mes_parcial_se_vuelve_a_pedir_cuando_la_fuente_avanza(tmp_path):
+    """La otra mitad del mismo defecto: el nombre tiene que cambiar.
+
+    Con el nombre historico, la corrida siguiente -- con la fuente ya mas
+    avanzada -- encontraba el fichero corto, lo saltaba por existir y se
+    quedaba con el mes incompleto hasta el fin de los tiempos.
+    """
+    destino = tmp_path / "era5"
+    descargar_mes(2026, 9, destino, ClienteFalso(), datetime.date(2026, 9, 19))
+
+    cliente = ClienteFalso()
+    diario = descargar_mes(2026, 9, destino, cliente, datetime.date(2026, 9, 25))
+
+    assert diario == destino / "era5land_diario_202609_hasta25.nc"
+    assert cliente.peticiones, "no se volvio a pedir con la cobertura nueva"
+    assert (destino / "era5land_diario_202609_hasta19.nc").exists(), (
+        "el parcial anterior sigue en disco, no se pisa ni se borra solo")
+
+
+def test_un_mes_parcial_no_pide_un_paso_de_cierre_que_la_fuente_no_tiene():
+    """El paso que cierra el ultimo dia cubierto es el 00:00 del dia siguiente,
+    que en un mes parcial esta justo fuera de la cobertura. Pedirlo seria pedir
+    lo que no existe; el precio es que el ultimo dia de un mes parcial no tiene
+    total de precipitacion cerrable hasta que la fuente avance, y por eso el
+    nombre del fichero lleva el dia: la corrida siguiente lo rehace."""
+    peticiones = peticion_horaria(2026, 9, ULTIMO_DIA)
+
+    assert len(peticiones) == 1
+    assert peticiones[0]["day"][-1] == "19"
+
+
+def test_un_mes_completo_si_pide_su_paso_de_cierre_aunque_se_pase_ultimo_dia():
+    del_mes, cierre = peticion_horaria(2025, 7, ULTIMO_DIA)
+    assert del_mes["day"][-1] == "31"
+    assert cierre["month"] == "08"
+    assert cierre["day"] == ["01"]

@@ -82,12 +82,19 @@ def main():
     from src.ingesta.cubo import (
         contrato_de_variables_producidas, ensamblar_mes, escribir_mes_atomico,
     )
+    from src.ingesta.era5 import cobertura_disponible, dias_cubiertos
     from src.ingesta.era5 import proveer_mes as proveer_era5
     from src.ingesta.fwi_ewds import proveer_mes as proveer_fwi
     from src.ingesta.rejilla import rejilla_destino
 
     coleccion_lst = {"produccion": COLECCION_LST_PRODUCCION,
                      "control": COLECCION_LST_CONTROL}[args.lst_coleccion]
+
+    # ERA5-Land es quien pone el techo temporal (spec, seccion 4), y se le
+    # pregunta al catalogo en vez de cablearlo: avanza cada dia. De aqui sale la
+    # lista de dias que se le exige a ensamblar_mes, que para el mes del borde
+    # de cobertura es la lista corta y no el mes entero.
+    _, ultimo_dia_de_la_fuente = cobertura_disponible()
 
     estaticas = xr.open_dataset(processed_dir() / "datacube_static.nc")
     y_destino, x_destino = rejilla_destino(estaticas)
@@ -104,7 +111,11 @@ def main():
     referencia = xr.open_dataset(DATACUBE_PATH)
 
     for a, m in pendientes:
-        dias = pd.date_range(f"{a}-{m:02d}-01", periods=pd.Period(f"{a}-{m:02d}").days_in_month)
+        dias = pd.DatetimeIndex(dias_cubiertos(a, m, ultimo_dia_de_la_fuente))
+        if len(dias) < pd.Period(f"{a}-{m:02d}").days_in_month:
+            print(f"   {a}-{m:02d} parcial: la fuente llega al "
+                  f"{ultimo_dia_de_la_fuente.isoformat()}, se construyen "
+                  f"{len(dias)} dias")
         print(f"   {a}-{m:02d} ...")
 
         fuentes = {}

@@ -69,11 +69,36 @@ VARIABLES_HORARIAS = [
 ]
 
 
-def _dias_del_mes(anyo: int, mes: int) -> list[str]:
-    return [f"{d:02d}" for d in range(1, calendar.monthrange(anyo, mes)[1] + 1)]
+def dias_cubiertos(anyo: int, mes: int,
+                   ultimo_dia: datetime.date | None = None) -> list[datetime.date]:
+    """Los dias de ese mes que la fuente cubre de verdad.
+
+    Fuente unica de "que dias tiene este mes para nosotros": la usan las dos
+    peticiones, el nombre del fichero y `scripts/construir_cubo.py` para saber
+    que dias tiene que exigirle a `ensamblar_mes`. Con `ultimo_dia=None` no se
+    sabe nada de la cobertura y se devuelve el mes entero.
+    """
+    dias_del_mes = calendar.monthrange(anyo, mes)[1]
+    ultimo = dias_del_mes
+    if ultimo_dia is not None and ultimo_dia < datetime.date(anyo, mes, dias_del_mes):
+        ultimo = (ultimo_dia - datetime.date(anyo, mes, 1)).days + 1
+    if ultimo < 1:
+        raise ValueError(
+            f"Se ha pedido {anyo}-{mes:02d}, pero la fuente solo llega a "
+            f"{ultimo_dia.isoformat()}: no hay ni un dia cubierto en ese mes.")
+    return [datetime.date(anyo, mes, d) for d in range(1, ultimo + 1)]
 
 
-def peticion_diaria(anyo: int, mes: int) -> dict:
+def mes_completo(anyo: int, mes: int, ultimo_dia: datetime.date | None) -> bool:
+    return len(dias_cubiertos(anyo, mes, ultimo_dia)) == calendar.monthrange(anyo, mes)[1]
+
+
+def _para_el_cds(dias: list[datetime.date]) -> list[str]:
+    return [f"{d.day:02d}" for d in dias]
+
+
+def peticion_diaria(anyo: int, mes: int,
+                    ultimo_dia: datetime.date | None = None) -> dict:
     if HUSO_AGREGACION != "UTC":
         raise NotImplementedError(
             f"HUSO_AGREGACION = {HUSO_AGREGACION!r}: peticion_diaria solo sabe "
@@ -85,7 +110,7 @@ def peticion_diaria(anyo: int, mes: int) -> dict:
         "variable": VARIABLES_DIARIAS,
         "year": str(anyo),
         "month": f"{mes:02d}",
-        "day": _dias_del_mes(anyo, mes),
+        "day": _para_el_cds(dias_cubiertos(anyo, mes, ultimo_dia)),
         "daily_statistic": ["daily_mean", "daily_maximum", "daily_minimum"],
         "time_zone": "utc+00:00",
         "frequency": "1_hourly",
@@ -98,7 +123,8 @@ def _dia_siguiente(anyo: int, mes: int, dia: int) -> datetime.date:
     return datetime.date(anyo, mes, dia) + datetime.timedelta(days=1)
 
 
-def peticion_horaria(anyo: int, mes: int) -> list[dict]:
+def peticion_horaria(anyo: int, mes: int,
+                     ultimo_dia: datetime.date | None = None) -> list[dict]:
     """Las peticiones horarias de un mes: la del mes y la del paso de cierre.
 
     CUAL ES EL PASO QUE REPRESENTA EL TOTAL DE CADA DIA: ERA5-Land acumula las
@@ -117,18 +143,31 @@ def peticion_horaria(anyo: int, mes: int) -> list[dict]:
 
     Quien implemente `proveer_mes` tiene que leer los dos ficheros y tomar,
     para cada dia, el paso de las 00:00 del dia posterior.
+
+    Si el mes esta a medio cubrir (`ultimo_dia` cae dentro del mes) se pide
+    solo hasta ahi y NO se pide el paso de cierre, porque esta fuera de la
+    cobertura: devuelve una sola peticion.
     """
     horas = [f"{h:02d}:00" for h in range(24)]
+    dias = dias_cubiertos(anyo, mes, ultimo_dia)
     del_mes = {
         "variable": VARIABLES_HORARIAS,
         "year": str(anyo),
         "month": f"{mes:02d}",
-        "day": _dias_del_mes(anyo, mes),
+        "day": _para_el_cds(dias),
         "time": horas,
         "area": RECUADRO_IBERIA,
         "data_format": "netcdf",
     }
-    cierre_fecha = _dia_siguiente(anyo, mes, len(del_mes["day"]))
+    cierre_fecha = dias[-1] + datetime.timedelta(days=1)
+    if ultimo_dia is not None and cierre_fecha > ultimo_dia:
+        # Mes parcial: el paso que cerraria su ultimo dia cubierto es el 00:00
+        # del dia siguiente, que la fuente todavia no ha publicado. No se pide
+        # lo que no existe. La consecuencia -- que el ultimo dia de un mes
+        # parcial se queda sin total de precipitacion cerrable -- la absorbe el
+        # nombre del fichero, que lleva el ultimo dia: cuando la fuente avance,
+        # la corrida siguiente produce otro nombre y rehace el mes.
+        return [del_mes]
     cierre = {
         "variable": VARIABLES_HORARIAS,
         "year": str(cierre_fecha.year),
@@ -168,30 +207,38 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
                   ultimo_dia: datetime.date) -> Path:
     """Descarga un mes si no esta ya en disco. Devuelve la ruta del diario.
 
-    No trunca en silencio: si el mes excede la cobertura de la fuente, lanza
-    excepcion diciendo hasta donde llega de verdad. Mismo criterio que
-    `scripts/download_firms.py:147-153`.
+    Un mes que la fuente no cubre EN ABSOLUTO se rechaza diciendo hasta donde
+    llega de verdad, igual que `scripts/download_firms.py:147-153`.
+
+    Un mes a medio cubrir SI se descarga, pero de forma autodescriptiva: se
+    piden solo los dias cubiertos y el nombre del fichero lleva el ultimo,
+    `era5land_diario_202609_hasta19.nc`. La version anterior solo rechazaba el
+    mes cuyo PRIMER dia excede la cobertura, asi que septiembre de 2026 se
+    pedia entero, lo que devolviera el CDS aterrizaba en la ruta final y
+    `Path.exists()` lo saltaba para siempre: `ensamblar_mes` abortaba ese mes
+    en todas las corridas posteriores y la unica cura era saber que habia que
+    borrar el fichero a mano. Con el ultimo dia en el nombre, una corrida
+    posterior con mas cobertura pide un nombre distinto y rehace el mes; el
+    parcial viejo se queda en disco, que es barato y permite ver que paso.
     """
-    primer_dia_del_mes = datetime.date(anyo, mes, 1)
-    if primer_dia_del_mes > ultimo_dia:
-        raise ValueError(
-            f"Se ha pedido {anyo}-{mes:02d}, pero ERA5-Land solo llega a "
-            f"{ultimo_dia.isoformat()}. Espera a que la fuente avance o recorta el rango."
-        )
+    dias = dias_cubiertos(anyo, mes, ultimo_dia)
 
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
-    diario = destino / f"era5land_diario_{anyo}{mes:02d}.nc"
+    sufijo = "" if mes_completo(anyo, mes, ultimo_dia) else f"_hasta{dias[-1].day:02d}"
+    diario = destino / f"era5land_diario_{anyo}{mes:02d}{sufijo}.nc"
 
     if not diario.exists():
         descargar_a_temporal(
-            COLECCION_DIARIA, peticion_diaria(anyo, mes), diario, cliente)
+            COLECCION_DIARIA, peticion_diaria(anyo, mes, ultimo_dia), diario, cliente)
     # Dos ficheros horarios: el del mes y el del paso que cierra su ultimo dia
     # (ver `peticion_horaria`). Son dos peticiones porque el CDS cruza
     # year x month x day x time y no hay forma de pedir un solo paso del mes
     # siguiente dentro de la peticion del mes.
-    for sufijo, peticion in zip(_SUFIJOS_HORARIOS, peticion_horaria(anyo, mes)):
-        horario = destino / f"era5land_horario_{anyo}{mes:02d}{sufijo}.nc"
+    for sufijo_horario, peticion in zip(_SUFIJOS_HORARIOS,
+                                        peticion_horaria(anyo, mes, ultimo_dia)):
+        horario = (destino /
+                   f"era5land_horario_{anyo}{mes:02d}{sufijo}{sufijo_horario}.nc")
         if not horario.exists():
             descargar_a_temporal(COLECCION_HORARIA, peticion, horario, cliente)
     return diario

@@ -35,6 +35,7 @@ huerfanos se acumulan en silencio hasta llenar el disco. Antes de escribir
 cada mes se barren los temporales de esa ruta cuyo pid ya no esta vivo; los de
 un pid vivo se dejan, por si son de otra ejecucion en marcha.
 """
+import datetime
 import os
 import subprocess
 import sys
@@ -366,6 +367,9 @@ def test_el_cli_no_escribe_un_mes_si_el_contrato_falla(tmp_path, monkeypatch):
     referencia.to_netcdf(ruta_referencia)
     monkeypatch.setattr(config, "DATACUBE_PATH", str(ruta_referencia))
 
+    monkeypatch.setattr(era5, "cobertura_disponible",
+                        lambda *a, **k: (datetime.date(1950, 1, 1),
+                                         datetime.date(2026, 9, 19)))
     monkeypatch.setattr(construir_cubo, "require_free_space", lambda *a, **k: None)
     monkeypatch.setattr(
         sys, "argv",
