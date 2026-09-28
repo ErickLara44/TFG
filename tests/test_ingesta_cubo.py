@@ -46,7 +46,6 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from src.features import CALENDAR_FEATURES, IGNITION_FEATURES, SPREAD_FEATURES, REGISTRY, Kind
 from src.ingesta.cubo import (
     VARIABLES_DINAMICAS, contrato_de_variables_producidas, escribir_mes_atomico,
     limpiar_temporales_huerfanos,

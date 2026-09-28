@@ -85,7 +85,8 @@ def dias_cubiertos(anyo: int, mes: int,
     if ultimo < 1:
         raise ValueError(
             f"Se ha pedido {anyo}-{mes:02d}, pero la fuente solo llega a "
-            f"{ultimo_dia.isoformat()}: no hay ni un dia cubierto en ese mes.")
+            f"{ultimo_dia.isoformat()}: no hay ni un dia cubierto en ese mes. "
+            "Espera a que la fuente avance o recorta el rango.")
     return [datetime.date(anyo, mes, d) for d in range(1, ultimo + 1)]
 
 
@@ -117,10 +118,6 @@ def peticion_diaria(anyo: int, mes: int,
         "area": RECUADRO_IBERIA,
         "data_format": "netcdf",
     }
-
-
-def _dia_siguiente(anyo: int, mes: int, dia: int) -> datetime.date:
-    return datetime.date(anyo, mes, dia) + datetime.timedelta(days=1)
 
 
 def peticion_horaria(anyo: int, mes: int,

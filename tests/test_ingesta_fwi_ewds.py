@@ -14,9 +14,6 @@ la tarea de ERA5-Land habia calificado de Critico y arreglado en su gemelo, sin
 que nadie lo propagase. Ahora los dos pasan por
 `src.ingesta.descarga.descargar_a_temporal` y aqui se prueba el ensamblaje.
 """
-import os
-from pathlib import Path
-
 import pytest
 
 from src.ingesta.fwi_ewds import (
