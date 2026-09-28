@@ -98,8 +98,20 @@ def _para_el_cds(dias: list[datetime.date]) -> list[str]:
     return [f"{d.day:02d}" for d in dias]
 
 
+ESTADISTICOS_DIARIOS = ("daily_mean", "daily_maximum", "daily_minimum")
+
+
 def peticion_diaria(anyo: int, mes: int,
-                    ultimo_dia: datetime.date | None = None) -> dict:
+                    ultimo_dia: datetime.date | None = None) -> list[dict]:
+    """Las peticiones diarias del mes: UNA POR ESTADISTICO.
+
+    No es una eleccion de disenyo, es lo que la API acepta. El CDS rechaza
+    varios `daily_statistic` juntos con HTTP 400 y el texto "Multiple daily
+    statistic values in a single request is not supported". Medido contra la
+    API real el 2026-09-28; la version anterior los pedia los tres a la vez y
+    habria reventado en la primera llamada de verdad, con todos sus tests en
+    verde porque ninguno tocaba la red.
+    """
     if HUSO_AGREGACION != "UTC":
         raise NotImplementedError(
             f"HUSO_AGREGACION = {HUSO_AGREGACION!r}: peticion_diaria solo sabe "
@@ -107,17 +119,17 @@ def peticion_diaria(anyo: int, mes: int,
             "para este huso antes de usarlo aqui -- no se inventa un conversor "
             "sin un caso real delante."
         )
-    return {
+    comun = {
         "variable": VARIABLES_DIARIAS,
         "year": str(anyo),
         "month": f"{mes:02d}",
         "day": _para_el_cds(dias_cubiertos(anyo, mes, ultimo_dia)),
-        "daily_statistic": ["daily_mean", "daily_maximum", "daily_minimum"],
         "time_zone": "utc+00:00",
         "frequency": "1_hourly",
         "area": RECUADRO_IBERIA,
         "data_format": "netcdf",
     }
+    return [{**comun, "daily_statistic": e} for e in ESTADISTICOS_DIARIOS]
 
 
 def peticion_horaria(anyo: int, mes: int,
@@ -177,6 +189,33 @@ def peticion_horaria(anyo: int, mes: int,
     return [del_mes, cierre]
 
 
+def extraer_si_es_zip(ruta: Path, destino: Path) -> list[Path]:
+    """Extrae el ZIP que manda el CDS, o deja en paz lo que ya es un NetCDF.
+
+    El CDS devuelve un ZIP aunque se le pida `data_format: netcdf`. Medido el
+    2026-09-28 contra la API real: el diario trae un NetCDF POR VARIABLE
+    (`2m_temperature_0_daily-mean.nc`, `surface_pressure_0_daily-mean.nc`) y
+    el horario uno solo (`data_0.nc`). Guardarlo con extension `.nc` sin
+    extraer deja un fichero que xarray no sabe abrir, y el fallo sale al
+    ensamblar, muy lejos de la descarga.
+
+    Se mira el CONTENIDO, no la extension: desenvolver a ciegas destruiria un
+    NetCDF que viniese suelto, y el CDS no promete ninguna de las dos formas.
+    """
+    import zipfile
+
+    ruta = Path(ruta)
+    if not zipfile.is_zipfile(ruta):
+        return [ruta]
+
+    destino = Path(destino)
+    destino.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(ruta) as z:
+        nombres = [n for n in z.namelist() if not n.endswith("/")]
+        z.extractall(destino, members=nombres)
+    return [destino / n for n in nombres]
+
+
 def _consultar_catalogo(coleccion: str) -> list[str]:
     """Extension temporal de la coleccion, tal como la publica el catalogo del CDS."""
     import requests
@@ -202,7 +241,14 @@ def cobertura_disponible(coleccion: str = COLECCION_DIARIA,
 
 def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
                   ultimo_dia: datetime.date) -> Path:
-    """Descarga un mes si no esta ya en disco. Devuelve la ruta del diario.
+    """Descarga un mes si no esta ya en disco. Devuelve el directorio extraido.
+
+    Devuelve el DIRECTORIO y no una ruta suelta porque lo que manda el CDS no
+    es un fichero: son tres archivos diarios (uno por estadistico, porque la
+    API rechaza pedirlos juntos) mas dos horarios, y cada uno es un ZIP con
+    uno o varios NetCDF dentro. Quien consume los necesita todos, y
+    reconstruir sus nombres por su cuenta duplicaria esta logica en dos sitios
+    que pueden divergir en silencio.
 
     Un mes que la fuente no cubre EN ABSOLUTO se rechaza diciendo hasta donde
     llega de verdad, igual que `scripts/download_firms.py:147-153`.
@@ -231,19 +277,33 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     sufijo = "" if mes_completo(anyo, mes, ultimo_dia) else f"_hasta{dias[-1].day:02d}"
-    diario = destino / f"era5land_diario_{anyo}{mes:02d}{sufijo}.nc"
+    sello = f"{anyo}{mes:02d}{sufijo}"
+    extraido = destino / "extraido" / sello
 
-    if not diario.exists():
-        descargar_a_temporal(
-            COLECCION_DIARIA, peticion_diaria(anyo, mes, ultimo_dia), diario, cliente)
-    # Dos ficheros horarios: el del mes y el del paso que cierra su ultimo dia
+    # Tres archivos diarios, uno por estadistico: el CDS rechaza pedirlos
+    # juntos (ver `peticion_diaria`). El estadistico va en el nombre del
+    # archivo porque tambien va en el del NetCDF que trae dentro -- la
+    # variable se llama `t2m` en los tres, asi que el nombre es lo UNICO que
+    # los distingue.
+    for peticion in peticion_diaria(anyo, mes, ultimo_dia):
+        etiqueta = peticion["daily_statistic"]
+        archivo = destino / f"era5land_diario_{sello}_{etiqueta}.nc"
+        if not archivo.exists():
+            descargar_a_temporal(COLECCION_DIARIA, peticion, archivo, cliente)
+        extraer_si_es_zip(archivo, extraido)
+
+    # Dos archivos horarios: el del mes y el del paso que cierra su ultimo dia
     # (ver `peticion_horaria`). Son dos peticiones porque el CDS cruza
     # year x month x day x time y no hay forma de pedir un solo paso del mes
     # siguiente dentro de la peticion del mes.
     for sufijo_horario, peticion in zip(_SUFIJOS_HORARIOS,
                                         peticion_horaria(anyo, mes, ultimo_dia)):
-        horario = (destino /
-                   f"era5land_horario_{anyo}{mes:02d}{sufijo}{sufijo_horario}.nc")
-        if not horario.exists():
-            descargar_a_temporal(COLECCION_HORARIA, peticion, horario, cliente)
-    return diario
+        archivo = destino / f"era5land_horario_{sello}{sufijo_horario}.nc"
+        if not archivo.exists():
+            descargar_a_temporal(COLECCION_HORARIA, peticion, archivo, cliente)
+        # A su propia carpeta: el horario trae dentro un solo NetCDF y siempre
+        # se llama `data_0.nc`, asi que los dos archivos horarios chocarian en
+        # el mismo nombre si compartieran directorio.
+        extraer_si_es_zip(archivo, extraido / f"horario{sufijo_horario or '_mes'}")
+
+    return extraido

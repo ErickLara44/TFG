@@ -49,7 +49,7 @@ def test_la_peticion_diaria_cubre_la_rejilla_ENTERA_del_cubo_no_solo_espanya():
     de celda -- porque `malla_latlon_destino` muestrea centros y
     `celdas_desde_xy` razona con bordes.
     """
-    norte, oeste, sur, este = peticion_diaria(2025, 7)["area"]
+    norte, oeste, sur, este = peticion_diaria(2025, 7)[0]["area"]
 
     res = 1000.0
     y = 2_492_195.9911 - np.arange(920, dtype=np.float64) * res
@@ -69,7 +69,7 @@ def test_la_peticion_diaria_cubre_la_rejilla_ENTERA_del_cubo_no_solo_espanya():
 
 
 def test_la_peticion_diaria_cubre_el_mes_entero():
-    p = peticion_diaria(2025, 2)
+    p = peticion_diaria(2025, 2)[0]
     assert p["year"] == "2025"
     assert p["month"] == "02"
     assert "28" in p["day"]
@@ -96,7 +96,7 @@ def test_la_precipitacion_se_pide_a_la_coleccion_horaria_y_nunca_a_la_diaria():
     """
     for peticion in peticion_horaria(2025, 7):
         assert "total_precipitation" in peticion["variable"]
-    assert "total_precipitation" not in peticion_diaria(2025, 7)["variable"]
+    assert "total_precipitation" not in peticion_diaria(2025, 7)[0]["variable"]
 
 
 def test_peticion_diaria_exige_utc_y_no_calcula_un_offset_para_otro_huso(monkeypatch):
@@ -114,7 +114,7 @@ def test_peticion_diaria_exige_utc_y_no_calcula_un_offset_para_otro_huso(monkeyp
     import src.ingesta.era5 as era5
 
     assert era5.HUSO_AGREGACION == "UTC"
-    assert peticion_diaria(2025, 7)["time_zone"] == "utc+00:00"
+    assert peticion_diaria(2025, 7)[0]["time_zone"] == "utc+00:00"
 
     monkeypatch.setattr(era5, "HUSO_AGREGACION", "Europe/Madrid")
 
@@ -157,7 +157,7 @@ def test_descargar_mes_no_deja_fichero_truncado_si_la_descarga_falla(tmp_path):
     with pytest.raises(OSError):
         descargar_mes(2025, 7, destino, cliente_que_falla, ULTIMO_DIA)
 
-    diario = destino / "era5land_diario_202507.nc"
+    diario = destino / "era5land_diario_202507_daily_mean.nc"
     assert not diario.exists(), "quedo un .nc a medias que la reanudacion daria por bueno"
     assert not list(destino.glob("*.tmp")), "quedo un temporal sin limpiar"
 
@@ -187,13 +187,13 @@ def test_descargar_mes_borra_un_tmp_viejo_antes_de_reintentar(tmp_path):
     """
     destino = tmp_path / "era5"
     destino.mkdir()
-    tmp_viejo = destino / "era5land_diario_202507.nc.tmp"
+    tmp_viejo = destino / "era5land_diario_202507_daily_mean.nc.tmp"
     tmp_viejo.write_bytes(b"basura-de-un-corte-anterior")
 
     cliente = ClienteQueReanuda()
     descargar_mes(2025, 7, destino, cliente, ULTIMO_DIA)
 
-    diario = destino / "era5land_diario_202507.nc"
+    diario = destino / "era5land_diario_202507_daily_mean.nc"
     assert diario.read_bytes() == b"netcdf-de-mentira"
     assert not list(destino.glob("*.tmp"))
 
@@ -286,11 +286,12 @@ def test_un_mes_parcial_se_descarga_con_el_ultimo_dia_en_el_nombre(tmp_path):
     cliente = ClienteFalso()
     destino = tmp_path / "era5"
 
-    diario = descargar_mes(2026, 9, destino, cliente, ULTIMO_DIA)
+    extraido = descargar_mes(2026, 9, destino, cliente, ULTIMO_DIA)
 
-    assert diario == destino / "era5land_diario_202609_hasta19.nc"
-    assert diario.exists()
-    assert not (destino / "era5land_diario_202609.nc").exists()
+    assert extraido == destino / "extraido" / "202609_hasta19"
+    assert (destino / "era5land_diario_202609_hasta19_daily_mean.nc").exists()
+    assert not (destino / "era5land_diario_202609_daily_mean.nc").exists(), (
+        "sin marca _hasta, la corrida siguiente lo saltaria por existir")
     peticion_del_diario = next(p for c, p, _ in cliente.peticiones
                                if c == COLECCION_DIARIA)
     assert peticion_del_diario["day"][-1] == "19"
@@ -308,11 +309,11 @@ def test_un_mes_parcial_se_vuelve_a_pedir_cuando_la_fuente_avanza(tmp_path):
     descargar_mes(2026, 9, destino, ClienteFalso(), datetime.date(2026, 9, 19))
 
     cliente = ClienteFalso()
-    diario = descargar_mes(2026, 9, destino, cliente, datetime.date(2026, 9, 25))
+    extraido = descargar_mes(2026, 9, destino, cliente, datetime.date(2026, 9, 25))
 
-    assert diario == destino / "era5land_diario_202609_hasta25.nc"
+    assert extraido == destino / "extraido" / "202609_hasta25"
     assert cliente.peticiones, "no se volvio a pedir con la cobertura nueva"
-    assert (destino / "era5land_diario_202609_hasta19.nc").exists(), (
+    assert (destino / "era5land_diario_202609_hasta19_daily_mean.nc").exists(), (
         "el parcial anterior sigue en disco, no se pisa ni se borra solo")
 
 
@@ -333,3 +334,80 @@ def test_un_mes_completo_si_pide_su_paso_de_cierre_aunque_se_pase_ultimo_dia():
     assert del_mes["day"][-1] == "31"
     assert cierre["month"] == "08"
     assert cierre["day"] == ["01"]
+
+
+# --- Hallazgos de sondear el CDS de verdad (2026-09-28) -----------------------
+# Los tres defectos de abajo los encontro una descarga real de dos dias de
+# febrero de 2024, no el razonamiento: los tests sinteticos anteriores pasaban
+# con una peticion que el CDS rechaza y con un formato que no es el que manda.
+
+ESTADISTICOS = ("daily_mean", "daily_maximum", "daily_minimum")
+
+
+def test_la_peticion_diaria_pide_UN_estadistico_por_peticion():
+    """El CDS rechaza varios `daily_statistic` en la misma peticion.
+
+    Textual, con HTTP 400: "Multiple daily statistic values in a single
+    request is not supported". La version anterior pedia los tres a la vez y
+    reventaba en la primera llamada real -- pero sus tests pasaban, porque
+    ninguno tocaba la API. Mismo patron que la precipitacion indescargable de
+    la rama anterior.
+    """
+    peticiones = peticion_diaria(2025, 7)
+
+    assert isinstance(peticiones, list), "tiene que ser una lista de peticiones"
+    assert len(peticiones) == 3
+    pedidos = [p["daily_statistic"] for p in peticiones]
+    assert pedidos == list(ESTADISTICOS)
+    for p in peticiones:
+        assert isinstance(p["daily_statistic"], str), (
+            "una cadena, no una lista de una: la lista es lo que el CDS rechaza")
+
+
+def test_todas_las_peticiones_diarias_comparten_dias_area_y_huso():
+    """Lo que se parte en tres es el estadistico, no el resto: si una de las
+    tres pidiera otros dias u otro recuadro, las tres mallas no encajarian y
+    el fallo saldria al combinarlas, lejos de aqui.
+    """
+    peticiones = peticion_diaria(2025, 2)
+
+    for clave in ("day", "area", "time_zone", "variable", "year", "month"):
+        valores = [repr(p[clave]) for p in peticiones]
+        assert len(set(valores)) == 1, f"{clave} difiere entre las tres peticiones"
+
+
+def test_lo_que_devuelve_el_cds_es_un_zip_y_se_extrae(tmp_path):
+    """El CDS manda un ZIP aunque se le pida `data_format: netcdf`.
+
+    Medido: el diario trae un NetCDF POR VARIABLE
+    (`2m_temperature_0_daily-mean.nc`, `surface_pressure_0_daily-mean.nc`) y
+    el horario uno solo (`data_0.nc`). Guardarlos con extension .nc sin
+    extraer da un fichero que xarray no puede abrir, y el fallo aparece al
+    ensamblar, lejos de la descarga.
+    """
+    import zipfile
+
+    from src.ingesta.era5 import extraer_si_es_zip
+
+    falso_zip = tmp_path / "descarga.nc"
+    with zipfile.ZipFile(falso_zip, "w") as z:
+        z.writestr("2m_temperature_0_daily-mean.nc", b"contenido A")
+        z.writestr("surface_pressure_0_daily-mean.nc", b"contenido B")
+
+    salidas = extraer_si_es_zip(falso_zip, tmp_path / "extraido")
+
+    assert sorted(p.name for p in salidas) == [
+        "2m_temperature_0_daily-mean.nc", "surface_pressure_0_daily-mean.nc"]
+    assert (tmp_path / "extraido" / "2m_temperature_0_daily-mean.nc").read_bytes() \
+        == b"contenido A"
+
+
+def test_un_netcdf_que_no_es_zip_se_deja_en_paz(tmp_path):
+    """No todo lo que baja el CDS viene empaquetado, y desenvolver a ciegas
+    lo que ya es un NetCDF lo destruiria."""
+    from src.ingesta.era5 import extraer_si_es_zip
+
+    de_verdad = tmp_path / "suelto.nc"
+    de_verdad.write_bytes(b"\x89HDF\r\n\x1a\n" + b"lo que sea")
+
+    assert extraer_si_es_zip(de_verdad, tmp_path / "extraido") == [de_verdad]
