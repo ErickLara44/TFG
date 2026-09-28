@@ -16,6 +16,10 @@ acumulado en el ultimo paso del dia, NUNCA la suma de los pasos horarios --
 sumarlos cuenta la misma agua varias veces y multiplica la lluvia real. En un
 modelo de incendios la lluvia es la senal mas fuerte hacia "no hay fuego":
 inflarla no es un error cosmetico.
+
+Ese "ultimo paso del dia" es el de las 00:00 del dia SIGUIENTE, no el de las
+23:00 del mismo dia. Por eso `peticion_horaria` devuelve dos peticiones: la del
+mes y la del paso que cierra su ultimo dia, que cae ya en el mes siguiente.
 """
 from __future__ import annotations
 
@@ -34,6 +38,11 @@ COLECCION_HORARIA = "reanalysis-era5-land"
 RECUADRO_IBERIA = [44.5, -10.0, 35.0, 5.0]
 
 COBERTURA_MINIMA = datetime.date(1950, 1, 1)
+
+# Un fichero por peticion horaria, en el orden que devuelve `peticion_horaria`:
+# el mes, y el paso de las 00:00 del dia siguiente al ultimo, que es el que
+# cierra su total diario.
+_SUFIJOS_HORARIOS = ["", "_cierre"]
 
 VARIABLES_DIARIAS = [
     "2m_temperature",
@@ -73,16 +82,51 @@ def peticion_diaria(anyo: int, mes: int) -> dict:
     }
 
 
-def peticion_horaria(anyo: int, mes: int) -> dict:
-    return {
+def _dia_siguiente(anyo: int, mes: int, dia: int) -> datetime.date:
+    return datetime.date(anyo, mes, dia) + datetime.timedelta(days=1)
+
+
+def peticion_horaria(anyo: int, mes: int) -> list[dict]:
+    """Las peticiones horarias de un mes: la del mes y la del paso de cierre.
+
+    CUAL ES EL PASO QUE REPRESENTA EL TOTAL DE CADA DIA: ERA5-Land acumula las
+    variables acumuladas (`total_precipitation` entre ellas) desde las 00 UTC,
+    asi que el total del dia D es el valor del paso de las **00:00 del dia
+    D+1**, no el de las 23:00 del dia D ni la suma de los 24 pasos. El paso de
+    las 23:00 lleva 23 horas de lluvia: usarlo es un defecto sistematico de
+    ~4 % a la baja sobre la senyal que mas pesa en sentido contrario al fuego.
+
+    De ahi las DOS peticiones. El paso que cierra el ultimo dia del mes cae ya
+    en el mes siguiente, y no se puede meter en la peticion del mes: la API del
+    CDS construye el producto cartesiano de year x month x day x time, de modo
+    que anyadir el mes siguiente a `month` se traeria el mes siguiente ENTERO.
+    La segunda peticion pide un unico paso -- dia 1 del mes siguiente a las
+    00:00 -- con su anyo correcto, que en diciembre es el anyo siguiente.
+
+    Quien implemente `proveer_mes` tiene que leer los dos ficheros y tomar,
+    para cada dia, el paso de las 00:00 del dia posterior.
+    """
+    horas = [f"{h:02d}:00" for h in range(24)]
+    del_mes = {
         "variable": VARIABLES_HORARIAS,
         "year": str(anyo),
         "month": f"{mes:02d}",
         "day": _dias_del_mes(anyo, mes),
-        "time": [f"{h:02d}:00" for h in range(24)],
+        "time": horas,
         "area": RECUADRO_IBERIA,
         "data_format": "netcdf",
     }
+    cierre_fecha = _dia_siguiente(anyo, mes, len(del_mes["day"]))
+    cierre = {
+        "variable": VARIABLES_HORARIAS,
+        "year": str(cierre_fecha.year),
+        "month": f"{cierre_fecha.month:02d}",
+        "day": [f"{cierre_fecha.day:02d}"],
+        "time": ["00:00"],
+        "area": RECUADRO_IBERIA,
+        "data_format": "netcdf",
+    }
+    return [del_mes, cierre]
 
 
 def _consultar_catalogo(coleccion: str) -> list[str]:
@@ -126,12 +170,16 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     diario = destino / f"era5land_diario_{anyo}{mes:02d}.nc"
-    horario = destino / f"era5land_horario_{anyo}{mes:02d}.nc"
 
     if not diario.exists():
         descargar_a_temporal(
             COLECCION_DIARIA, peticion_diaria(anyo, mes), diario, cliente)
-    if not horario.exists():
-        descargar_a_temporal(
-            COLECCION_HORARIA, peticion_horaria(anyo, mes), horario, cliente)
+    # Dos ficheros horarios: el del mes y el del paso que cierra su ultimo dia
+    # (ver `peticion_horaria`). Son dos peticiones porque el CDS cruza
+    # year x month x day x time y no hay forma de pedir un solo paso del mes
+    # siguiente dentro de la peticion del mes.
+    for sufijo, peticion in zip(_SUFIJOS_HORARIOS, peticion_horaria(anyo, mes)):
+        horario = destino / f"era5land_horario_{anyo}{mes:02d}{sufijo}.nc"
+        if not horario.exists():
+            descargar_a_temporal(COLECCION_HORARIA, peticion, horario, cliente)
     return diario

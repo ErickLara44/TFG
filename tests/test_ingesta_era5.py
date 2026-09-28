@@ -53,7 +53,7 @@ def test_la_peticion_diaria_cubre_el_mes_entero():
 
 def test_la_peticion_horaria_pide_las_componentes_de_viento_y_el_rocio():
     """Sin u/v no hay direccion, y sin d2m no hay humedad relativa."""
-    variables = peticion_horaria(2025, 7)["variable"]
+    variables = peticion_horaria(2025, 7)[0]["variable"]
     assert "10m_u_component_of_wind" in variables
     assert "10m_v_component_of_wind" in variables
     assert "2m_dewpoint_temperature" in variables
@@ -69,7 +69,8 @@ def test_la_precipitacion_se_pide_a_la_coleccion_horaria_y_nunca_a_la_diaria():
     total_precipitation_mean es la horaria. No "arreglar" esto moviendola de
     vuelta a la diaria.
     """
-    assert "total_precipitation" in peticion_horaria(2025, 7)["variable"]
+    for peticion in peticion_horaria(2025, 7):
+        assert "total_precipitation" in peticion["variable"]
     assert "total_precipitation" not in peticion_diaria(2025, 7)["variable"]
 
 
@@ -182,3 +183,51 @@ def test_cobertura_disponible_sale_del_catalogo_no_de_una_constante():
 
     assert inicio == datetime.date(1950, 1, 1)
     assert fin == datetime.date(2026, 9, 19)
+
+
+def test_la_peticion_horaria_baja_el_paso_que_cierra_el_ultimo_dia_del_mes():
+    """Critico C4: sin ese paso, la lluvia del ultimo dia sale un 4 % corta.
+
+    ERA5-Land acumula desde las 00 UTC, asi que el total diario del dia D es el
+    valor acumulado en el paso de las 00:00 del dia D+1, no el de las 23:00 del
+    dia D. La version anterior pedia las horas 00:00-23:00 de los dias DEL
+    PROPIO MES y nada mas: el paso de cierre del ultimo dia cae en el mes
+    siguiente y no se pedia nunca, asi que quien implemente `proveer_mes`
+    cogeria el de las 23:00 -- 23 horas de acumulacion en vez de 24, un defecto
+    sistematico a la baja mas una discontinuidad en cada frontera de mes, sobre
+    la variable que mas pesa en sentido contrario al fuego.
+    """
+    del_mes, cierre = peticion_horaria(2025, 7)
+
+    assert del_mes["month"] == "07"
+    assert del_mes["day"][-1] == "31"
+    assert len(del_mes["time"]) == 24
+
+    assert cierre["year"] == "2025"
+    assert cierre["month"] == "08"
+    assert cierre["day"] == ["01"]
+    assert cierre["time"] == ["00:00"]
+
+
+def test_el_paso_de_cierre_de_diciembre_cae_en_enero_del_anyo_siguiente():
+    """El caso que se rompe si el mes siguiente se calcula como mes + 1."""
+    _, cierre = peticion_horaria(2025, 12)
+
+    assert cierre["year"] == "2026"
+    assert cierre["month"] == "01"
+    assert cierre["day"] == ["01"]
+    assert cierre["time"] == ["00:00"]
+
+
+def test_descargar_mes_baja_tambien_el_fichero_del_paso_de_cierre(tmp_path):
+    """El paso de cierre viaja en su propio fichero: la API del CDS construye
+    el producto cartesiano de year x month x day x time, asi que meter el dia 1
+    del mes siguiente en la peticion del mes se llevaria el mes siguiente
+    ENTERO."""
+    cliente = ClienteFalso()
+    destino = tmp_path / "era5"
+
+    descargar_mes(2025, 7, destino, cliente, ULTIMO_DIA)
+
+    assert (destino / "era5land_horario_202507.nc").exists()
+    assert (destino / "era5land_horario_202507_cierre.nc").exists()
