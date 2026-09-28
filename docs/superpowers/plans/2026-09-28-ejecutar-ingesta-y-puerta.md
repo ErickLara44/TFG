@@ -40,7 +40,7 @@ Planificar ahora la construcción del conjunto y las evaluaciones sería escribi
 1. **Un fichero global de 2,75 GiB por cada decena de NDVI, y 474 GB libres para ~531 GB de crudo.** Si `proveer_mes` acumula ficheros en vez de recortar y borrar uno a uno, la corrida llena el disco a mitad y muere — el modo de fallo que ya mató una corrida de 11 horas. Test: Task 4 comprueba que tras procesar N ficheros solo queda 1 en el área de paso.
 2. **Una descarga interrumpida deja un fichero de tamaño completo y contenido corrupto**, porque la cadena de CDSE reanuda con Range HTTP sobre el truncado. Ya resuelto para CDS/EWDS en `descargar_a_temporal`; el cliente de CDSE es nuevo y tiene que heredarlo. Test: Task 1.
 3. **El token OAuth de CDSE caduca a mitad de una corrida de horas.** Una descarga de 21 meses no cabe en la vida de un token. Si no se renueva, la corrida muere por 401 tras horas de trabajo válido. Test: Task 1.
-4. **LST 5 km V2 está estancado en CDSE en 2026-06-01** (medido el 2026-09-25, 116 días de retraso). Para la puerta da igual — los meses de control son de 2024 — pero cualquier código que asuma "ERA5-Land pone el techo" está mal para LST. Test: Task 4 comprueba que se pide la cobertura real de cada colección y no se asume.
+4. **El techo de la ventana NO lo pone ERA5-Land.** Medido contra la API en vivo el 2026-09-28: NDVI y LAI se paran en **2026-09-01**, casi tres semanas antes que ERA5-Land (2026-09-19). Y el LST de 5 km V2 no va retrasado, esta **parado**: 116 dias de retraso el 2026-09-25 y 119 el 2026-09-28, o sea exactamente los tres dias transcurridos, sin avanzar ni uno. Cualquier codigo que asuma un techo unico esta mal. Test: Task 4 comprueba que se pide la cobertura real de CADA coleccion y se toma la mas restrictiva.
 5. **Un día sin ningún paso horario válido de LST** (nubes en las 24 horas) debe dar NaN, no una media de cero observaciones. `media_diaria_desde_horaria` ya exige un mínimo de 0,25; Task 4 comprueba que `proveer_mes` respeta ese NaN en vez de rellenarlo.
 
 ---
@@ -121,10 +121,11 @@ Esperado: un JSON con `access_token` y `expires_in`. Si devuelve `invalid_client
 def test_el_token_se_renueva_cuando_le_quedan_menos_de_60_segundos():
     """Una corrida de 21 meses no cabe en la vida de un token de CDSE.
 
-    El token dura 600 s. Descargar NDVI de un mes son 3 ficheros de 2,75 GiB;
-    la ventana entera son ~15.500 ficheros y muchas horas. Sin renovacion, la
-    corrida muere con un 401 despues de horas de trabajo VALIDO, y lo que
-    duele no es el 401 sino que se pierde el trabajo hecho.
+    Medido contra la API real el 2026-09-28: el token dura 1800 s (30 min).
+    Descargar NDVI de un mes son 3 ficheros de 2,75 GiB; la ventana entera son
+    ~15.500 ficheros y muchas horas. Sin renovacion, la corrida muere con un
+    401 despues de horas de trabajo VALIDO, y lo que duele no es el 401 sino
+    que se pierde el trabajo hecho.
     """
     from src.ingesta.cdse import TokenCache
 
@@ -132,15 +133,15 @@ def test_el_token_se_renueva_cuando_le_quedan_menos_de_60_segundos():
 
     def emisor():
         emitidos.append(f"tok{len(emitidos)}")
-        return emitidos[-1], 600.0          # (token, segundos de vida)
+        return emitidos[-1], 1800.0         # (token, segundos de vida) -- lo real son 1800
 
     reloj = {"t": 0.0}
     cache = TokenCache(emisor, reloj=lambda: reloj["t"])
 
     assert cache.vigente() == "tok0"
-    reloj["t"] = 500.0
+    reloj["t"] = 1700.0
     assert cache.vigente() == "tok0", "a 100 s del final todavia vale"
-    reloj["t"] = 550.0
+    reloj["t"] = 1750.0
     assert cache.vigente() == "tok1", "a 50 s del final hay que renovar"
     assert len(emitidos) == 2, "no se pide un token nuevo en cada llamada"
 ```
@@ -669,7 +670,7 @@ Puntos que no son evidentes:
 1. **NDVI y LAI se remallan con `remallar_media`**, no con vecino. Son 300 m contra 1 km de destino: el vecino tiraría 10 de cada 11 píxeles.
 2. La expansión decadal usa `decadal_a_diario`, que **exige que los días pedidos estén flanqueados** por observaciones a ambos lados y lanza si no. Para el primer mes de una corrida hay que pedir también la decena anterior.
 3. `LST` se promedia con `media_diaria_desde_horaria` **antes** de remallar, no después: son 24 ficheros por día y remallar cada uno cuesta 24 veces más.
-4. La cobertura de cada colección se pide con `cobertura_real`, no se asume: LST 5 km V2 estaba en 2026-06-01 el 2026-09-25.
+4. La cobertura de cada coleccion se pide con `cobertura_real`, no se asume, y el mes efectivo es el **minimo** de las cuatro. Medido el 2026-09-28: NDVI 2026-09-01, LAI 2026-09-01, SWI 2026-09-15, LST V3 2026-09-21, LST V2 2026-06-01 (parado). El techo de la ventana lo ponen NDVI y LAI, no ERA5-Land.
 
 - [ ] **Paso 8: ejecutar los tres tests**
 
