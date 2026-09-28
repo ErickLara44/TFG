@@ -144,3 +144,55 @@ def test_apply_transform_es_quien_recorta_al_leer():
     leido = apply_transform("LST", np.array([f.vmin - 500.0, 290.0, f.vmax + 500.0]))
     assert leido[0] == pytest.approx(f.vmin)
     assert leido[2] == pytest.approx(f.vmax)
+
+
+def test_un_dia_con_dos_horas_validas_no_finge_una_media_diaria():
+    """Minor M10: una "media diaria" de un solo paso es indistinguible de una
+    de 24.
+
+    `skipna=True` es el comportamiento que hace falta -- una pasada de satelite
+    perdida no puede anular el dia entero -- pero sin un minimo de horas
+    validas produce un numero con la misma pinta que los demas y una varianza
+    completamente distinta. El dia con 2 horas de 24 sale NaN, que aguas abajo
+    es un hueco declarado, no un valor inventado.
+    """
+    horas = pd.date_range("2025-07-01", periods=48, freq="h")
+    dia1 = np.full(24, 300.0)
+    dia2 = np.full(24, np.nan)
+    dia2[:2] = 310.0                      # 2 de 24 = 0,083 < 0,25
+    da = xr.DataArray(np.concatenate([dia1, dia2]),
+                      coords={"time": horas}, dims="time")
+
+    diaria = media_diaria_desde_horaria(da)
+
+    assert float(diaria.isel(time=0)) == pytest.approx(300.0)
+    assert np.isnan(float(diaria.isel(time=1)))
+
+
+def test_un_dia_al_que_le_faltan_los_pasos_enteros_tampoco_cuela():
+    """El otro modo del mismo defecto: las horas no llegan en NaN, no llegan.
+
+    Por eso el denominador son las 24 horas del dia y no los pasos presentes
+    en el fichero: contando solo los presentes, un dia con dos pasos y los dos
+    validos daria fraccion 1,0 y pasaria.
+    """
+    horas = pd.to_datetime(["2025-07-01T03:00", "2025-07-01T04:00",
+                            "2025-07-02T00:00"])
+    da = xr.DataArray([300.0, 302.0, 280.0], coords={"time": horas}, dims="time")
+
+    diaria = media_diaria_desde_horaria(da)
+
+    assert np.isnan(float(diaria.isel(time=0)))
+    assert np.isnan(float(diaria.isel(time=1)))
+
+
+def test_la_media_diaria_sigue_aceptando_un_dia_casi_completo():
+    """El umbral no puede cargarse el caso que motiva skipna=True."""
+    horas = pd.date_range("2025-07-01", periods=24, freq="h")
+    valores = np.full(24, 305.0)
+    valores[:8] = np.nan                  # 16 de 24 = 0,67
+    da = xr.DataArray(valores, coords={"time": horas}, dims="time")
+
+    diaria = media_diaria_desde_horaria(da)
+
+    assert float(diaria.isel(time=0)) == pytest.approx(305.0)

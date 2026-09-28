@@ -14,8 +14,6 @@ from __future__ import annotations
 import pandas as pd
 import xarray as xr
 
-from src.features import REGISTRY
-
 # Colecciones de LST
 COLECCION_LST_PRODUCCION = "clms_lst_global_3km_hourly_v3_nc"
 COLECCION_LST_CONTROL = "clms_lst_global_5km_hourly_v2_nc"
@@ -60,10 +58,29 @@ def decadal_a_diario(da_decadal: xr.DataArray, dias) -> xr.DataArray:
     return interpolado.sel(time=dias)
 
 
+# Fraccion minima de las 24 horas del dia que tienen que llegar con valor para
+# que la media diaria signifique algo. El denominador son las 24 horas y no los
+# pasos presentes en el fichero a proposito: un dia al que le faltan veinte
+# pasos ENTEROS -- no en NaN, ausentes -- es justo el caso que hay que cazar, y
+# contando solo los presentes daria fraccion 1,0.
+FRACCION_MINIMA_DE_HORAS = 0.25
+_HORAS_POR_DIA = 24
+
+
 def media_diaria_desde_horaria(da_horaria: xr.DataArray) -> xr.DataArray:
     """Media diaria. `skipna=True` por defecto en xarray: una hora ausente no
-    anula el dia entero, que es lo que hace falta con las pasadas de satelite."""
-    return da_horaria.resample(time="1D").mean()
+    anula el dia entero, que es lo que hace falta con las pasadas de satelite.
+
+    Con un minimo de horas validas, eso si. Sin el, un dia con un solo paso
+    valido produce una "media diaria" con la misma pinta que la de un dia con
+    24 y una varianza completamente distinta -- un numero plausible y falso,
+    que es peor que un hueco. Por debajo de `FRACCION_MINIMA_DE_HORAS` el dia
+    sale NaN, que aguas abajo es un hueco declarado.
+    """
+    media = da_horaria.resample(time="1D").mean()
+    horas_validas = da_horaria.notnull().resample(time="1D").sum()
+    minimo = FRACCION_MINIMA_DE_HORAS * _HORAS_POR_DIA
+    return media.where(horas_validas >= minimo)
 
 
 def escribir_tal_cual(valores):
