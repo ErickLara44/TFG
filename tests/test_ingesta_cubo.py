@@ -494,3 +494,44 @@ def test_ensamblar_mide_la_fraccion_solo_dentro_de_espanya():
     ds = ensamblar_mes(fuentes, dias, mascara)
 
     assert "NDVI" in ds.data_vars
+
+
+def test_pedir_un_proveer_mes_que_no_existe_nombra_la_pieza_que_falta():
+    """Hallazgo Importante I5: `construir_cubo.py` no puede ejecutarse.
+
+    Importaba `proveer_mes` de los tres modulos y no existe en ninguno
+    (descoparlo fue correcto: necesita una cuenta de CDSE que todavia no hay).
+    Quien siguiera la linea de uso de la docstring se llevaba un `ImportError`
+    pelado justo despues de la comprobacion de espacio libre, sin ninguna
+    indicacion de que la pieza que falta esta sin escribir a proposito.
+    """
+    import src.ingesta.era5 as era5_modulo
+    from scripts.construir_cubo import exigir_proveer_mes
+
+    class ModuloSinProveer:
+        __name__ = "src.ingesta.inventado"
+
+    with pytest.raises(NotImplementedError) as excinfo:
+        exigir_proveer_mes(ModuloSinProveer(), "una fuente")
+
+    mensaje = str(excinfo.value)
+    assert "proveer_mes" in mensaje
+    assert "una fuente" in mensaje
+    assert hasattr(era5_modulo, "proveer_mes") or "CDSE" in mensaje
+
+
+def test_la_docstring_del_cli_avisa_mientras_proveer_mes_no_exista():
+    """La otra mitad de I5: la docstring presentaba una linea de uso que
+    funciona. El aviso deja de hacer falta el dia que las tres piezas existan,
+    y entonces este test se vuelve vacio solo.
+    """
+    import src.ingesta.clms as clms
+    import src.ingesta.era5 as era5
+    import src.ingesta.fwi_ewds as fwi_ewds
+    from scripts import construir_cubo
+
+    faltan = [m for m in (era5, fwi_ewds, clms) if not hasattr(m, "proveer_mes")]
+    if not faltan:
+        return
+    assert "proveer_mes" in construir_cubo.__doc__
+    assert "todavia no" in construir_cubo.__doc__
