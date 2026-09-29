@@ -1,0 +1,39 @@
+{
+  "nota": "Los .pth no se versionan (R8): los pesos no se pueden revisar ni diferenciar. Estas huellas identifican los ficheros de los que salieron los resultados de docs/resultados_spread_v2.md.",
+  "aviso": "`sha256_declarado` es la clave que el propio checkpoint lleva dentro, y NO coincide con el hash del fichero: guardar_checkpoint calcula la huella sobre el fichero ya escrito y despues la mete dentro y vuelve a guardar, con lo que el contenido cambia. Identifica los pesos de forma determinista, pero no se puede verificar recalculando el hash del .pth. Por eso se apuntan los dos.",
+  "checkpoints": [
+    {
+      "fichero": "spread_effis_v1.pth",
+      "sha256_declarado": "d7648a3c3b8e109580848078263edcfbfa23215c878427ba3d45a747d89bc77d",
+      "sha256_del_fichero": "da6188718897fe529fcefc3503c728f95649ea8635fcd51ac42816f4b663e0ba",
+      "bytes": 1458957,
+      "n_channels": 24,
+      "umbral": 0.9903651127716241,
+      "auprc_val": 0.5706828549081552,
+      "epoca": 35,
+      "tta": null
+    },
+    {
+      "fichero": "spread_effis_v2.pth",
+      "sha256_declarado": "babd062c2a232e0577ed4126f58ac75cddc53c1367a3f27d0c5819af89eac21b",
+      "sha256_del_fichero": "2184839437220836f2646b393a28493a627e5809b196626bb600164051665140",
+      "bytes": 1487501,
+      "n_channels": 30,
+      "umbral": 0.9870139527335204,
+      "auprc_val": 0.43365799798500804,
+      "epoca": 22,
+      "tta": false
+    },
+    {
+      "fichero": "spread_effis_v3.pth",
+      "sha256_declarado": "adc3b42c6229deff2ccdfad478ea7593931b70f4b99c7a775e96d7dc31486cf6",
+      "sha256_del_fichero": "b8acdaed24ad3c7846589750e4a0dc611086550367c96f9794855d6480bfc024",
+      "bytes": 1487501,
+      "n_channels": 30,
+      "umbral": 0.98521781627128,
+      "auprc_val": 0.44069970571624917,
+      "epoca": 29,
+      "tta": false
+    }
+  ]
+}
