@@ -16,6 +16,8 @@ from pathlib import Path
 import pandas as pd
 import xarray as xr
 
+from src.ingesta.cdse import BBOX_IBERIA
+
 # Colecciones de LST
 COLECCION_LST_PRODUCCION = "clms_lst_global_3km_hourly_v3_nc"
 COLECCION_LST_CONTROL = "clms_lst_global_5km_hourly_v2_nc"
@@ -141,6 +143,51 @@ def _ejes(ds):
     raise KeyError(f"No encuentro los ejes lat/lon. Coordenadas: {sorted(ds.coords)}")
 
 
+def _recortar_a_iberia(ds):
+    """Recorta el crudo global a la ventana iberica ANTES de tocar los valores.
+
+    No es una optimizacion, es la diferencia entre que la corrida termine y que
+    el sistema operativo mate el proceso. Medido en un NDVI300 real del
+    2024-03-11: 47040 x 120960 celdas en float64, o sea **42,4 GiB** en cuanto
+    alguien pide `.values`. En una maquina de 16 GB eso es un SIGKILL
+    garantizado, y fue lo que mato cuatro corridas seguidas el 2026-09-29.
+    Recortado son ~21 M de celdas, 171 MiB.
+
+    Tiene que pasar aqui y no dentro del remallado: para cuando el array llega
+    al remallado ya esta entero en RAM y el proceso ya ha muerto. `sel` sobre
+    un dataset recien abierto es perezoso, asi que del disco solo sube la
+    ventana.
+
+    El sentido del corte se decide mirando el eje, no suponiendolo: CLMS
+    publica norte->sur, pero `slice(46, 34.5)` sobre un eje ascendente
+    devuelve VACIO sin avisar, y el mes entero se construiria con NaN en vez
+    de pararse.
+    """
+    lon_min, lat_min, lon_max, lat_max = BBOX_IBERIA
+    for nlat, nlon in (("lat", "lon"), ("latitude", "longitude")):
+        if nlat in ds.coords and nlon in ds.coords:
+            break
+    else:
+        raise KeyError(
+            f"No encuentro los ejes lat/lon para recortar. "
+            f"Coordenadas: {sorted(ds.coords)}")
+
+    def _corte(eje, menor, mayor):
+        valores = ds[eje].values
+        del_reves = len(valores) > 1 and valores[0] > valores[-1]
+        return slice(mayor, menor) if del_reves else slice(menor, mayor)
+
+    recortado = ds.sel({nlat: _corte(nlat, lat_min, lat_max),
+                        nlon: _corte(nlon, lon_min, lon_max)})
+    if recortado.sizes[nlat] == 0 or recortado.sizes[nlon] == 0:
+        raise ValueError(
+            f"El recorte a Iberia {BBOX_IBERIA} deja el crudo vacio: su "
+            f"{nlat} va de {float(ds[nlat].min())} a {float(ds[nlat].max())} y "
+            f"su {nlon} de {float(ds[nlon].min())} a {float(ds[nlon].max())}. "
+            "Parar es lo correcto: seguir construye el mes entero con NaN.")
+    return recortado
+
+
 def area_de_paso_por_defecto() -> Path:
     """Donde aterrizan los crudos de CLMS: el disco EXTERNO, nunca el local.
 
@@ -206,8 +253,10 @@ def proveer_mes(anyo: int, mes: int, estaticas,
     x_d = np.asarray(estaticas.x.values, dtype=np.float64)
 
     def _extraer_de(ruta, extraer):
+        # El recorte va aqui, en el unico sitio por el que pasan los cuatro
+        # productos, y antes de que nadie pida valores.
         with xr.open_dataset(ruta) as ds:
-            return extraer(ds)
+            return extraer(_recortar_a_iberia(ds))
 
     def _ya_servible(ruta, extraer):
         """True si el crudo que ya esta en disco produce la extraccion.

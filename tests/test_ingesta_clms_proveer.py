@@ -268,3 +268,135 @@ def test_conservar_crudos_deja_el_mes_entero_para_reanudar(tmp_path, estaticas,
                 _descargar=_descargador(segunda, area), conservar_crudos=True)
 
     assert segunda == [], f"la segunda pasada volvio a bajar {len(segunda)} ficheros"
+
+
+GLOBAL_LAT_DESC = np.arange(80.0, -60.0, -1.0)      # como CLMS: norte -> sur
+GLOBAL_LON = np.arange(-180.0, 180.0, 1.0)
+
+
+def _global(ruta, nombre, lat=None):
+    lat = GLOBAL_LAT_DESC if lat is None else lat
+    campo = np.add.outer(lat, np.zeros_like(GLOBAL_LON))   # el valor ES la lat
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({nombre: (("lat", "lon"), campo)},
+               coords={"lat": lat, "lon": GLOBAL_LON}).to_netcdf(ruta)
+    return ruta
+
+
+def test_el_recorte_a_iberia_deja_solo_la_ventana_y_no_mueve_los_valores(tmp_path):
+    """Medido en un NDVI300 real: 47040 x 120960 celdas en float64 = 42,4 GiB.
+
+    `.values` sobre eso en una maquina de 16 GB es una muerte por OOM
+    garantizada, y fue la causa de los cuatro SIGKILL del 2026-09-29. Recortado
+    a Iberia son ~21 M de celdas, 171 MiB.
+
+    El valor de cada celda es su latitud, asi que un recorte que ademas
+    invirtiera el eje se delataria: la primera fila dejaria de valer lo que
+    dice su coordenada.
+    """
+    from src.ingesta.clms import BBOX_IBERIA, _recortar_a_iberia
+
+    ds = xr.open_dataset(_global(tmp_path / "g.nc", "NDVI"))
+    lon_min, lat_min, lon_max, lat_max = BBOX_IBERIA
+
+    recortado = _recortar_a_iberia(ds)
+
+    assert recortado.sizes["lat"] < ds.sizes["lat"], "no recorto nada"
+    assert float(recortado.lat.min()) >= lat_min
+    assert float(recortado.lat.max()) <= lat_max
+    assert float(recortado.lon.min()) >= lon_min
+    assert float(recortado.lon.max()) <= lon_max
+    np.testing.assert_allclose(recortado["NDVI"].isel(lon=0).values,
+                               recortado.lat.values)
+
+
+def test_el_recorte_funciona_con_el_eje_de_latitud_al_reves(tmp_path):
+    """CLMS publica norte->sur, pero no todos sus productos lo prometen.
+
+    `slice(46, 34.5)` sobre un eje ascendente devuelve VACIO sin avisar, y un
+    mes entero se construiria con NaN en vez de pararse.
+    """
+    from src.ingesta.clms import _recortar_a_iberia
+
+    ascendente = np.arange(-60.0, 80.0, 1.0)
+    ds = xr.open_dataset(_global(tmp_path / "asc.nc", "LAI", lat=ascendente))
+
+    recortado = _recortar_a_iberia(ds)
+
+    assert recortado.sizes["lat"] > 0, "el eje ascendente devolvio un recorte vacio"
+    assert 34.5 <= float(recortado.lat.min()) <= 46.0
+    np.testing.assert_allclose(recortado["LAI"].isel(lon=0).values,
+                               recortado.lat.values)
+
+
+def _global_del_item(item, ruta):
+    """Escribe el crudo que tocaria a ese item, pero con extension GLOBAL."""
+    lat, lon = GLOBAL_LAT_DESC, GLOBAL_LON
+    campo = np.add.outer(lat, np.zeros_like(lon))
+    if "SWI" in item["id"]:
+        capas = {f"SWI_{n:03d}": campo for n in (1, 5, 10, 15, 20, 40, 60, 100)}
+    elif "NDVI" in item["id"]:
+        capas = {"NDVI": campo}
+    elif "LAI" in item["id"]:
+        capas = {"LAI": campo}
+    else:
+        capas = {"LST": campo}
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({k: (("lat", "lon"), v) for k, v in capas.items()},
+               coords={"lat": lat, "lon": lon}).to_netcdf(ruta)
+    return ruta
+
+
+def test_lo_que_llega_a_remallar_esta_recortado_no_es_el_array_global(
+        tmp_path, estaticas, fuentes, monkeypatch):
+    """La prueba que importa: el recorte pasa ANTES del `.values`, no despues.
+
+    Recortar dentro de `remallar_media` no serviria de nada -- para entonces
+    las 42,4 GiB ya estan en RAM y el proceso ya ha muerto.
+    """
+    from src.ingesta import rejilla
+    from src.ingesta.clms import proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+    vistas = []
+    destino_forma = (estaticas.sizes["y"], estaticas.sizes["x"])
+
+    def espia_media(valores, *a, **k):
+        vistas.append(valores.shape)
+        return np.zeros(destino_forma)
+
+    def espia_interp(valores, *a, **k):
+        vistas.append(valores.shape)
+        return np.zeros(destino_forma)
+
+    monkeypatch.setattr(rejilla, "remallar_media", espia_media)
+    monkeypatch.setattr(rejilla, "remallar_con_respaldo", espia_interp)
+
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+    proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                _buscar=_buscador(fuentes),
+                _descargar=lambda item, destino, cache=None, **kw:
+                    _global_del_item(item, area / destino.name))
+
+    assert vistas, "no se llamo a ningun remallado"
+    for forma in vistas:
+        assert forma[-2] < len(GLOBAL_LAT_DESC), (
+            f"a remallar le llego el array global {forma}: son 42,4 GiB en un "
+            "NDVI real y la maquina muere antes de llegar aqui")
+
+
+def test_un_crudo_que_no_cubre_iberia_para_la_corrida(tmp_path):
+    """Un recorte vacio tiene que reventar, no devolver un dataset de tamanyo 0.
+
+    Sin el corte, el mes se construye entero con NaN y el contrato de
+    `construir_cubo.py` lo deja pasar: NaN es float32 valido. El canal muerto
+    se descubre en la puerta, tres horas de descarga despues.
+    """
+    from src.ingesta.clms import _recortar_a_iberia
+
+    lejos = np.arange(-50.0, -40.0, 1.0)
+    ds = xr.open_dataset(_global(tmp_path / "lejos.nc", "NDVI", lat=lejos))
+
+    with pytest.raises(ValueError, match="vacio"):
+        _recortar_a_iberia(ds)
