@@ -5,9 +5,11 @@ Sustituye a los seis que habia (commit a178f19). El protocolo es el de ignicion:
 seleccion por AUPRC, umbral congelado una sola vez en validacion y guardado
 dentro del checkpoint, y la evaluacion de test lo LEE.
 
-La barra a batir son las lineas base de outputs/baselines_spread.json:
-dilatacion calibrada 0,05536 y logistica por pixel 0,10569 de AUPRC en test.
-Si no las bate, el resultado es que no aporta, y eso se escribe.
+La barra a batir son las cinco lineas base de outputs/baselines_spread.json.
+La mas fuerte es xgboost_rico (100 rasgos por pixel) con 0,16157 de AUPRC en
+test; le siguen la logistica por pixel con 0,12600 y la dilatacion calibrada con
+0,05536. Si no las bate, el resultado es que no aporta, y eso se escribe.
+El modelo servido saca 0,55465, es decir 3,43x la mas fuerte de las cinco.
 """
 import argparse
 import json

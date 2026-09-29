@@ -345,9 +345,9 @@ def test_el_cli_no_escribe_un_mes_si_el_contrato_falla(tmp_path, monkeypatch):
         for v in otras
     }
     monkeypatch.setattr(era5, "proveer_mes",
-                        lambda anyo, mes, ds_destino: fuentes_meteo, raising=False)
+                        lambda anyo, mes, ds_destino, **_kw: fuentes_meteo, raising=False)
     monkeypatch.setattr(fwi_ewds, "proveer_mes",
-                        lambda anyo, mes, ds_destino: {}, raising=False)
+                        lambda anyo, mes, ds_destino, **_kw: {}, raising=False)
     monkeypatch.setattr(clms, "proveer_mes",
                         lambda anyo, mes, ds_destino, **_kw: {}, raising=False)
 
@@ -554,3 +554,54 @@ def test_la_docstring_del_cli_avisa_mientras_proveer_mes_no_exista():
         return
     assert "proveer_mes" in construir_cubo.__doc__
     assert "todavia no" in construir_cubo.__doc__
+
+
+def test_el_techo_temporal_es_el_MINIMO_de_todas_las_fuentes():
+    """Conflicto C-3 del pre-flight, y medido: ERA5-Land NO pone el techo.
+
+    El CLI cableaba "ERA5-Land es quien pone el techo temporal" citando la
+    spec seccion 4. Medido contra las APIs el 2026-09-28: NDVI y LAI se paran
+    el 2026-09-01, dieciocho dias antes que ERA5-Land (2026-09-19), y el LST
+    de 5 km V2 esta PARADO en 2026-06-01.
+
+    Construir un mes con el techo de ERA5 pediria decenas de NDVI que no
+    existen, y `decadal_a_diario` -- que se niega a extrapolar, por disenyo --
+    abortaria la corrida entera.
+    """
+    import datetime
+
+    from scripts.construir_cubo import techo_efectivo
+
+    coberturas = {
+        "ERA5-Land": datetime.date(2026, 9, 19),
+        "NDVI": datetime.date(2026, 9, 1),
+        "LAI": datetime.date(2026, 9, 1),
+        "SWI": datetime.date(2026, 9, 15),
+        "LST": datetime.date(2026, 9, 21),
+    }
+
+    techo, quien = techo_efectivo(coberturas)
+
+    assert techo == datetime.date(2026, 9, 1)
+    assert set(quien) == {"NDVI", "LAI"}, (
+        "tiene que decir QUIEN manda, no solo hasta cuando: es la diferencia "
+        "entre 'espera a que NDVI publique' y 'no se sabe por que se corto'")
+
+
+def test_el_nombre_del_mes_lleva_el_dia_cuando_es_parcial():
+    """Residuo aparcado en la rama anterior: los ficheros de descarga llevan
+    el ultimo dia cubierto en el nombre y se rehacen solos cuando la fuente
+    avanza; el fichero MENSUAL del cubo no lo heredaba, asi que `exists()` lo
+    saltaba para siempre. Le pega justo al panel NRT de 2026.
+    """
+    import datetime
+
+    from scripts.construir_cubo import nombre_fichero_mes
+
+    parcial = nombre_fichero_mes(2026, 9, "produccion", datetime.date(2026, 9, 19))
+    completo = nombre_fichero_mes(2026, 9, "produccion", datetime.date(2026, 9, 30))
+
+    assert parcial == "cubo_202609_hasta19.nc"
+    assert completo == "cubo_202609.nc"
+    assert nombre_fichero_mes(2026, 9, "produccion") == "cubo_202609.nc", (
+        "sin ultimo_dia se comporta como antes: no rompe a los llamadores viejos")

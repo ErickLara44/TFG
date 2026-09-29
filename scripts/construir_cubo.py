@@ -45,7 +45,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.paths import processed_dir, require_free_space
 
 
-def nombre_fichero_mes(anyo: int, mes: int, lst_coleccion: str) -> str:
+def nombre_fichero_mes(anyo: int, mes: int, lst_coleccion: str,
+                       ultimo_dia=None) -> str:
     """Nombre del .nc de un mes, distinto por coleccion de LST.
 
     "produccion" mantiene el nombre historico (cubo_AAAAMM.nc) para no romper a
@@ -59,9 +60,41 @@ def nombre_fichero_mes(anyo: int, mes: int, lst_coleccion: str) -> str:
     "control" anyade un sufijo: es un build aparte del mismo mes, con la
     coleccion vieja de LST (COLECCION_LST_CONTROL en src/ingesta/clms.py), que
     solo existe para alimentar el criterio de la puerta.
+
+    Un mes A MEDIO CUBRIR lleva el ultimo dia en el nombre
+    (`cubo_202609_hasta19.nc`), igual que los ficheros de descarga. Sin eso, la
+    corrida siguiente -- con la fuente ya mas avanzada -- encuentra el mes
+    corto, lo salta por existir y se queda con el hueco para siempre. Le pega
+    justo al panel NRT de jul-sep 2026, que cae entero sobre meses parciales.
     """
+    from src.ingesta.era5 import mes_completo
+
     sufijo = "" if lst_coleccion == "produccion" else f"_lst_{lst_coleccion}"
+    if ultimo_dia is not None and not mes_completo(anyo, mes, ultimo_dia):
+        from src.ingesta.era5 import dias_cubiertos
+        sufijo += f"_hasta{dias_cubiertos(anyo, mes, ultimo_dia)[-1].day:02d}"
     return f"cubo_{anyo}{mes:02d}{sufijo}.nc"
+
+
+def techo_efectivo(coberturas: dict):
+    """Hasta que dia se puede construir, y QUIEN lo limita.
+
+    El CLI cableaba "ERA5-Land es quien pone el techo temporal", citando la
+    seccion 4 de la spec. Medido contra las APIs el 2026-09-28, es FALSO:
+
+        ERA5-Land  2026-09-19       SWI        2026-09-15
+        NDVI       2026-09-01       LST 3km    2026-09-21
+        LAI        2026-09-01       LST 5km    2026-06-01 (parado)
+
+    NDVI y LAI se paran dieciocho dias antes que ERA5-Land. Construir un mes
+    con el techo de ERA5 pediria decenas que no existen, y `decadal_a_diario`
+    -- que se niega a extrapolar, por disenyo -- abortaria la corrida.
+
+    Devuelve tambien QUIEN manda porque es la diferencia entre "espera a que
+    NDVI publique su decena" y "no se sabe por que se corto el mes".
+    """
+    techo = min(coberturas.values())
+    return techo, [n for n, f in coberturas.items() if f == techo]
 
 
 def exigir_proveer_mes(modulo, fuente: str):
@@ -109,8 +142,31 @@ def main():
     destino = processed_dir() / "cubo_nuevo"
     destino.mkdir(parents=True, exist_ok=True)
 
-    pendientes = [(a, m) for a, m in meses(args.desde, args.hasta)
-                  if not (destino / nombre_fichero_mes(a, m, args.lst_coleccion)).exists()]
+    # La cobertura, ANTES de filtrar: el nombre de un mes parcial la lleva, asi
+    # que sin ella `exists()` compara contra el nombre equivocado. Cuesta una
+    # consulta por fuente, que es barato al lado de listar meses que no se
+    # pueden construir.
+    from src.ingesta.cdse import cobertura_real
+    from src.ingesta.clms import (COLECCION_LAI, COLECCION_LST_CONTROL,
+                                  COLECCION_LST_PRODUCCION, COLECCION_NDVI,
+                                  COLECCION_SWI)
+    from src.ingesta.era5 import cobertura_disponible
+
+    coleccion_lst = {"produccion": COLECCION_LST_PRODUCCION,
+                     "control": COLECCION_LST_CONTROL}[args.lst_coleccion]
+    coberturas = {"ERA5-Land": cobertura_disponible()[1]}
+    for etiqueta, coleccion in (("NDVI", COLECCION_NDVI), ("LAI", COLECCION_LAI),
+                                ("SWI", COLECCION_SWI), ("LST", coleccion_lst)):
+        coberturas[etiqueta] = cobertura_real(coleccion)[1]
+    ultimo_dia, limitantes = techo_efectivo(coberturas)
+    print("cobertura por fuente: "
+          + ", ".join(f"{k} {v.isoformat()}" for k, v in coberturas.items()))
+    print(f"techo efectivo: {ultimo_dia.isoformat()} (lo pone {', '.join(limitantes)})")
+
+    pendientes = [
+        (a, m) for a, m in meses(args.desde, args.hasta)
+        if not (destino / nombre_fichero_mes(a, m, args.lst_coleccion,
+                                             ultimo_dia)).exists()]
     print(f"{len(pendientes)} meses pendientes, destino {destino}, "
           f"coleccion LST: {args.lst_coleccion}")
     if args.solo_listar:
@@ -136,21 +192,12 @@ def main():
 
     from src.config import DATACUBE_PATH
     from src.ingesta.calendario import construir_is_holiday
-    from src.ingesta.clms import COLECCION_LST_CONTROL, COLECCION_LST_PRODUCCION
     from src.ingesta.cubo import (
         contrato_de_variables_producidas, ensamblar_mes, escribir_mes_atomico,
     )
-    from src.ingesta.era5 import cobertura_disponible, dias_cubiertos
+    from src.ingesta.era5 import dias_cubiertos
     from src.ingesta.rejilla import rejilla_destino
 
-    coleccion_lst = {"produccion": COLECCION_LST_PRODUCCION,
-                     "control": COLECCION_LST_CONTROL}[args.lst_coleccion]
-
-    # ERA5-Land es quien pone el techo temporal (spec, seccion 4), y se le
-    # pregunta al catalogo en vez de cablearlo: avanza cada dia. De aqui sale la
-    # lista de dias que se le exige a ensamblar_mes, que para el mes del borde
-    # de cobertura es la lista corta y no el mes entero.
-    _, ultimo_dia_de_la_fuente = cobertura_disponible()
 
     estaticas = xr.open_dataset(processed_dir() / "datacube_static.nc")
     y_destino, x_destino = rejilla_destino(estaticas)
@@ -167,15 +214,15 @@ def main():
     referencia = xr.open_dataset(DATACUBE_PATH)
 
     for a, m in pendientes:
-        dias = pd.DatetimeIndex(dias_cubiertos(a, m, ultimo_dia_de_la_fuente))
+        dias = pd.DatetimeIndex(dias_cubiertos(a, m, ultimo_dia))
         if len(dias) < pd.Period(f"{a}-{m:02d}").days_in_month:
             print(f"   {a}-{m:02d} parcial: la fuente llega al "
-                  f"{ultimo_dia_de_la_fuente.isoformat()}, se construyen "
+                  f"{ultimo_dia.isoformat()}, se construyen "
                   f"{len(dias)} dias")
         print(f"   {a}-{m:02d} ...")
 
         fuentes = {}
-        fuentes.update(proveer_era5(a, m, estaticas))
+        fuentes.update(proveer_era5(a, m, estaticas, ultimo_dia=ultimo_dia))
         fuentes.update(proveer_fwi(a, m, estaticas))
         # coleccion_lst es la coleccion CLMS real (no solo el nombre corto de la CLI): el
         # dia que proveer_mes exista, la recibe lista para usar, sin traducir de nuevo.
@@ -191,7 +238,8 @@ def main():
             raise RuntimeError(
                 f"{a}-{m:02d}: no se escribe, no coincide con el cubo de "
                 "referencia:\n  " + "\n  ".join(problemas))
-        escribir_mes_atomico(ds, destino / nombre_fichero_mes(a, m, args.lst_coleccion))
+        escribir_mes_atomico(
+            ds, destino / nombre_fichero_mes(a, m, args.lst_coleccion, ultimo_dia))
         print(f"   {a}-{m:02d} listo")
     return 0
 
