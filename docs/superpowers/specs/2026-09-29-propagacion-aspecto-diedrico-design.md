@@ -193,8 +193,15 @@ tres. Si el umbral se congela en val sin TTA y luego se sirve con TTA, la distri
 scores cambia y **el umbral no transfiere** — que es la misma clase de fallo que cerró la
 auditoría.
 
-Se mide en validación y se adopta solo si sube. Si se adopta, entra en los tres sitios en
-el mismo commit.
+Se mide en validación y se adopta solo si sube.
+
+**La API queda fuera del alcance de este plan** (decisión del usuario, 2026-09-29: se
+actualiza más tarde). Eso no anula la condición, la aplaza: si se adopta TTA, el
+checkpoint v2 **no es servible** hasta que la API lo aplique también. Para que eso no se
+pierda, si se adopta TTA se guarda `tta: true` dentro del checkpoint y el cargador de
+`src/models/spread_checkpoint.py` **falla** si la ruta de servicio no lo implementa. Un
+checkpoint que se sirve con un preprocesado distinto del que fijó su umbral es el mismo
+defecto que cerró la auditoría, y aquí no puede depender de que alguien se acuerde.
 
 ### 6. Umbral
 
@@ -216,15 +223,22 @@ precisión numérica.
 | `scripts/prepare_spread_patches.py` | regenerar a **directorio nuevo** `patches/spread_effis_v2`; el v1 intacto |
 | `scripts/train_spread.py` | grupo diédrico, SWA + `update_bn`, rejilla de umbral a 400 |
 | `scripts/evaluate_spread.py` | TTA si se adopta |
-| `src/api/inference.py`, `src/api/legacy_spread_config.py` | canales y checkpoint nuevos |
+| `src/models/spread_checkpoint.py` | solo si se adopta TTA: guardar y exigir `tta` (sección 5) |
 | `tests/` | dos tests nuevos (sección 3) + los guardianes que salten |
+
+**Fuera de alcance de este plan**, por decisión del usuario del 2026-09-29:
+`src/api/inference.py` y `src/api/legacy_spread_config.py`. La API se actualiza en un
+trabajo posterior; hasta entonces sigue sirviendo el v1, que es lo que ya hace. La
+condición de la sección 5 se mantiene viva por la vía del contrato del checkpoint, no por
+la memoria de nadie.
 
 Guardianes que van a saltar, y está bien que salten: `test_features.py`,
 `test_ingesta_cubo.py`, `test_no_duplicate_feature_lists.py`,
 `test_spread_stats_coverage.py`.
 
 **Aviso de estado del árbol:** `src/api/inference.py` está modificado sin commitear en la
-rama actual (`feat/ingesta-2025-2026`). Hay que resolver eso antes de tocarlo.
+rama actual (`feat/ingesta-2025-2026`). Al quedar la API fuera de alcance, este plan **no
+lo toca ni lo commitea**: se deja tal cual está.
 
 ## Riesgos
 
