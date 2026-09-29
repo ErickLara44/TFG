@@ -145,3 +145,43 @@ def test_funciona_con_y_sin_eje_de_lote(forma):
     x = torch.rand(*forma)
     y = transformar_diedrico(x, 5, IDX_ASPECTO_0, IDX_U, IDX_V)
     assert y.shape == x.shape
+
+
+# --- El conjunto de transformaciones es elegible, no fijo ---
+
+AUGMENTACIONES = {"ninguna": (0,), "espejo": (0, 4),
+                  "diedrico": (0, 1, 2, 3, 4, 5, 6, 7)}
+
+
+def test_el_catalogo_de_augmentaciones_declara_sus_tamanyos():
+    from train_spread import AUGMENTACIONES as reales
+    assert reales == AUGMENTACIONES
+    assert len(reales["espejo"]) == 2
+    assert len(reales["diedrico"]) == 8
+
+
+def test_la_transformacion_4_es_el_espejo_horizontal_puro():
+    """El espejo x2 reutiliza t=4 (rotacion cero + espejo), que lleva la
+    permutacion CORREGIDA: aspect_4 <-> aspect_5. La v1 hacia 4 <-> 6."""
+    x = _tensor_de_prueba()
+    y = _aplicar(x, 4)
+    # espacialmente es un flip en x, sin rotar
+    assert torch.equal(y[:, 0], torch.flip(x[:, 0], [-1]))
+    # y aspect_4 (indice 3 del bloque) trae lo que habia en aspect_5 (indice 4)
+    assert y[0, IDX_ASPECTO_0 + 3].max().item() == pytest.approx(5.0)
+    assert y[0, IDX_ASPECTO_0 + 4].max().item() == pytest.approx(4.0)
+
+
+def test_el_dataset_aplica_solo_las_transformaciones_pedidas(tmp_path):
+    from train_spread import CANALES as C, MuestrasSpread
+    torch.save({"x": torch.rand(3, len(C), 8, 8), "y": torch.zeros(1, 8, 8),
+                "mascara": torch.ones(1, 8, 8), "canales": C}, tmp_path / "fuego_1.pt")
+    uno = torch.ones(1, len(C), 1, 1)
+    cero = torch.zeros(1, len(C), 1, 1)
+
+    assert len(MuestrasSpread(tmp_path, cero, uno, transformaciones=(0,))) == 1
+    d = MuestrasSpread(tmp_path, cero, uno, transformaciones=(0, 4))
+    assert len(d) == 2
+    assert not torch.equal(d[0][0], d[1][0]), "la segunda vista deberia ser el espejo"
+    assert len(MuestrasSpread(tmp_path, cero, uno,
+                              transformaciones=AUGMENTACIONES["diedrico"])) == 8

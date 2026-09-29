@@ -36,6 +36,22 @@ IDX_U, IDX_V = CANALES.index("wind_u"), CANALES.index("wind_v")
 # Los ocho sectores van contiguos: lo clava tests/test_features.py.
 IDX_ASPECTO_0 = CANALES.index("aspect_1")
 
+# Que vistas de cada muestra ve el entrenamiento, por indice de transformacion.
+#
+# `diedrico` (las ocho) se MIDIO el 2026-09-29 y sale peor: 0,43366 de AUPRC de
+# validacion frente a 0,57068. La razon es fisica, no de implementacion: rotar
+# el parche gira los ocho canales de orientacion pero NO gira LST, NDVI, SWI ni
+# FWI, que estan en la misma celda. En el hemisferio norte la ladera sur esta
+# mas seca por exposicion solar, y rotar 90 grados fabrica mundos imposibles --
+# orientacion de ladera este con la humedad de una sur.
+#
+# `espejo` (identidad + t=4) no tiene ese problema: el este-oeste deja el sur
+# donde esta. Es la restriccion que el autor de la v1 escribio a mano, y tenia
+# razon. Lo que la v1 SI tenia mal era la permutacion: intercambiaba
+# aspect_4 <-> aspect_6 y con la convencion de intervalos toca 4 <-> 5.
+AUGMENTACIONES = {"ninguna": (0,), "espejo": (0, 4),
+                  "diedrico": (0, 1, 2, 3, 4, 5, 6, 7)}
+
 
 def transformar_diedrico(x, t, i0_aspecto, i_u, i_v):
     """La transformacion `t` (0..7) del grupo diedrico sobre (T, C, H, W).
@@ -84,8 +100,8 @@ class MuestrasSpread(Dataset):
     ficheros por epoca es pedirle que se caiga a mitad de corrida.
     """
 
-    def __init__(self, directorio, media, desv, diedrico=False):
-        self.diedrico = diedrico
+    def __init__(self, directorio, media, desv, transformaciones=(0,)):
+        self.transformaciones = tuple(transformaciones)
         self.media, self.desv = media, desv
         self.items = []
         for f in sorted(Path(directorio).glob("fuego_*.pt")):
@@ -102,16 +118,13 @@ class MuestrasSpread(Dataset):
             raise RuntimeError(f"no hay muestras en {directorio}")
 
     def __len__(self):
-        return len(self.items) * (8 if self.diedrico else 1)
+        return len(self.items) * len(self.transformaciones)
 
     def __getitem__(self, i):
         n = len(self.items)
         x, y, m = self.items[i % n]
-        if self.diedrico:
-            # Las OCHO del grupo diedrico. Con los tres sectores de la v1 solo
-            # el espejo era exacto -- rotar mandaba la ladera sur al este y no
-            # habia canal para el este. Con los ocho, las ocho lo son.
-            t = i // n
+        t = self.transformaciones[i // n]
+        if t:
             x = transformar_diedrico(x, t, IDX_ASPECTO_0, IDX_U, IDX_V)
             y, m = transformar_etiqueta(t, y, m)
         return (x - self.media) / self.desv, y, m
@@ -205,6 +218,8 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hidden", type=int, nargs="+", default=[32, 64])
     ap.add_argument("--paciencia", type=int, default=8)
+    ap.add_argument("--augmentacion", choices=sorted(AUGMENTACIONES), default="espejo",
+                    help="que vistas ve el entrenamiento; ver AUGMENTACIONES")
     ap.add_argument("--tta", action="store_true",
                     help="congela el umbral promediando las ocho vistas; se guarda "
                          "en el checkpoint y quien lo sirva tiene que aplicarlo")
@@ -223,9 +238,10 @@ def main():
     media, desv = tensores_de_normalizacion(stats)
 
     base = Path(args.datos)
-    tr = MuestrasSpread(base / "train", media, desv, diedrico=True)
+    vistas = AUGMENTACIONES[args.augmentacion]
+    tr = MuestrasSpread(base / "train", media, desv, transformaciones=vistas)
     va = MuestrasSpread(base / "val", media, desv)
-    print(f"📦 train {len(tr)} (diedrico x8) | val {len(va)}")
+    print(f"📦 train {len(tr)} ({args.augmentacion} x{len(vistas)}) | val {len(va)}")
 
     # pos_weight de la prevalencia MEDIDA, no de un alpha elegido a mano.
     pos = sum(int((y[0].bool() & m[0].bool()).sum()) for _, y, m in tr.items)
