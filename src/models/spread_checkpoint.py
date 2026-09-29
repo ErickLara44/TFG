@@ -17,6 +17,17 @@ import torch
 OBLIGATORIAS = ("model_state_dict", "canales", "umbral", "temporal_context",
                 "hidden_dims", "radio")
 
+# Obligatoria al GUARDAR, no al cargar. Todo checkpoint nuevo declara si su
+# umbral se congelo promediando las ocho transformaciones diedricas o no;
+# servirlo con el otro preprocesado desplaza el umbral sin avisar.
+#
+# Al cargar NO se exige y, sobre todo, NO se rellena: el v1 es anterior a esta
+# clave y lo lee `scripts/explicar_propagacion_shap.py`, que hizo las figuras de
+# la memoria. Un `tta=False` puesto de oficio seria un valor por defecto
+# plausible, justo lo que este contrato cierra. La clave queda AUSENTE y quien
+# pueda aplicar TTA se niega -- ver `comprobar_tta` en scripts/evaluate_spread.py.
+OBLIGATORIAS_AL_GUARDAR = OBLIGATORIAS + ("tta",)
+
 
 def _sha256(ruta: Path) -> str:
     h = hashlib.sha256()
@@ -28,7 +39,7 @@ def _sha256(ruta: Path) -> str:
 
 def guardar_checkpoint(ruta, **datos) -> str:
     """Guarda el checkpoint y le anyade su propia huella. Devuelve el sha256."""
-    faltan = [k for k in OBLIGATORIAS if k not in datos]
+    faltan = [k for k in OBLIGATORIAS_AL_GUARDAR if k not in datos]
     if faltan:
         raise ValueError(f"no se puede guardar un checkpoint sin {faltan}")
 

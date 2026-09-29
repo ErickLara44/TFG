@@ -22,7 +22,30 @@ from src.models.spread_baselines import auprc_agrupado
 from src.models.spread_checkpoint import cargar_checkpoint
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from train_spread import MuestrasSpread, tensores_de_normalizacion
+from train_spread import (MuestrasSpread, predecir_con_tta,
+                          tensores_de_normalizacion)
+
+
+def comprobar_tta(ck, pedido: bool) -> bool:
+    """El preprocesado con el que se evalua tiene que ser el que congelo el umbral."""
+    if "tta" not in ck:
+        if pedido:
+            raise RuntimeError(
+                "se pide --tta pero el checkpoint no declara la clave `tta`: es "
+                "anterior al contrato, y su umbral se congelo SIN promediar las "
+                "ocho vistas. Evaluarlo con TTA aplicaria ese umbral a otra "
+                "distribucion de scores."
+            )
+        return False
+    if ck["tta"] != pedido:
+        raise RuntimeError(
+            f"el checkpoint declara tta={ck['tta']} y se esta evaluando con "
+            f"tta={pedido}. El umbral se congelo con un preprocesado y se "
+            f"estaria aplicando a otro."
+        )
+    return bool(pedido)
+
+
 
 
 def main():
@@ -31,9 +54,12 @@ def main():
     ap.add_argument("--datos", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
     ap.add_argument("--split", default="test")
     ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "resultados_spread_v2.json"))
+    ap.add_argument("--tta", action="store_true",
+                    help="promedia las ocho transformaciones diedricas en inferencia")
     args = ap.parse_args()
 
     ck = cargar_checkpoint(args.checkpoint)
+    tta = comprobar_tta(ck, args.tta)
     umbral = ck["umbral"]
     print(f"📄 {args.checkpoint}")
     print(f"   canales {ck['n_channels']} | hidden {ck['hidden_dims']} | "
@@ -53,9 +79,13 @@ def main():
     Y, P, M = [], [], []
     with torch.no_grad():
         for x, y, m in cargador:
-            logit = modelo(x.to(disp))["spread_probability"].cpu()
+            if tta:
+                p_lote = predecir_con_tta(modelo, x, disp)[:, 0].numpy()
+            else:
+                logit = modelo(x.to(disp))["spread_probability"].cpu()
+                p_lote = torch.sigmoid(logit)[:, 0].numpy()
             Y.append(y[:, 0].numpy().astype(bool))
-            P.append(torch.sigmoid(logit)[:, 0].numpy())
+            P.append(p_lote)
             M.append(m[:, 0].numpy().astype(bool))
     Y = np.concatenate(Y); P = np.concatenate(P); M = np.concatenate(M)
 
@@ -72,7 +102,7 @@ def main():
     linea = json.loads((config.OUTPUTS_DIR / "baselines_spread.json").read_text())
     res = {
         "checkpoint": args.checkpoint, "sha256": ck.get("sha256"), "split": args.split,
-        "umbral_leido_del_checkpoint": umbral,
+        "umbral_leido_del_checkpoint": umbral, "tta": tta,
         "celdas_evaluables": int(M.sum()), "positivas": int(yv.sum()),
         "prevalencia": float(yv.mean()),
         "auprc": auprc, "precision": prec, "recall": rec, "f1": f1, "iou": iou,

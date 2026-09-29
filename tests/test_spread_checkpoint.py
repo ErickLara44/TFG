@@ -16,7 +16,10 @@ CANALES = ["elevation_mean", "FWI", "fire_state"]
 def _completo(**cambios):
     d = dict(model_state_dict={"w": torch.zeros(1)}, canales=CANALES, umbral=0.31,
              temporal_context=3, hidden_dims=[32, 64], radio=16,
-             prevalencia_entrenamiento=0.00227, calibracion=None)
+             prevalencia_entrenamiento=0.00227, calibracion=None,
+             # Obligatoria al guardar desde el v2: un checkpoint dice si su
+             # umbral se congelo promediando las ocho vistas diedricas.
+             tta=False)
     d.update(cambios)
     return d
 

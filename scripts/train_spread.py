@@ -53,14 +53,17 @@ def transformar_diedrico(x, t, i0_aspecto, i_u, i_v):
     k, espejo = t % 4, t >= 4
     y = torch.rot90(x, k, dims=(-2, -1))
     perm = aspecto.permutacion_rotacion(k)
-    u, v = aspecto.rotar_viento(y[:, i_u].clone(), y[:, i_v].clone(), k)
+    # El canal es SIEMPRE el eje -3: (..., C, H, W). Indexar por `dim=1` valdria
+    # para el (T,C,H,W) del Dataset y romperia con el (B,T,C,H,W) que llega en
+    # inferencia, que es como lo usa el TTA de evaluate_spread.
+    u, v = aspecto.rotar_viento(y[..., i_u, :, :].clone(), y[..., i_v, :, :].clone(), k)
     if espejo:
         y = torch.flip(y, [-1])
         u, v = aspecto.espejar_viento(torch.flip(u, [-1]), torch.flip(v, [-1]))
         perm = [perm[e] for e in aspecto.permutacion_espejo()]
     y = y.clone()
-    y[:, i0_aspecto:i0_aspecto + 8] = y[:, [i0_aspecto + p for p in perm]]
-    y[:, i_u], y[:, i_v] = u, v
+    y[..., i0_aspecto:i0_aspecto + 8, :, :] = y[..., [i0_aspecto + p for p in perm], :, :]
+    y[..., i_u, :, :], y[..., i_v, :, :] = u, v
     return y
 
 
@@ -125,15 +128,36 @@ def tensores_de_normalizacion(stats):
             torch.tensor(desv, dtype=torch.float32).view(forma))
 
 
-def evaluar(modelo, cargador, dispositivo):
+def predecir_con_tta(modelo, x, dispositivo):
+    """Promedia las ocho transformaciones deshaciendo cada una antes de sumar.
+
+    El espejo se aplico DESPUES de rotar, asi que se deshace ANTES de desrotar;
+    la inversa de la rotacion k es la -k.
+    """
+    acumulado = None
+    for t in range(8):
+        salida = modelo(transformar_diedrico(x, t, IDX_ASPECTO_0, IDX_U, IDX_V).to(dispositivo))
+        p = torch.sigmoid(salida["spread_probability"]).cpu()
+        if t >= 4:
+            p = torch.flip(p, [-1])
+        p = torch.rot90(p, -(t % 4), dims=(-2, -1))
+        acumulado = p if acumulado is None else acumulado + p
+    return acumulado / 8.0
+
+
+def evaluar(modelo, cargador, dispositivo, tta=False):
     """AUPRC agrupado sobre las celdas evaluables, y las probabilidades crudas."""
     modelo.eval()
     Y, P, M = [], [], []
     with torch.no_grad():
         for x, y, m in cargador:
-            logit = modelo(x.to(dispositivo))["spread_probability"].cpu()
+            if tta:
+                p_lote = predecir_con_tta(modelo, x, dispositivo)[:, 0].numpy()
+            else:
+                logit = modelo(x.to(dispositivo))["spread_probability"].cpu()
+                p_lote = torch.sigmoid(logit)[:, 0].numpy()
             Y.append(y[:, 0].numpy().astype(bool))
-            P.append(torch.sigmoid(logit)[:, 0].numpy())
+            P.append(p_lote)
             M.append(m[:, 0].numpy().astype(bool))
     Y = np.concatenate(Y); P = np.concatenate(P); M = np.concatenate(M)
     return auprc_agrupado(list(Y), list(P), list(M)), Y, P, M
@@ -181,6 +205,9 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hidden", type=int, nargs="+", default=[32, 64])
     ap.add_argument("--paciencia", type=int, default=8)
+    ap.add_argument("--tta", action="store_true",
+                    help="congela el umbral promediando las ocho vistas; se guarda "
+                         "en el checkpoint y quien lo sirva tiene que aplicarlo")
     ap.add_argument("--swa-desde", type=int, default=0,
                     help="epoca a partir de la cual se promedian los pesos (0 = argmax)")
     ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"))
@@ -282,7 +309,9 @@ def main():
         estado_mejor = {k: v.detach().cpu().clone() for k, v in modelo.state_dict().items()}
     else:
         modelo.load_state_dict(estado_mejor)
-    auprc_val, yv, pv, mv = evaluar(modelo, c_va, dispositivo)
+    # El TTA entra AQUI y no en el bucle: es 8x por epoca, y lo que tiene que
+    # coincidir con el servicio es el preprocesado que CONGELA el umbral.
+    auprc_val, yv, pv, mv = evaluar(modelo, c_va, dispositivo, tta=args.tta)
     umbral, f1 = umbral_por_f1(yv, pv, mv)
     print(f"\n🏁 mejor epoca {mejor_ep} | AUPRC val {auprc_val:.5f} | "
           f"umbral {umbral:.5f} (F1 val {f1:.4f})")
@@ -291,7 +320,7 @@ def main():
         args.salida, model_state_dict=estado_mejor, canales=CANALES, umbral=umbral,
         temporal_context=3, hidden_dims=args.hidden, radio=16,
         prevalencia_entrenamiento=pos / ev, auprc_val=auprc_val, epoca=mejor_ep,
-        calibracion=None,
+        calibracion=None, tta=bool(args.tta),
     )
     print(f"💾 {args.salida}\n   sha256 {sha}")
 

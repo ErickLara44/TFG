@@ -136,3 +136,12 @@ def test_la_permutacion_coincide_con_recalcular_la_orientacion_del_terreno_girad
         f"t={t}: la orientacion transformada coincide con la recalculada solo "
         f"el {acuerdo:.1%} de las celdas. La permutacion esta girada."
     )
+
+
+@pytest.mark.parametrize("forma", [(3, N_CANALES, 8, 8), (2, 3, N_CANALES, 8, 8)])
+def test_funciona_con_y_sin_eje_de_lote(forma):
+    """El Dataset entrega (T,C,H,W) y la inferencia (B,T,C,H,W). El canal es
+    siempre el eje -3: indexar por dim=1 rompe uno de los dos casos."""
+    x = torch.rand(*forma)
+    y = transformar_diedrico(x, 5, IDX_ASPECTO_0, IDX_U, IDX_V)
+    assert y.shape == x.shape
