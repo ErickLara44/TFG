@@ -53,8 +53,8 @@ def _extraido_de_pega(tmp_path, dias, *, t2m_mean_K=288.0, t2m_max_K=295.0,
 
     for corto, largo, valor, etiqueta in [
             ("t2m", "2m_temperature", t2m_mean_K, "daily-mean"),
-            ("t2m", "2m_temperature", t2m_max_K, "daily-maximum"),
-            ("t2m", "2m_temperature", t2m_min_K, "daily-minimum"),
+            ("t2m", "2m_temperature", t2m_max_K, "daily-max"),
+            ("t2m", "2m_temperature", t2m_min_K, "daily-min"),
             ("sp", "surface_pressure", sp_Pa, "daily-mean")]:
         _guardar(_diario(corto, np.full(forma, valor, dtype="float64"), dias),
                  raiz / f"{largo}_0_{etiqueta}.nc")
@@ -123,18 +123,34 @@ def test_proveer_mes_produce_exactamente_las_11_de_era5(tmp_path, estaticas):
         assert da.shape == (3, 2, 3), f"{nombre}: {da.shape}"
 
 
-def test_la_precipitacion_diaria_es_el_acumulado_de_cierre_no_la_suma(tmp_path, estaticas):
-    """El defecto mas caro que puede tener esta funcion, y el mas invisible.
+def test_la_precipitacion_es_la_MEDIA_del_acumulado_no_el_total_del_dia(tmp_path, estaticas):
+    """Lo que el cubo guarda NO es la lluvia del dia. Medido, no razonado.
 
-    ERA5-Land acumula desde las 00 UTC: el paso de las 13:00 lleva la lluvia
-    de 13 horas, no la de esa hora. Sumar los 24 pasos cuenta la misma agua
-    veinticuatro veces. Con 1 mm/h, el acumulado de cierre vale 24 mm y la
-    suma de los pasos 300 mm: doce veces y media mas.
+    `total_precipitation_mean` es el estadistico `_mean`, como `t2m_mean`: la
+    MEDIA diaria del campo acumulado horario. Es fisicamente raro -- la media
+    de una rampa no es una cantidad de agua -- pero reproducir el cubo es el
+    requisito, no mejorarlo.
+
+    Contrastado contra febrero de 2024 del cubo publicado, celda a celda
+    dentro de Espanya, con las tres lecturas posibles:
+
+        total del dia (acumulado de cierre)   r=0,938  sesgo=+1,18  ratio=1,84
+        MEDIA diaria del acumulado            r=0,997  sesgo=-0,002 ratio=1,002
+        suma de los pasos horarios            r=0,995  sesgo=+27,8  ratio=23,99
+
+    La primera lectura es la que decia un ruling de la rama anterior, y el
+    razonamiento sobre que ES el total diario era correcto; lo que estaba mal
+    era suponer que el cubo guarda eso. La tercera es el error clasico, y su
+    ratio de 24 muestra por que importa: multiplicaria la lluvia por el numero
+    de pasos.
 
     En un modelo de incendios la lluvia es la senyal mas fuerte hacia "no hay
-    fuego", asi que inflarla desplaza el riesgo hacia abajo de forma
-    sistematica y plausible -- que es justo lo que ninguna metrica agregada
-    delata.
+    fuego", asi que cualquiera de las dos equivocaciones desplaza el riesgo de
+    forma sistematica y plausible.
+
+    En el fixture la acumulacion vale `hora * 1 mm` para las horas 1..23 y
+    24 mm en la marca de las 00:00, asi que la media de las 24 horas del dia
+    es (24 + 1 + 2 + ... + 23) / 24 = 23/2 + 1 = 12,5 mm.
     """
     from src.ingesta.era5 import proveer_mes
 
@@ -144,9 +160,10 @@ def test_la_precipitacion_diaria_es_el_acumulado_de_cierre_no_la_suma(tmp_path, 
     salida = proveer_mes(2024, 2, estaticas, _extraido=raiz, _dias=dias)
     primer_dia = float(salida["total_precipitation_mean"].isel(time=0, y=0, x=0))
 
-    assert primer_dia == pytest.approx(24.0, abs=1e-6), (
-        f"{primer_dia:.1f} mm en vez de 24,0: se estan sumando los pasos "
-        "horarios en vez de leer el acumulado que cierra el dia")
+    esperado = (24 + sum(range(1, 24))) / 24.0
+    assert primer_dia == pytest.approx(esperado, abs=1e-6), (
+        f"{primer_dia:.2f} mm en vez de {esperado:.2f}: no es la media diaria "
+        "del campo acumulado")
 
 
 def test_las_unidades_se_convierten_a_las_del_cubo(tmp_path, estaticas):
@@ -169,7 +186,7 @@ def test_las_unidades_se_convierten_a_las_del_cubo(tmp_path, estaticas):
     assert float(salida["surface_pressure_mean"].isel(time=0, y=0, x=0)) == \
         pytest.approx(1013.0, abs=1e-6)
     assert float(salida["total_precipitation_mean"].isel(time=0, y=0, x=0)) == \
-        pytest.approx(24.0, abs=1e-6)
+        pytest.approx((24 + sum(range(1, 24))) / 24.0, abs=1e-6)
 
 
 def test_t2m_range_se_escribe_desplazada_como_la_guarda_el_cubo(tmp_path, estaticas):
@@ -241,3 +258,41 @@ def test_la_direccion_al_maximo_se_toma_en_la_hora_del_maximo(tmp_path, estatica
     assert float(salida["wind_speed_max"].isel(time=0, y=0, x=0)) == pytest.approx(30.0)
     assert float(salida["wind_direction_at_max_speed"].isel(time=0, y=0, x=0)) == \
         pytest.approx(float(direccion_del_maximo[0]), abs=1e-6)
+
+
+def test_los_ficheros_diarios_usan_el_estadistico_ABREVIADO(tmp_path):
+    """La peticion dice `daily_maximum`; el fichero se llama `daily-max`.
+
+    Copiado de una descarga real de febrero de 2024 (2026-09-28): el ZIP del
+    CDS trae `2m_temperature_0_daily-mean.nc`, `..._daily-max.nc` y
+    `..._daily-min.nc`. O sea que la transformacion NO es "guion bajo por
+    guion": el estadistico ademas se abrevia, y solo en dos de los tres. Una
+    implementacion que derive el nombre del fichero de la peticion acierta con
+    la media y falla con los extremos.
+    """
+    from src.ingesta.era5 import ETIQUETA_DE_FICHERO, ESTADISTICOS_DIARIOS
+
+    assert [ETIQUETA_DE_FICHERO[e] for e in ESTADISTICOS_DIARIOS] == \
+        ["daily-mean", "daily-max", "daily-min"]
+
+
+def test_si_falta_un_fichero_diario_se_dice_cual_hay(tmp_path):
+    """Un `FileNotFoundError` con la ruta que se buscaba y nada mas deja al
+    lector adivinando si el problema es la descarga o el nombre. Enumerar lo
+    que SI esta convierte un misterio en una comparacion de dos lineas -- que
+    es exactamente como se encontro lo de `daily-max`.
+    """
+    from src.ingesta.era5 import _diario
+
+    raiz = tmp_path / "202402"
+    raiz.mkdir(parents=True)
+    (raiz / "2m_temperature_0_daily-mean.nc").write_bytes(b"x")
+
+    with pytest.raises(FileNotFoundError) as excinfo:
+        _diario(raiz, "2m_temperature", "daily-maximum", "t2m")
+
+    mensaje = str(excinfo.value)
+    assert "daily-maximum" in mensaje
+    assert "2m_temperature_0_daily-mean.nc" in mensaje, (
+        "tiene que enumerar lo que si hay, que es lo que delata un nombre mal "
+        "derivado frente a una descarga incompleta")

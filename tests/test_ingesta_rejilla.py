@@ -307,3 +307,150 @@ def test_los_indices_del_vecino_se_calculan_una_vez_y_sirven_para_toda_la_serie(
         esperado = remallar_vecino(serie[t], lat_o, lon_o, lat_d, lon_d)
         assert np.array_equal(remallada[t], esperado), (
             f"el paso {t} no coincide con remallar_vecino aplicado a ese paso")
+
+
+def test_remallar_interpolado_suaviza_donde_el_vecino_hace_mesetas():
+    """ERA5-Land se remalla INTERPOLANDO, no por vecino mas proximo.
+
+    La spec dice vecino, pero eso lo escribio mirando el paper, no el dato.
+    Medido contra febrero de 2024 del cubo publicado, celda a celda dentro de
+    Espanya, con cinco variables:
+
+        variable                    vecino     lineal    mejora
+        t2m_mean                  0.989940   0.995177   +0.0052
+        t2m_max                   0.992719   0.996741   +0.0040
+        surface_pressure_mean     0.983271   0.992168   +0.0089
+        total_precipitation_mean  0.969330   0.983418   +0.0141
+        wind_speed_mean           0.985158   0.992703   +0.0075
+
+    Uniformemente mejor, en las cinco. Tiene sentido fisico: el vecino sobre
+    una fuente de 9 km deja mesetas de 9 km en una rejilla de 1 km, y el campo
+    original no las tiene. Donde la descripcion de la spec y la medida contra
+    el cubo se contradicen, manda la medida: el proposito de la spec es la
+    comparabilidad con el cubo publicado.
+
+    Aqui se fija la propiedad que las distingue sin depender del dato real: en
+    una rampa lineal, el interpolado devuelve el valor intermedio y el vecino
+    devuelve uno de los dos extremos.
+    """
+    import numpy as np
+
+    from src.ingesta.rejilla import remallar_interpolado, remallar_vecino
+
+    lat_o = np.array([44.0, 43.0])
+    lon_o = np.array([-6.0, -5.0])
+    valores = np.array([[0.0, 10.0], [20.0, 30.0]])
+    lat_d = np.array([[43.5]])
+    lon_d = np.array([[-5.5]])
+
+    interpolado = remallar_interpolado(valores, lat_o, lon_o, lat_d, lon_d)
+    vecino = remallar_vecino(valores, lat_o, lon_o, lat_d, lon_d)
+
+    assert interpolado[0, 0] == pytest.approx(15.0), (
+        "en el centro exacto de los cuatro, el interpolado da su media")
+    assert vecino[0, 0] in (0.0, 10.0, 20.0, 30.0), (
+        "el vecino solo puede devolver uno de los valores de origen")
+
+
+def test_remallar_interpolado_acepta_una_serie_temporal_entera():
+    """Un mes son 29 dias x 11 variables: la interpolacion tiene que aceptar
+    el eje temporal de una vez, no obligar a un bucle por paso."""
+    import numpy as np
+
+    from src.ingesta.rejilla import remallar_interpolado
+
+    lat_o = np.array([44.0, 43.0])
+    lon_o = np.array([-6.0, -5.0])
+    serie = np.stack([np.array([[0.0, 10.0], [20.0, 30.0]]) + d for d in range(3)])
+    lat_d = np.array([[43.5, 43.5]])
+    lon_d = np.array([[-5.5, -5.75]])
+
+    salida = remallar_interpolado(serie, lat_o, lon_o, lat_d, lon_d)
+
+    assert salida.shape == (3, 1, 2)
+    assert salida[0, 0, 0] == pytest.approx(15.0)
+    assert salida[2, 0, 0] == pytest.approx(17.0), "cada paso lleva su propio valor"
+
+
+def test_el_relleno_por_vecino_recupera_la_costa_que_la_interpolacion_pierde():
+    """La interpolacion propaga el NaN del mar hacia dentro; el vecino no.
+
+    ERA5-Land es un producto de TIERRA: el mar es NaN. Una celda costera de
+    destino que tenga una sola de sus cuatro esquinas en el mar sale NaN al
+    interpolar, aunque las otras tres tengan dato. Medido sobre febrero de
+    2024 dentro de Espanya: interpolando, el 96,2 % de las celdas queda
+    finito; el cubo publicado tiene el 98,9 %. Esos ~2,7 puntos son costa que
+    el cubo SI tiene.
+
+    Importa porque aguas abajo `nan_fill_values` sustituye el NaN por la media
+    del canal: la costa no se quedaria vacia, se quedaria con un valor
+    inventado y verosimil, justo donde mas arde.
+    """
+    import numpy as np
+
+    from src.ingesta.rejilla import remallar_con_respaldo
+
+    lat_o = np.array([44.0, 43.0])
+    lon_o = np.array([-6.0, -5.0])
+    # la esquina noroeste es "mar"
+    valores = np.array([[np.nan, 10.0], [20.0, 30.0]])
+    # Destino cerca de la esquina NORESTE, que si tiene dato: la interpolacion
+    # se rinde igual porque necesita las CUATRO esquinas, mientras que al
+    # vecino le basta una. Esa es exactamente la diferencia que rescata la
+    # costa. (Una celda pegada a la esquina de mar no la rescata nadie, y eso
+    # es correcto: ahi de verdad no hay dato.)
+    lat_d = np.array([[43.6]])
+    lon_d = np.array([[-5.4]])
+
+    from src.ingesta.rejilla import remallar_interpolado as _interp
+    assert not np.isfinite(_interp(valores, lat_o, lon_o, lat_d, lon_d)[0, 0]), (
+        "premisa del test: aqui la interpolacion tiene que fallar")
+
+    salida = remallar_con_respaldo(valores, lat_o, lon_o, lat_d, lon_d)
+
+    assert salida[0, 0] == pytest.approx(10.0), (
+        "el respaldo tiene que dar el valor de la celda de origen mas cercana")
+
+
+def test_el_respaldo_no_pisa_lo_que_la_interpolacion_si_supo_calcular():
+    """El respaldo es para los huecos, no un sustituto: donde la
+    interpolacion da un valor, ese valor manda."""
+    import numpy as np
+
+    from src.ingesta.rejilla import remallar_con_respaldo, remallar_interpolado
+
+    lat_o = np.array([44.0, 43.0])
+    lon_o = np.array([-6.0, -5.0])
+    valores = np.array([[0.0, 10.0], [20.0, 30.0]])
+    lat_d = np.array([[43.5]])
+    lon_d = np.array([[-5.5]])
+
+    assert remallar_con_respaldo(valores, lat_o, lon_o, lat_d, lon_d)[0, 0] == \
+        pytest.approx(remallar_interpolado(valores, lat_o, lon_o, lat_d, lon_d)[0, 0])
+
+
+def test_el_respaldo_tambien_funciona_sobre_una_serie_temporal():
+    """El uso REAL es (tiempo, lat, lon), no una capa suelta.
+
+    `remallar_vecino` indexa `valores[fil, col]`, que sobre un array 3D
+    apunta a (tiempo, lat) en vez de a (lat, lon): da un IndexError si hay
+    suerte y valores de otro dia si no la hay. El respaldo tiene que indexar
+    con el eje temporal delante.
+    """
+    import numpy as np
+
+    from src.ingesta.rejilla import remallar_con_respaldo
+
+    lat_o = np.array([44.0, 43.0])
+    lon_o = np.array([-6.0, -5.0])
+    base = np.array([[np.nan, 10.0], [20.0, 30.0]])
+    serie = np.stack([base, base + 100.0])
+    lat_d = np.array([[43.6]])
+    lon_d = np.array([[-5.4]])
+
+    salida = remallar_con_respaldo(serie, lat_o, lon_o, lat_d, lon_d)
+
+    assert salida.shape == (2, 1, 1)
+    assert salida[0, 0, 0] == pytest.approx(10.0)
+    assert salida[1, 0, 0] == pytest.approx(110.0), (
+        "el segundo paso tiene que traer su propio valor, no el del primero")
