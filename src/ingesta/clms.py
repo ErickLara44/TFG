@@ -11,6 +11,8 @@ un dekad antes y uno despues del mes objetivo para satisfacer ese contrato.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import xarray as xr
 
@@ -94,3 +96,168 @@ def escribir_tal_cual(valores):
     ya tiene dueno.
     """
     return valores
+
+
+COLECCION_NDVI = "clms_ndvi_global_300m_10daily_v3_nc"
+COLECCION_LAI = "clms_lai_global_300m_10daily_v2_nc"
+COLECCION_SWI = "clms_swi_global_12.5km_daily_v4_nc"
+
+VARIABLES_QUE_PRODUCE = ("NDVI", "LAI", "SWI_001", "SWI_020", "LST")
+
+# Margen con el que se piden las decenas: `decadal_a_diario` EXIGE que los
+# dias esten flanqueados por observaciones a los dos lados y se para si no
+# (no extrapola, por disenyo). Una decena dura 10 dias, asi que 12 garantizan
+# flanco por los dos extremos sin traer una decena extra innecesaria.
+MARGEN_DECADAL_DIAS = 12
+
+# Nombres candidatos de cada variable dentro de su NetCDF. Se busca en vez de
+# cablear porque es exactamente donde esta rama ya tropezo dos veces: el CDS
+# abrevia sus estadisticos y el EWDS cambia el nombre del eje temporal entre
+# versiones. Si no aparece ninguno, se para enumerando lo que SI hay.
+_CANDIDATOS = {
+    "NDVI": ("NDVI", "ndvi"),
+    "LAI": ("LAI", "lai"),
+    "SWI_001": ("SWI_001", "swi_001"),
+    "SWI_020": ("SWI_020", "swi_020"),
+    "LST": ("LST", "lst"),
+}
+
+
+def _variable(ds, destino: str):
+    for nombre in _CANDIDATOS[destino]:
+        if nombre in ds.data_vars:
+            return ds[nombre]
+    raise KeyError(
+        f"El NetCDF no trae ninguna de {_CANDIDATOS[destino]} para {destino}. "
+        f"Las que tiene: {sorted(ds.data_vars)}. Si CLMS ha renombrado la "
+        f"banda, anyadela a _CANDIDATOS en vez de renombrar a mano.")
+
+
+def _ejes(ds):
+    """(lat, lon) del NetCDF, con los dos nombres que usa CLMS."""
+    for par in (("lat", "lon"), ("latitude", "longitude")):
+        if par[0] in ds.coords and par[1] in ds.coords:
+            return ds[par[0]].values, ds[par[1]].values
+    raise KeyError(f"No encuentro los ejes lat/lon. Coordenadas: {sorted(ds.coords)}")
+
+
+def proveer_mes(anyo: int, mes: int, estaticas,
+                coleccion_lst: str = COLECCION_LST_PRODUCCION,
+                area_de_paso=None, _dias=None, _buscar=None, _descargar=None) -> dict:
+    """Las 5 variables de CLMS del mes, sobre la rejilla del cubo.
+
+    PATRON OBLIGATORIO, fichero a fichero: descargar -> abrir -> recortar a
+    Iberia -> quedarse con lo recortado -> BORRAR el crudo. Nunca dos crudos a
+    la vez. Medido: NDVI son 2,75 GiB por fichero y los cuatro productos ~531
+    GB en la ventana de produccion, contra 474 GB libres en el disco externo y
+    13 GB en el local. No es una optimizacion: es la diferencia entre que la
+    corrida termine y que llene el disco a mitad, que es el fallo que ya mato
+    una corrida de 11 horas en este proyecto.
+
+    `area_de_paso` va en el disco EXTERNO por defecto: 13 GB en local no dan
+    ni para cinco ficheros de NDVI.
+
+    NDVI y LAI se promedian al remallar (300 m -> 1 km); SWI y LST van por
+    interpolacion con respaldo, como ERA5 (ver `remallar_con_respaldo`).
+    """
+    import datetime
+
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    from src.ingesta.rejilla import (malla_latlon_destino, remallar_con_respaldo,
+                                     remallar_media)
+
+    if _buscar is None or _descargar is None:
+        from src.ingesta.cdse import (TokenCache, buscar_items, descargar_item,
+                                      token_cdse)
+        cache = TokenCache(token_cdse)
+        _buscar = _buscar or buscar_items
+        if _descargar is None:
+            def _descargar(item, destino, **kw):
+                return descargar_item(item, destino, cache)
+
+    if area_de_paso is None:
+        from src.paths import processed_dir
+        area_de_paso = processed_dir() / "clms_paso"
+    area_de_paso = Path(area_de_paso)
+    area_de_paso.mkdir(parents=True, exist_ok=True)
+
+    dias = pd.DatetimeIndex(_dias if _dias is not None
+                            else pd.date_range(f"{anyo}-{mes:02d}-01",
+                                               periods=pd.Period(f"{anyo}-{mes:02d}")
+                                               .days_in_month, freq="D"))
+    primero, ultimo = dias[0].date(), dias[-1].date()
+    lat_d, lon_d = malla_latlon_destino(estaticas)
+    y_d = np.asarray(estaticas.y.values, dtype=np.float64)
+    x_d = np.asarray(estaticas.x.values, dtype=np.float64)
+
+    def _traer(coleccion, inicio, fin, extraer):
+        """Baja los items uno a uno, extrae lo que hace falta y BORRA el crudo."""
+        recogido = []
+        for item in _buscar(coleccion, inicio, fin):
+            ruta = area_de_paso / f"{item['id']}.nc"
+            try:
+                bajado = _descargar(item, ruta)
+                with xr.open_dataset(bajado) as ds:
+                    recogido.append((item["fecha"], extraer(ds)))
+            finally:
+                # El crudo se borra SIEMPRE, tambien si la extraccion revento:
+                # dejarlo llena el disco silenciosamente a lo largo de la
+                # corrida, que es peor que el error que lo dejo.
+                for sobra in (ruta, area_de_paso / ruta.name):
+                    Path(sobra).unlink(missing_ok=True)
+        return recogido
+
+    def _a_diario_decadal(recogido, nombre):
+        """Decenas -> dias, por escalon (no interpola). Promedia al remallar."""
+        if not recogido:
+            raise ValueError(
+                f"{nombre}: no hay ninguna decena en la ventana pedida. "
+                "`decadal_a_diario` necesita flanco a los dos lados.")
+        fechas = pd.DatetimeIndex([f for f, _ in recogido])
+        capas = np.stack([v for _, v in recogido])
+        da = xr.DataArray(capas, dims=("time", "y", "x"),
+                          coords={"time": fechas, "y": y_d, "x": x_d})
+        return decadal_a_diario(da, dias)
+
+    def _media(ds, destino):
+        """300 m -> 1 km por PROMEDIO, como manda la spec para la vegetacion."""
+        lat_o, lon_o = _ejes(ds)
+        return remallar_media(_variable(ds, destino).values, lat_o, lon_o, estaticas)
+
+    def _interp(ds, destino):
+        lat_o, lon_o = _ejes(ds)
+        return remallar_con_respaldo(_variable(ds, destino).values,
+                                     lat_o, lon_o, lat_d, lon_d, destino)
+
+    margen = datetime.timedelta(days=MARGEN_DECADAL_DIAS)
+    salida = {}
+    for nombre, coleccion in (("NDVI", COLECCION_NDVI), ("LAI", COLECCION_LAI)):
+        recogido = _traer(coleccion, primero - margen, ultimo + margen,
+                          lambda ds, n=nombre: _media(ds, n))
+        salida[nombre] = _a_diario_decadal(recogido, nombre)
+
+    def _por_dias(recogido, nombre):
+        if not recogido:
+            raise ValueError(f"{nombre}: ningun fichero en {primero}..{ultimo}")
+        por_fecha = {}
+        for fecha, capas in recogido:
+            por_fecha.setdefault(pd.Timestamp(fecha), []).append(capas)
+        pila = np.stack([
+            np.nanmean(por_fecha[d], axis=0) if d in por_fecha
+            else np.full(lat_d.shape, np.nan) for d in dias])
+        return xr.DataArray(pila, dims=("time", "y", "x"),
+                            coords={"time": dias, "y": y_d, "x": x_d})
+
+    swi = _traer(COLECCION_SWI, primero, ultimo,
+                 lambda ds: (_interp(ds, "SWI_001"), _interp(ds, "SWI_020")))
+    for i, nombre in enumerate(("SWI_001", "SWI_020")):
+        salida[nombre] = _por_dias([(f, v[i]) for f, v in swi], nombre)
+
+    # LST es horario: 24 items por dia. Se promedia por dia DESPUES de
+    # remallar cada paso, no antes, porque cada item es un fichero distinto.
+    lst = _traer(coleccion_lst, primero, ultimo, lambda ds: _interp(ds, "LST"))
+    salida["LST"] = _por_dias(lst, "LST")
+    return salida

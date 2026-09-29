@@ -71,3 +71,65 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente) -> Path:
     if not fichero.exists():
         descargar_a_temporal(COLECCION_FWI, peticion_fwi(anyo, mes), fichero, cliente)
     return fichero
+
+
+_NOMBRES_DE_TIEMPO = ("valid_time", "time")
+_NOMBRES_DE_FWI = ("fwinx", "fwi", "FWI")
+
+
+def _eje_temporal(ds) -> str:
+    """El nombre del eje temporal, buscando las dos formas del EWDS.
+
+    Adivinarlo en silencio devolveria un mes con otra forma, y el fallo
+    saldria en `ensamblar_mes` nombrando al FWI como fuente corta sin poder
+    decir que en realidad se leyo el eje equivocado.
+    """
+    for nombre in _NOMBRES_DE_TIEMPO:
+        if nombre in ds.dims:
+            return nombre
+    raise KeyError(
+        f"El NetCDF del FWI no trae ninguno de {_NOMBRES_DE_TIEMPO} como "
+        f"dimension. Las que tiene: {sorted(ds.dims)}. El EWDS ha usado las "
+        "dos formas segun la version; si ha aparecido una tercera, anyadela a "
+        "_NOMBRES_DE_TIEMPO en vez de renombrar a mano.")
+
+
+def proveer_mes(anyo: int, mes: int, estaticas, cliente=None,
+                destino=None, _fichero=None, _dias=None) -> dict:
+    """El FWI del mes, sobre la rejilla del cubo.
+
+    Se remalla INTERPOLANDO con respaldo por vecino, igual que ERA5-Land y por
+    la misma razon medida: el vecino sobre una fuente de 0,25 grados deja
+    mesetas de ~28 km en una rejilla de 1 km (ver `remallar_con_respaldo`).
+    """
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    from src.ingesta.rejilla import malla_latlon_destino, remallar_con_respaldo
+
+    if _fichero is None:
+        from src.paths import processed_dir
+        destino = Path(destino) if destino else processed_dir() / "fwi"
+        _fichero = descargar_mes(anyo, mes, destino, cliente)
+
+    ds = xr.open_dataset(_fichero)
+    eje = _eje_temporal(ds)
+    nombre = next((n for n in _NOMBRES_DE_FWI if n in ds.data_vars), None)
+    if nombre is None:
+        raise KeyError(
+            f"El NetCDF del FWI no trae ninguna de {_NOMBRES_DE_FWI}. Las que "
+            f"tiene: {sorted(ds.data_vars)}.")
+
+    dias = pd.DatetimeIndex(_dias if _dias is not None
+                            else pd.to_datetime(ds[eje].values).floor("D").unique())
+    valores = ds[nombre].reindex({eje: dias}).values
+
+    lat_d, lon_d = malla_latlon_destino(estaticas)
+    crudo = remallar_con_respaldo(valores, ds["latitude"].values,
+                                  ds["longitude"].values, lat_d, lon_d, "FWI")
+    return {"FWI": xr.DataArray(
+        crudo, dims=("time", "y", "x"),
+        coords={"time": dias,
+                "y": np.asarray(estaticas.y.values, dtype=np.float64),
+                "x": np.asarray(estaticas.x.values, dtype=np.float64)})}
