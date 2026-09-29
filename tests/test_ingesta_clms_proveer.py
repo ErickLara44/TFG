@@ -400,3 +400,73 @@ def test_un_crudo_que_no_cubre_iberia_para_la_corrida(tmp_path):
 
     with pytest.raises(ValueError, match="vacio"):
         _recortar_a_iberia(ds)
+
+
+def _escribir_con_time(ruta, **variables):
+    """Como `_escribir`, pero con el eje `time` de tamanyo 1 que trae CLMS.
+
+    Verificado en los crudos reales de NDVI300, LAI300-RT6 y SWI: todos
+    publican (time: 1, lat, lon), no (lat, lon).
+    """
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({k: (("time", "lat", "lon"), v[None, ...])
+                for k, v in variables.items()},
+               coords={"time": [np.datetime64("2024-02-01")],
+                       "lat": LAT, "lon": LON}).to_netcdf(ruta)
+    return ruta
+
+
+def test_el_eje_time_de_tamanyo_uno_no_llega_a_la_salida(tmp_path, estaticas,
+                                                         fuentes):
+    """Los crudos de CLMS son (time: 1, lat, lon) y ese eje hay que quitarlo.
+
+    Si sobrevive, el remallado devuelve (1, y, x), apilar por dias da
+    (n_dias, 1, y, x) y `proveer_mes` revienta con "different number of
+    dimensions on data and dims: 4 vs 3". Es el fallo real que tumbo los tres
+    intentos de 2024-02 el 2026-09-29 -- y lo tumbo en SWI, no en NDVI, porque
+    `remallar_media` absorbe el eje de mas y `remallar_con_respaldo` lo
+    conserva.
+    """
+    from src.ingesta.clms import VARIABLES_QUE_PRODUCE, proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+
+    def descargar(item, destino, cache=None, **kw):
+        destino = area / destino.name
+        campo = np.full((len(LAT), len(LON)), 1.0)
+        if "SWI" in item["id"]:
+            return _escribir_con_time(destino, **{
+                f"SWI_{n:03d}": campo * n
+                for n in (1, 5, 10, 15, 20, 40, 60, 100)})
+        if "NDVI" in item["id"]:
+            return _escribir_con_time(destino, NDVI=campo * 0.5)
+        if "LAI" in item["id"]:
+            return _escribir_con_time(destino, LAI=campo * 2.0)
+        return _escribir_con_time(destino, LST=campo * 300.0)
+
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+    salida = proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                         _buscar=_buscador(fuentes), _descargar=descargar)
+
+    assert set(salida) == set(VARIABLES_QUE_PRODUCE)
+    for nombre, da in salida.items():
+        assert da.dims == ("time", "y", "x"), f"{nombre}: {da.dims}"
+        assert da.shape == (5, 2, 3), f"{nombre}: {da.shape}"
+
+
+def test_un_eje_sobrante_con_mas_de_un_valor_no_se_elige_en_silencio(tmp_path):
+    """Quitar un eje de tamanyo 1 es seguro; elegir uno de varios no lo es.
+
+    Si CLMS empieza a publicar varias pasadas por fichero, coger la primera en
+    silencio mete en el cubo un dato que no es el del dia, y nada se queja.
+    """
+    from src.ingesta.clms import _variable
+
+    campo = np.zeros((3, len(LAT), len(LON)))
+    ds = xr.Dataset({"NDVI": (("time", "lat", "lon"), campo)},
+                    coords={"time": pd.date_range("2024-02-01", periods=3),
+                            "lat": LAT, "lon": LON})
+
+    with pytest.raises(ValueError, match="time"):
+        _variable(ds, "NDVI")

@@ -125,10 +125,38 @@ _CANDIDATOS = {
 }
 
 
+EJES_ESPACIALES = ("lat", "lon", "latitude", "longitude")
+
+
+def _solo_espacial(da, destino: str):
+    """Quita los ejes que no son lat/lon, exigiendo que sobre uno solo.
+
+    Los crudos de CLMS son (time: 1, lat, lon), no (lat, lon) -- verificado en
+    NDVI300, LAI300-RT6 y SWI. Si ese eje sobrevive al remallado, apilar por
+    dias produce (n_dias, 1, y, x) y `proveer_mes` revienta con "different
+    number of dimensions on data and dims: 4 vs 3". Es lo que tumbo los tres
+    intentos de 2024-02 el 2026-09-29, y tumbo SWI y no NDVI porque
+    `remallar_media` absorbe el eje de mas y `remallar_con_respaldo` lo
+    conserva.
+
+    Con mas de un valor se PARA. Coger el primero en silencio meteria en el
+    cubo un dato que no es el del dia, sin que nada se queje.
+    """
+    for eje in [d for d in da.dims if d not in EJES_ESPACIALES]:
+        if da.sizes[eje] != 1:
+            raise ValueError(
+                f"{destino}: el eje '{eje}' trae {da.sizes[eje]} valores y no "
+                f"se puede elegir uno. Dimensiones: {dict(da.sizes)}. Si CLMS "
+                "ha empezado a publicar varias pasadas por fichero, hay que "
+                "decidir explicitamente cual entra en el cubo.")
+        da = da.isel({eje: 0}, drop=True)
+    return da
+
+
 def _variable(ds, destino: str):
     for nombre in _CANDIDATOS[destino]:
         if nombre in ds.data_vars:
-            return ds[nombre]
+            return _solo_espacial(ds[nombre], destino)
     raise KeyError(
         f"El NetCDF no trae ninguna de {_CANDIDATOS[destino]} para {destino}. "
         f"Las que tiene: {sorted(ds.data_vars)}. Si CLMS ha renombrado la "
