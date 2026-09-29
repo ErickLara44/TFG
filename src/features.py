@@ -76,9 +76,15 @@ _ALL: list[Feature] = [
     # --- Topografía ---
     _f("elevation_mean", Kind.STATIC, "m", -10.0, 3500.0),
     _f("slope_mean", Kind.STATIC, "deg", 0.0, 90.0),
+    _f("aspect_1", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_2", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_3", Kind.STATIC, "fraction", 0.0, 1.0),
     _f("aspect_4", Kind.STATIC, "fraction", 0.0, 1.0),
     _f("aspect_5", Kind.STATIC, "fraction", 0.0, 1.0),
     _f("aspect_6", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_7", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_8", Kind.STATIC, "fraction", 0.0, 1.0),
+    _f("aspect_NODATA", Kind.STATIC, "fraction", 0.0, 1.0),
 
     # --- Cobertura del suelo (CORINE 2018) ---
     _f("CLC_2018_forest_proportion", Kind.STATIC, "fraction", 0.0, 1.0),
@@ -168,7 +174,16 @@ IGNITION_FEATURES: list[str] = [
 
 SPREAD_FEATURES: list[str] = [
     "elevation_mean", "slope_mean",
-    "aspect_4", "aspect_5", "aspect_6",
+    # Los OCHO sectores, contiguos y en orden de brujula (1=N, 2=NE ... 8=NO).
+    # Quedarse con las caras sur (4,5,6) es correcto para IGNICION: son las mas
+    # secas. Para PROPAGACION no: el fuego sube por la ladera mire donde mire, y
+    # con tres sectores el modelo veia el 41 % de la orientacion definida.
+    # El orden importa: src/data/aspecto.py permuta este bloque ciclicamente.
+    "aspect_1", "aspect_2", "aspect_3", "aspect_4",
+    "aspect_5", "aspect_6", "aspect_7", "aspect_8",
+    # Terreno llano, sin orientacion definida: el 39,5 % de las celdas validas.
+    # Va FUERA del bloque porque es invariante a rotacion.
+    "aspect_NODATA",
     "CLC_current_forest_proportion", "CLC_current_scrub_proportion",
     "CLC_current_agricultural_proportion",
     # Barreras. Las tres codifican cosas distintas y ninguna sale de las otras:

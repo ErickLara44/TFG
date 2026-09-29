@@ -26,7 +26,12 @@ STATIC_VARS = [
     "dist_to_roads_mean", "dist_to_railways_mean", "dist_to_waterways_mean",
     "popdens_2018", "popdens_2020", "is_waterbody", "is_natura2000",
     "is_spain", "is_sea", "AutonomousCommunities",
-    "aspect_4", "aspect_5", "aspect_6",
+    # Los NUEVE del datacubo real. Tenia solo 4/5/6, los que usaba
+    # SPREAD_FEATURES: al entrar los ocho sectores y NODATA, el cubo
+    # sintetico se quedaba corto y fallaban validate_datacube y
+    # SpreadDataset, que comprueban que la lista de rasgos existe.
+    "aspect_1", "aspect_2", "aspect_3", "aspect_4", "aspect_5",
+    "aspect_6", "aspect_7", "aspect_8", "aspect_NODATA",
 ]
 
 DYNAMIC_VARS = [

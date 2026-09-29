@@ -65,7 +65,18 @@ def test_unknown_feature_raises():
 def test_channel_counts_are_pinned():
     """Cambiar estos numeros obliga a reentrenar: que no pase por accidente."""
     assert F.N_IGNITION_CHANNELS == 37
-    assert F.N_SPREAD_CHANNELS == 23
+    assert F.N_SPREAD_CHANNELS == 29
+
+
+def test_spread_trae_los_ocho_sectores_contiguos_y_en_orden():
+    """La permutacion diedrica es un desplazamiento ciclico sobre este bloque:
+    si los sectores no van seguidos y en orden de brujula, la permutacion
+    mezcla canales que no se corresponden y nadie se entera."""
+    esperado = [f"aspect_{i}" for i in range(1, 9)]
+    i = F.SPREAD_FEATURES.index("aspect_1")
+    assert F.SPREAD_FEATURES[i:i + 8] == esperado
+    assert "aspect_NODATA" in F.SPREAD_FEATURES
+    assert "aspect_NODATA" not in F.SPREAD_FEATURES[i:i + 8]
 
 
 def test_offset_k_recovers_the_real_thermal_range():
