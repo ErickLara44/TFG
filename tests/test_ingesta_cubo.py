@@ -650,87 +650,112 @@ def test_el_mes_de_control_reutiliza_el_de_produccion_y_solo_baja_LST(tmp_path):
                 f"{v} tiene que venir del fichero de produccion, no rebajarse")
 
 
-def test_conservar_crudos_vacia_el_area_de_paso_al_cerrar_el_mes(tmp_path, monkeypatch):
-    """`--conservar-crudos` retiene el crudo DENTRO del mes y lo tira al cerrarlo.
+def test_con_sitio_de_sobra_el_crudo_del_mes_cerrado_se_queda(tmp_path):
+    """Vaciar el area en cuanto cierra un mes tira trabajo del mes SIGUIENTE.
 
-    Sin retencion, un SIGKILL a media corrida tira todo lo ya descargado del
-    mes: `_traer` borra cada fichero en cuanto lo consume, asi que morir en LAI
-    cuesta volver a bajar el NDVI entero. Con retencion se reanuda gratis.
+    Los productos se solapan: cuando febrero termina, la corrida ya lleva
+    horas bajando el LST de julio en el mismo directorio. Borrarlo todo son
+    8 GB que hay que volver a bajar para cambiar un fichero de sitio.
 
-    Pero retener ENTRE meses no cabe: son ~25 GB por mes y 531 GB medidos en la
-    ventana de 21 meses, contra 472 GB libres. Por eso el area se vacia en
-    cuanto el .nc del mes esta escrito -- y solo entonces, porque vaciarla
-    antes es exactamente tirar lo que la opcion pretende conservar.
+    Lo que de verdad limita es el espacio, no el mes: ~25 GB por mes contra
+    425 GB libres. Asi que se conserva mientras quepa.
     """
-    import src.config as config
-    import src.ingesta.clms as clms
-    import src.ingesta.era5 as era5
-    import src.ingesta.fwi_ewds as fwi_ewds
-    from scripts import construir_cubo
-    from src.paths import processed_dir
+    from scripts.construir_cubo import liberar_area_de_paso
 
-    monkeypatch.setenv("IBERFIRE_PROCESSED_DIR", str(tmp_path / "processed"))
-    procesado = processed_dir()
+    area = tmp_path / "paso"
+    area.mkdir()
+    for n in range(4):
+        (area / f"c_gls_LST_2024070{n}1200.nc").write_bytes(b"x" * 1000)
 
-    y = np.array([0.0, 1000.0])
-    x = np.array([0.0, 1000.0])
-    estaticas = xr.Dataset(
-        {"AutonomousCommunities": (("y", "x"), np.zeros((2, 2), dtype=np.int64)),
-         "is_spain": (("y", "x"), np.ones((2, 2), dtype=np.float32))},
-        coords={"y": y, "x": x})
-    estaticas.to_netcdf(procesado / "datacube_static.nc")
+    borrados = liberar_area_de_paso(area, minimo_libre_gb=50,
+                                    libres_gb=lambda _: 425.0)
 
-    dias = pd.date_range("2025-01-01", periods=31, freq="D")
-    otras = [v for v in VARIABLES_DINAMICAS if v != "is_holiday"]
-    fuentes_meteo = {
-        v: xr.DataArray(np.zeros((len(dias), 2, 2), dtype=np.float32),
-                        coords={"time": dias, "y": y, "x": x},
-                        dims=("time", "y", "x"))
-        for v in otras}
+    assert borrados == []
+    assert len(list(area.glob("*.nc"))) == 4, "se borro crudo habiendo sitio"
 
-    area = procesado / "clms_paso"
-    area.mkdir(parents=True, exist_ok=True)
-    visto = {}
 
-    def clms_espia(anyo, mes, ds_destino, **kw):
-        visto.update(kw)
-        # Lo que dejaria una corrida con retencion puesta: el crudo del mes.
-        (area / "c_gls_NDVI300_20250101.nc").write_bytes(b"crudo")
-        return {}
+def test_sin_sitio_se_libera_lo_mas_viejo_primero(tmp_path):
+    """Y cuando no cabe, se suelta lo mas antiguo hasta que quepa.
 
-    monkeypatch.setattr(era5, "proveer_mes",
-                        lambda anyo, mes, ds_destino, **_kw: fuentes_meteo,
-                        raising=False)
-    monkeypatch.setattr(fwi_ewds, "proveer_mes",
-                        lambda anyo, mes, ds_destino, **_kw: {}, raising=False)
-    monkeypatch.setattr(clms, "proveer_mes", clms_espia, raising=False)
+    Lo mas viejo es lo del mes que ya cerro; lo reciente es lo que la corrida
+    esta usando ahora mismo. Borrar al reves seria tirar justo lo que hace
+    falta.
+    """
+    import os
+    import time
 
-    referencia_vars = {
-        v: (("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.float32))
-        for v in otras}
-    referencia_vars["is_holiday"] = (
-        ("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.uint8))
-    ruta_referencia = tmp_path / "referencia.nc"
-    xr.Dataset(referencia_vars,
-               coords={"time": dias, "y": y, "x": x}).to_netcdf(ruta_referencia)
-    monkeypatch.setattr(config, "DATACUBE_PATH", str(ruta_referencia))
+    from scripts.construir_cubo import liberar_area_de_paso
 
-    monkeypatch.setattr(era5, "cobertura_disponible",
-                        lambda *a, **k: (datetime.date(1950, 1, 1),
-                                         datetime.date(2026, 9, 19)))
-    import src.ingesta.cdse as cdse
-    monkeypatch.setattr(cdse, "cobertura_real",
-                        lambda *a, **k: (datetime.date(1950, 1, 1),
-                                         datetime.date(2026, 9, 19)))
-    monkeypatch.setattr(construir_cubo, "require_free_space", lambda *a, **k: None)
-    monkeypatch.setattr(sys, "argv",
-                        ["construir_cubo.py", "--desde", "2025-01",
-                         "--hasta", "2025-01", "--conservar-crudos"])
+    area = tmp_path / "paso"
+    area.mkdir()
+    nombres = []
+    for n, edad in enumerate([300, 200, 100, 0]):
+        f = area / f"c_gls_LST_2024070{n}1200.nc"
+        f.write_bytes(b"x" * 1000)
+        os.utime(f, (time.time() - edad, time.time() - edad))
+        nombres.append(f.name)
 
-    assert construir_cubo.main() == 0
-    assert (procesado / "cubo_nuevo" / "cubo_202501.nc").exists()
-    assert visto.get("conservar_crudos") is True, (
-        f"la opcion no llego a proveer_mes de CLMS: {visto}")
-    assert list(area.glob("*.nc")) == [], (
-        "el area de paso se queda llena entre meses: la ventana de 21 meses "
-        "no cabe en el disco")
+    # Cada borrado "libera" 20 GB en este doble; hacen falta dos para pasar de
+    # 10 a 50.
+    estado = {"libres": 10.0}
+
+    def libres(_):
+        return estado["libres"]
+
+    def borrar_y_contar(ruta):
+        ruta.unlink()
+        estado["libres"] += 20.0
+
+    borrados = liberar_area_de_paso(area, minimo_libre_gb=50, libres_gb=libres,
+                                    _borrar=borrar_y_contar)
+
+    assert borrados == nombres[:2], f"borro {borrados}, esperaba los dos mas viejos"
+    assert (area / nombres[3]).exists(), "se borro el crudo mas reciente"
+
+
+def test_ensamblar_castea_al_dtype_del_cubo_publicado():
+    """Las fuentes llegan en float64 y el cubo guarda float32. Hay que castear.
+
+    Verificado contra IberFire.nc: las 17 dinamicas continuas son float32 y
+    `is_holiday` es uint8. Y verificado en produccion el 2026-09-29: febrero
+    descargo sus 14 GB enteros, tardo dos horas y el contrato lo rechazo al
+    final con las 17 variables en float64 -- porque CLMS y ERA5 publican en
+    float64 y nadie casteaba.
+
+    Escribir float64 no es "casi igual": duplica el fichero, y
+    `scripts/precompute_data.py` lee el cubo por dtype.
+    """
+    from src.ingesta.cubo import DTYPE_DEL_CUBO, ensamblar_mes
+
+    dias = pd.date_range("2025-07-01", "2025-07-31", freq="D")
+    fuentes = {v: xr.DataArray(
+        np.zeros((len(dias), 2, 2), dtype=np.float64),
+        coords={"time": dias, "y": [0, 1], "x": [0, 1]},
+        dims=("time", "y", "x")) for v in VARIABLES_DINAMICAS}
+
+    ds = ensamblar_mes(fuentes, dias, _mascara(2, 2))
+
+    for nombre in VARIABLES_DINAMICAS:
+        assert ds[nombre].dtype == np.dtype(DTYPE_DEL_CUBO[nombre]), (
+            f"{nombre}: {ds[nombre].dtype}")
+    assert ds["is_holiday"].dtype == np.uint8
+    assert ds["NDVI"].dtype == np.float32
+
+
+def test_los_dtypes_declarados_son_los_del_cubo_publicado():
+    """La tabla de dtypes no se escribe de memoria: se contrasta con el cubo.
+
+    Si el autor republica el cubo con otro dtype, este test lo dice aqui en vez
+    de en el contrato, dos horas de descarga despues.
+    """
+    from src import config
+    from src.ingesta.cubo import DTYPE_DEL_CUBO
+
+    ruta = Path(str(config.DATACUBE_PATH))
+    if not ruta.exists():
+        pytest.skip("el cubo publicado vive en el disco externo")
+    with xr.open_dataset(ruta) as ds:
+        for nombre, declarado in DTYPE_DEL_CUBO.items():
+            assert ds[nombre].dtype == np.dtype(declarado), (
+                f"{nombre}: el cubo tiene {ds[nombre].dtype}, "
+                f"DTYPE_DEL_CUBO dice {declarado}")

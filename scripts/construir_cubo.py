@@ -148,6 +148,47 @@ def meses(desde: str, hasta: str):
         a, m = (a + 1, 1) if m == 12 else (a, m + 1)
 
 
+def liberar_area_de_paso(area, minimo_libre_gb=80.0, libres_gb=None,
+                         _borrar=None) -> list:
+    """Suelta crudos de CLMS, del mas viejo al mas nuevo, hasta que haya sitio.
+
+    No se vacia el area al cerrar cada mes, aunque seria lo obvio: los meses se
+    solapan. Cuando febrero termina, la corrida lleva ya horas bajando el LST
+    de julio en el mismo directorio, y borrarlo todo son 8 GB que hay que
+    volver a bajar para cambiar un fichero de sitio.
+
+    Lo que de verdad limita es el disco: ~25 GB por mes contra 425 GB libres,
+    asi que los seis meses de la puerta caben enteros. El vaciado se dispara
+    por espacio, no por calendario, y empieza por lo mas antiguo: lo viejo es
+    del mes que ya cerro, lo reciente es lo que la corrida esta usando.
+
+    Devuelve los nombres borrados, para poder decirlo en el log.
+    """
+    import shutil
+
+    area = Path(area)
+    if libres_gb is None:
+        def libres_gb(ruta):
+            return shutil.disk_usage(ruta).free / 2**30
+    if _borrar is None:
+        def _borrar(ruta):
+            ruta.unlink(missing_ok=True)
+
+    borrados = []
+    if not area.exists():
+        return borrados
+    # Del mas viejo al mas nuevo, y los .tmp primero: un temporal que sobrevive
+    # a un corte no lo va a reutilizar nadie.
+    candidatos = sorted(area.glob("*.nc.tmp"), key=lambda f: f.stat().st_mtime)
+    candidatos += sorted(area.glob("*.nc"), key=lambda f: f.stat().st_mtime)
+    for crudo in candidatos:
+        if libres_gb(area) >= minimo_libre_gb:
+            break
+        _borrar(crudo)
+        borrados.append(crudo.name)
+    return borrados
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--desde", required=True, help="AAAA-MM")
@@ -270,13 +311,12 @@ def main():
         escribir_mes_atomico(
             ds, destino / nombre_fichero_mes(a, m, args.lst_coleccion, ultimo_dia))
         if args.conservar_crudos:
-            # DESPUES de escribir, nunca antes: vaciar antes es tirar justo lo
-            # que la opcion conserva. Retener dentro del mes cabe (~25 GB);
-            # retener entre meses no (531 GB medidos en la ventana de 21,
-            # contra 472 GB libres), asi que el mes cerrado suelta su crudo.
-            area = area_de_paso_por_defecto()
-            for crudo in sorted(area.glob("*.nc")) + sorted(area.glob("*.nc.tmp")):
-                crudo.unlink(missing_ok=True)
+            # DESPUES de escribir, nunca antes. Y por espacio, no por mes: ver
+            # `liberar_area_de_paso`.
+            sueltos = liberar_area_de_paso(area_de_paso_por_defecto())
+            if sueltos:
+                print(f"   area de paso: {len(sueltos)} crudos liberados por "
+                      f"falta de espacio, del mas viejo al mas nuevo")
         print(f"   {a}-{m:02d} listo")
     return 0
 

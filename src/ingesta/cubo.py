@@ -194,6 +194,16 @@ def contrato_de_variables_producidas(ds_nuevo, ds_referencia) -> list[str]:
     return problemas
 
 
+# Los dtypes del cubo publicado, verificados contra IberFire.nc. No es un
+# detalle de almacenamiento: `scripts/precompute_data.py` lee el cubo por
+# dtype, y `contrato_de_variables_producidas` rechaza el mes si no cuadra.
+# CLMS y ERA5 publican en float64, asi que sin este casteo TODAS las continuas
+# salen float64 -- el mes de febrero del 2026-09-29 descargo sus 14 GB, tardo
+# dos horas y se rechazo al final por esto.
+DTYPE_DEL_CUBO = {n: "float32" for n in VARIABLES_DINAMICAS}
+DTYPE_DEL_CUBO["is_holiday"] = "uint8"
+
+
 def ensamblar_mes(fuentes: dict, dias, mascara_espana) -> "xr.Dataset":
     """Une las 18 dinamicas ya remalladas en un Dataset del mes.
 
@@ -243,7 +253,8 @@ def ensamblar_mes(fuentes: dict, dias, mascara_espana) -> "xr.Dataset":
     if faltan:
         raise ValueError("El mes no se escribe, faltan datos:\n  " + "\n  ".join(faltan))
 
-    del_mes = {n: fuentes[n].sel(time=dias) for n in VARIABLES_DINAMICAS}
+    del_mes = {n: fuentes[n].sel(time=dias).astype(DTYPE_DEL_CUBO[n], copy=False)
+               for n in VARIABLES_DINAMICAS}
 
     vacias: list[str] = []
     for nombre, variable in del_mes.items():
