@@ -25,6 +25,7 @@ from torch.utils.data import DataLoader, Dataset
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
+from src.data import aspecto
 from src.features import SPREAD_FEATURES
 from src.models.prop import RobustFireSpreadModel
 from src.models.spread_baselines import auprc_agrupado
@@ -32,7 +33,45 @@ from src.models.spread_checkpoint import guardar_checkpoint
 
 CANALES = list(SPREAD_FEATURES) + ["fire_state"]
 IDX_U, IDX_V = CANALES.index("wind_u"), CANALES.index("wind_v")
-IDX_SE, IDX_SW = CANALES.index("aspect_4"), CANALES.index("aspect_6")
+# Los ocho sectores van contiguos: lo clava tests/test_features.py.
+IDX_ASPECTO_0 = CANALES.index("aspect_1")
+
+
+def transformar_diedrico(x, t, i0_aspecto, i_u, i_v):
+    """La transformacion `t` (0..7) del grupo diedrico sobre (T, C, H, W).
+
+    t en 0..3 son las rotaciones de 90*t; t en 4..7 son esas mismas compuestas
+    con el espejo horizontal. Las ocho son EXACTAS -- no interpolan -- porque
+    los ocho sectores de orientacion permutan y el viento gira como vector.
+
+    La composicion importa y no es conmutativa. El movimiento espacial es
+    espejo(rot(.)), luego sobre sectores sigma = sigma_espejo o sigma_rot, y la
+    permutacion de CANALES es su inversa: perm = perm_rot o perm_espejo, en ese
+    orden. Al reves sale otra permutacion, valida como grupo y equivocada como
+    geometria, que es justo el fallo que no lanza nada.
+    """
+    k, espejo = t % 4, t >= 4
+    y = torch.rot90(x, k, dims=(-2, -1))
+    perm = aspecto.permutacion_rotacion(k)
+    u, v = aspecto.rotar_viento(y[:, i_u].clone(), y[:, i_v].clone(), k)
+    if espejo:
+        y = torch.flip(y, [-1])
+        u, v = aspecto.espejar_viento(torch.flip(u, [-1]), torch.flip(v, [-1]))
+        perm = [perm[e] for e in aspecto.permutacion_espejo()]
+    y = y.clone()
+    y[:, i0_aspecto:i0_aspecto + 8] = y[:, [i0_aspecto + p for p in perm]]
+    y[:, i_u], y[:, i_v] = u, v
+    return y
+
+
+def transformar_etiqueta(t, *tensores):
+    """Las mismas rotaciones y espejo sobre y / mascara, que no tienen canales."""
+    k, espejo = t % 4, t >= 4
+    salida = []
+    for a in tensores:
+        a = torch.rot90(a, k, dims=(-2, -1))
+        salida.append(torch.flip(a, [-1]) if espejo else a)
+    return salida
 
 
 class MuestrasSpread(Dataset):
@@ -42,32 +81,36 @@ class MuestrasSpread(Dataset):
     ficheros por epoca es pedirle que se caiga a mitad de corrida.
     """
 
-    def __init__(self, directorio, media, desv, espejo=False):
-        self.espejo = espejo
+    def __init__(self, directorio, media, desv, diedrico=False):
+        self.diedrico = diedrico
         self.media, self.desv = media, desv
         self.items = []
         for f in sorted(Path(directorio).glob("fuego_*.pt")):
             d = torch.load(f, weights_only=False)
+            if d["canales"] != CANALES:
+                raise RuntimeError(
+                    f"{f} trae {len(d['canales'])} canales y el entrenador espera "
+                    f"{len(CANALES)}. Los directorios de parches v1 y v2 se parecen: "
+                    f"comprueba --datos. Recortar o difundir aqui entrenaria un "
+                    f"modelo con los canales desalineados y sin un solo aviso."
+                )
             self.items.append((d["x"], d["y"], d["mascara"]))
         if not self.items:
             raise RuntimeError(f"no hay muestras en {directorio}")
 
     def __len__(self):
-        return len(self.items) * (2 if self.espejo else 1)
+        return len(self.items) * (8 if self.diedrico else 1)
 
     def __getitem__(self, i):
         n = len(self.items)
         x, y, m = self.items[i % n]
-        if self.espejo and i >= n:
-            # Espejo horizontal: es la UNICA transformacion exacta con estos
-            # canales. Rotar 90 grados mandaria la ladera sur al este y no hay
-            # canal para el este: SPREAD_FEATURES solo trae aspect_4/5/6 de los
-            # ocho del datacubo. Al reflejar en x, wind_u cambia de signo y SE y
-            # SW se intercambian; aspect_5 (sur) queda igual.
-            x = torch.flip(x, [-1]).clone()
-            y, m = torch.flip(y, [-1]), torch.flip(m, [-1])
-            x[:, IDX_U] = -x[:, IDX_U]
-            x[:, [IDX_SE, IDX_SW]] = x[:, [IDX_SW, IDX_SE]]
+        if self.diedrico:
+            # Las OCHO del grupo diedrico. Con los tres sectores de la v1 solo
+            # el espejo era exacto -- rotar mandaba la ladera sur al este y no
+            # habia canal para el este. Con los ocho, las ocho lo son.
+            t = i // n
+            x = transformar_diedrico(x, t, IDX_ASPECTO_0, IDX_U, IDX_V)
+            y, m = transformar_etiqueta(t, y, m)
         return (x - self.media) / self.desv, y, m
 
 
@@ -96,11 +139,32 @@ def evaluar(modelo, cargador, dispositivo):
     return auprc_agrupado(list(Y), list(P), list(M)), Y, P, M
 
 
+def promediar_pesos(estados):
+    """La media elemento a elemento de varios state_dict (SWA).
+
+    Los tensores enteros -- num_batches_tracked de BatchNorm -- se copian del
+    primero en vez de promediarse: promediarlos como float los corrompe.
+    """
+    if not estados:
+        raise ValueError("no se puede promediar una lista vacia de pesos")
+    media = {}
+    for k in estados[0]:
+        if not estados[0][k].is_floating_point():
+            media[k] = estados[0][k].clone()
+            continue
+        media[k] = torch.stack([e[k].float() for e in estados]).mean(0).to(estados[0][k].dtype)
+    return media
+
+
 def umbral_por_f1(y, p, m):
     """Se elige UNA vez, en validacion, sobre el modelo ya seleccionado."""
     yv, pv = y[m], p[m]
     mejor, mejor_u = -1.0, 0.5
-    for u in np.quantile(pv, np.linspace(0.90, 0.9999, 60)):
+    # 400 puntos, no 60: el maximo de F1 en la meseta es plano y con 60
+    # cuantiles el umbral depende de la resolucion del barrido. Medido el
+    # 2026-09-29 sobre los MISMOS scores, 60 dan 0,99037 y 400 dan 0,99316,
+    # con recalls de test que difieren en 5 puntos.
+    for u in np.quantile(pv, np.linspace(0.90, 0.9999, 400)):
         pred = pv >= u
         tp = int((pred & yv).sum()); fp = int((pred & ~yv).sum()); fn = int((~pred & yv).sum())
         f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.0
@@ -117,6 +181,8 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hidden", type=int, nargs="+", default=[32, 64])
     ap.add_argument("--paciencia", type=int, default=8)
+    ap.add_argument("--swa-desde", type=int, default=0,
+                    help="epoca a partir de la cual se promedian los pesos (0 = argmax)")
     ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"))
     ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
     args = ap.parse_args()
@@ -130,9 +196,9 @@ def main():
     media, desv = tensores_de_normalizacion(stats)
 
     base = Path(args.datos)
-    tr = MuestrasSpread(base / "train", media, desv, espejo=True)
+    tr = MuestrasSpread(base / "train", media, desv, diedrico=True)
     va = MuestrasSpread(base / "val", media, desv)
-    print(f"📦 train {len(tr)} (espejo x2) | val {len(va)}")
+    print(f"📦 train {len(tr)} (diedrico x8) | val {len(va)}")
 
     # pos_weight de la prevalencia MEDIDA, no de un alpha elegido a mano.
     pos = sum(int((y[0].bool() & m[0].bool()).sum()) for _, y, m in tr.items)
@@ -153,7 +219,7 @@ def main():
     c_va = DataLoader(va, batch_size=args.batch, shuffle=False, num_workers=0)
 
     historial, mejor, mejor_ep, sin_mejora = [], -1.0, -1, 0
-    estado_mejor = None
+    estado_mejor, pesos_swa = None, []
     for ep in range(1, args.epocas + 1):
         modelo.train()
         t0, perdidas = time.time(), []
@@ -176,6 +242,10 @@ def main():
         Path(args.historial).parent.mkdir(parents=True, exist_ok=True)
         Path(args.historial).write_text(json.dumps(historial, indent=2))
 
+        if args.swa_desde and ep >= args.swa_desde:
+            pesos_swa.append({k: v.detach().cpu().clone()
+                              for k, v in modelo.state_dict().items()})
+
         marca = ""
         if auprc > mejor:
             mejor, mejor_ep, sin_mejora = auprc, ep, 0
@@ -189,7 +259,29 @@ def main():
             print(f"   parada temprana: {args.paciencia} epocas sin mejorar")
             break
 
-    modelo.load_state_dict(estado_mejor)
+    if args.swa_desde:
+        if not pesos_swa:
+            raise RuntimeError(
+                f"--swa-desde {args.swa_desde} pero el entrenamiento paro antes de "
+                f"llegar ahi: no hay pesos que promediar."
+            )
+        print(f"🔁 SWA sobre {len(pesos_swa)} epocas (desde la {args.swa_desde})")
+        modelo.load_state_dict(promediar_pesos(pesos_swa))
+        # El decoder lleva BatchNorm2d: promediar pesos deja sus estadisticas
+        # desfasadas y el modelo promediado MIDE PEOR de lo que es. Esta pasada
+        # las recalcula sobre train. No es opcional.
+        for modulo in modelo.modules():
+            if isinstance(modulo, torch.nn.modules.batchnorm._BatchNorm):
+                modulo.reset_running_stats()
+                modulo.momentum = None
+        modelo.train()
+        with torch.no_grad():
+            for x, _, _ in c_tr:
+                modelo(x.to(dispositivo))
+        modelo.eval()
+        estado_mejor = {k: v.detach().cpu().clone() for k, v in modelo.state_dict().items()}
+    else:
+        modelo.load_state_dict(estado_mejor)
     auprc_val, yv, pv, mv = evaluar(modelo, c_va, dispositivo)
     umbral, f1 = umbral_por_f1(yv, pv, mv)
     print(f"\n🏁 mejor epoca {mejor_ep} | AUPRC val {auprc_val:.5f} | "
