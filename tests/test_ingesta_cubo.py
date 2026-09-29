@@ -648,3 +648,89 @@ def test_el_mes_de_control_reutiliza_el_de_produccion_y_solo_baja_LST(tmp_path):
         if v != "LST":
             assert float(fuentes[v].isel(time=0, y=0, x=0)) == 7.0, (
                 f"{v} tiene que venir del fichero de produccion, no rebajarse")
+
+
+def test_conservar_crudos_vacia_el_area_de_paso_al_cerrar_el_mes(tmp_path, monkeypatch):
+    """`--conservar-crudos` retiene el crudo DENTRO del mes y lo tira al cerrarlo.
+
+    Sin retencion, un SIGKILL a media corrida tira todo lo ya descargado del
+    mes: `_traer` borra cada fichero en cuanto lo consume, asi que morir en LAI
+    cuesta volver a bajar el NDVI entero. Con retencion se reanuda gratis.
+
+    Pero retener ENTRE meses no cabe: son ~25 GB por mes y 531 GB medidos en la
+    ventana de 21 meses, contra 472 GB libres. Por eso el area se vacia en
+    cuanto el .nc del mes esta escrito -- y solo entonces, porque vaciarla
+    antes es exactamente tirar lo que la opcion pretende conservar.
+    """
+    import src.config as config
+    import src.ingesta.clms as clms
+    import src.ingesta.era5 as era5
+    import src.ingesta.fwi_ewds as fwi_ewds
+    from scripts import construir_cubo
+    from src.paths import processed_dir
+
+    monkeypatch.setenv("IBERFIRE_PROCESSED_DIR", str(tmp_path / "processed"))
+    procesado = processed_dir()
+
+    y = np.array([0.0, 1000.0])
+    x = np.array([0.0, 1000.0])
+    estaticas = xr.Dataset(
+        {"AutonomousCommunities": (("y", "x"), np.zeros((2, 2), dtype=np.int64)),
+         "is_spain": (("y", "x"), np.ones((2, 2), dtype=np.float32))},
+        coords={"y": y, "x": x})
+    estaticas.to_netcdf(procesado / "datacube_static.nc")
+
+    dias = pd.date_range("2025-01-01", periods=31, freq="D")
+    otras = [v for v in VARIABLES_DINAMICAS if v != "is_holiday"]
+    fuentes_meteo = {
+        v: xr.DataArray(np.zeros((len(dias), 2, 2), dtype=np.float32),
+                        coords={"time": dias, "y": y, "x": x},
+                        dims=("time", "y", "x"))
+        for v in otras}
+
+    area = procesado / "clms_paso"
+    area.mkdir(parents=True, exist_ok=True)
+    visto = {}
+
+    def clms_espia(anyo, mes, ds_destino, **kw):
+        visto.update(kw)
+        # Lo que dejaria una corrida con retencion puesta: el crudo del mes.
+        (area / "c_gls_NDVI300_20250101.nc").write_bytes(b"crudo")
+        return {}
+
+    monkeypatch.setattr(era5, "proveer_mes",
+                        lambda anyo, mes, ds_destino, **_kw: fuentes_meteo,
+                        raising=False)
+    monkeypatch.setattr(fwi_ewds, "proveer_mes",
+                        lambda anyo, mes, ds_destino, **_kw: {}, raising=False)
+    monkeypatch.setattr(clms, "proveer_mes", clms_espia, raising=False)
+
+    referencia_vars = {
+        v: (("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.float32))
+        for v in otras}
+    referencia_vars["is_holiday"] = (
+        ("time", "y", "x"), np.zeros((len(dias), 2, 2), dtype=np.uint8))
+    ruta_referencia = tmp_path / "referencia.nc"
+    xr.Dataset(referencia_vars,
+               coords={"time": dias, "y": y, "x": x}).to_netcdf(ruta_referencia)
+    monkeypatch.setattr(config, "DATACUBE_PATH", str(ruta_referencia))
+
+    monkeypatch.setattr(era5, "cobertura_disponible",
+                        lambda *a, **k: (datetime.date(1950, 1, 1),
+                                         datetime.date(2026, 9, 19)))
+    import src.ingesta.cdse as cdse
+    monkeypatch.setattr(cdse, "cobertura_real",
+                        lambda *a, **k: (datetime.date(1950, 1, 1),
+                                         datetime.date(2026, 9, 19)))
+    monkeypatch.setattr(construir_cubo, "require_free_space", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv",
+                        ["construir_cubo.py", "--desde", "2025-01",
+                         "--hasta", "2025-01", "--conservar-crudos"])
+
+    assert construir_cubo.main() == 0
+    assert (procesado / "cubo_nuevo" / "cubo_202501.nc").exists()
+    assert visto.get("conservar_crudos") is True, (
+        f"la opcion no llego a proveer_mes de CLMS: {visto}")
+    assert list(area.glob("*.nc")) == [], (
+        "el area de paso se queda llena entre meses: la ventana de 21 meses "
+        "no cabe en el disco")

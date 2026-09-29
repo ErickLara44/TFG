@@ -159,6 +159,12 @@ def main():
                     help="coleccion CLMS de LST a ingerir: 'produccion' (3 km V3, "
                     "por defecto) o 'control' (5 km V2, para la puerta de "
                     "validacion). Cambia el nombre del fichero de salida.")
+    ap.add_argument("--conservar-crudos", dest="conservar_crudos",
+                    action="store_true",
+                    help="no borra cada crudo de CLMS en cuanto se consume, "
+                    "sino al cerrar el mes. Cuesta ~25 GB de disco mientras "
+                    "dura el mes y a cambio un corte duro -- SIGKILL, el disco "
+                    "desmontandose -- no obliga a volver a bajarlo todo.")
     args = ap.parse_args()
 
     destino = processed_dir() / "cubo_nuevo"
@@ -171,7 +177,7 @@ def main():
     from src.ingesta.cdse import cobertura_real
     from src.ingesta.clms import (COLECCION_LAI, COLECCION_LST_CONTROL,
                                   COLECCION_LST_PRODUCCION, COLECCION_NDVI,
-                                  COLECCION_SWI)
+                                  COLECCION_SWI, area_de_paso_por_defecto)
     from src.ingesta.era5 import cobertura_disponible
 
     coleccion_lst = {"produccion": COLECCION_LST_PRODUCCION,
@@ -248,7 +254,8 @@ def main():
         fuentes.update(proveer_fwi(a, m, estaticas))
         # coleccion_lst es la coleccion CLMS real (no solo el nombre corto de la CLI): el
         # dia que proveer_mes exista, la recibe lista para usar, sin traducir de nuevo.
-        fuentes.update(proveer_clms(a, m, estaticas, coleccion_lst=coleccion_lst))
+        fuentes.update(proveer_clms(a, m, estaticas, coleccion_lst=coleccion_lst,
+                                    conservar_crudos=args.conservar_crudos))
         fuentes["is_holiday"] = xr.DataArray(
             construir_is_holiday(dias, comunidades),
             coords={"time": dias, "y": y_destino, "x": x_destino},
@@ -262,6 +269,14 @@ def main():
                 "referencia:\n  " + "\n  ".join(problemas))
         escribir_mes_atomico(
             ds, destino / nombre_fichero_mes(a, m, args.lst_coleccion, ultimo_dia))
+        if args.conservar_crudos:
+            # DESPUES de escribir, nunca antes: vaciar antes es tirar justo lo
+            # que la opcion conserva. Retener dentro del mes cabe (~25 GB);
+            # retener entre meses no (531 GB medidos en la ventana de 21,
+            # contra 472 GB libres), asi que el mes cerrado suelta su crudo.
+            area = area_de_paso_por_defecto()
+            for crudo in sorted(area.glob("*.nc")) + sorted(area.glob("*.nc.tmp")):
+                crudo.unlink(missing_ok=True)
         print(f"   {a}-{m:02d} listo")
     return 0
 

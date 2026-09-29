@@ -141,9 +141,22 @@ def _ejes(ds):
     raise KeyError(f"No encuentro los ejes lat/lon. Coordenadas: {sorted(ds.coords)}")
 
 
+def area_de_paso_por_defecto() -> Path:
+    """Donde aterrizan los crudos de CLMS: el disco EXTERNO, nunca el local.
+
+    Una sola definicion porque hay dos duenyos: `proveer_mes` escribe ahi y
+    `scripts/construir_cubo.py` la vacia al cerrar cada mes cuando se pide
+    retencion. Con la ruta duplicada, el dia que una cambie la otra vacia un
+    directorio vacio y el disco se llena en silencio.
+    """
+    from src.paths import processed_dir
+    return processed_dir() / "clms_paso"
+
+
 def proveer_mes(anyo: int, mes: int, estaticas,
                 coleccion_lst: str = COLECCION_LST_PRODUCCION,
-                area_de_paso=None, _dias=None, _buscar=None, _descargar=None) -> dict:
+                area_de_paso=None, conservar_crudos: bool = False,
+                _dias=None, _buscar=None, _descargar=None) -> dict:
     """Las 5 variables de CLMS del mes, sobre la rejilla del cubo.
 
     PATRON OBLIGATORIO, fichero a fichero: descargar -> abrir -> recortar a
@@ -179,8 +192,7 @@ def proveer_mes(anyo: int, mes: int, estaticas,
                 return descargar_item(item, destino, cache)
 
     if area_de_paso is None:
-        from src.paths import processed_dir
-        area_de_paso = processed_dir() / "clms_paso"
+        area_de_paso = area_de_paso_por_defecto()
     area_de_paso = Path(area_de_paso)
     area_de_paso.mkdir(parents=True, exist_ok=True)
 
@@ -193,21 +205,55 @@ def proveer_mes(anyo: int, mes: int, estaticas,
     y_d = np.asarray(estaticas.y.values, dtype=np.float64)
     x_d = np.asarray(estaticas.x.values, dtype=np.float64)
 
+    def _extraer_de(ruta, extraer):
+        with xr.open_dataset(ruta) as ds:
+            return extraer(ds)
+
+    def _ya_servible(ruta, extraer):
+        """True si el crudo que ya esta en disco produce la extraccion.
+
+        No vale con que el fichero exista, ni con que `open_dataset` no falle:
+        medido con un NetCDF truncado, xarray lo abre tan contento y revienta
+        despues al buscar los ejes. Y un fichero de longitud plausible con
+        contenido roto que SI abriera se remallaria a valores mal sin que nada
+        se quejase, y ese error viaja entero hasta el modelo. El unico criterio
+        honesto es hacer la extraccion de verdad: si sale, el crudo vale.
+
+        Lo que falla se borra aqui mismo. Dejarlo garantiza que el reintento
+        siguiente vuelva a tropezar con el, y la corrida no avanza nunca.
+        """
+        if not ruta.exists():
+            return None
+        try:
+            return (_extraer_de(ruta, extraer),)
+        except Exception:   # noqa: BLE001 -- cualquier fallo lo descalifica
+            ruta.unlink(missing_ok=True)
+            return None
+
     def _traer(coleccion, inicio, fin, extraer):
-        """Baja los items uno a uno, extrae lo que hace falta y BORRA el crudo."""
+        """Baja los items uno a uno, extrae lo que hace falta y BORRA el crudo.
+
+        Con `conservar_crudos` el crudo NO se borra: es el modo para una
+        maquina que mata procesos a media corrida. Un mes son ~25 GB de crudo
+        (531 GB medidos en la ventana de 21 meses), que caben de sobra en los
+        472 GB libres MIENTRAS dura el mes; quien lo enciende se compromete a
+        vaciar el area de paso al cerrarlo.
+        """
         recogido = []
         for item in _buscar(coleccion, inicio, fin):
             ruta = area_de_paso / f"{item['id']}.nc"
             try:
-                bajado = _descargar(item, ruta)
-                with xr.open_dataset(bajado) as ds:
-                    recogido.append((item["fecha"], extraer(ds)))
+                servido = _ya_servible(ruta, extraer)
+                if servido is None:
+                    servido = (_extraer_de(_descargar(item, ruta), extraer),)
+                recogido.append((item["fecha"], servido[0]))
             finally:
                 # El crudo se borra SIEMPRE, tambien si la extraccion revento:
                 # dejarlo llena el disco silenciosamente a lo largo de la
                 # corrida, que es peor que el error que lo dejo.
-                for sobra in (ruta, area_de_paso / ruta.name):
-                    Path(sobra).unlink(missing_ok=True)
+                if not conservar_crudos:
+                    for sobra in (ruta, area_de_paso / ruta.name):
+                        Path(sobra).unlink(missing_ok=True)
         return recogido
 
     def _a_diario_decadal(recogido, nombre):

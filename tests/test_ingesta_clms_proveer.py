@@ -163,3 +163,108 @@ def test_las_decenas_se_piden_flanqueando_el_mes(tmp_path, estaticas, fuentes):
         "hay que pedir la decena ANTERIOR para flanquear el dia 1")
     assert fin > pd.Timestamp("2024-02-05").date(), (
         "y la posterior para flanquear el ultimo dia")
+
+
+def _swi_en_disco(area, item, marca):
+    """Deja en el area de paso un SWI completo con SWI_020 marcado.
+
+    Se usa SWI y no NDVI a proposito: la vegetacion va por `remallar_media`,
+    que da NaN donde la rejilla sintetica del fixture no cubre el destino, asi
+    que no se puede leer un valor en la salida. SWI va por
+    `remallar_con_respaldo`, que si lo propaga -- y propagarlo es justo lo que
+    hay que demostrar: no basta con no volver a bajarlo, el que ya estaba
+    tiene que ENTRAR en la salida.
+    """
+    campo = np.full((len(LAT), len(LON)), 1.0)
+    capas = {f"SWI_{n:03d}": campo * n for n in (1, 5, 10, 15, 20, 40, 60, 100)}
+    capas["SWI_020"] = campo * marca
+    return _escribir(area / f"{item['id']}.nc", **capas)
+
+
+def test_un_crudo_ya_completo_en_disco_no_se_vuelve_a_bajar(tmp_path, estaticas,
+                                                            fuentes):
+    """Reanudar una corrida muerta no puede costar la descarga otra vez.
+
+    `descargar_item` renombra el temporal al destino solo cuando ha escrito el
+    fichero entero, asi que un .nc sin .tmp al lado esta COMPLETO por
+    construccion. Lo que lo deja ahi es un corte duro entre el renombrado y el
+    borrado del `finally` -- SIGKILL, el disco desmontandose -- que es
+    exactamente el escenario del 2026-09-29: dos muertes en tres horas, y cada
+    una volvia a bajar 2,3 GiB de NDVI que ya estaban en el disco.
+    """
+    from src.ingesta.clms import COLECCION_SWI, proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+    primer_dia = [i for i in fuentes[COLECCION_SWI]
+                  if i["fecha"] == pd.Timestamp("2024-02-01").date()][0]
+    _swi_en_disco(area, primer_dia, 77.0)
+
+    registro = []
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+    salida = proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                         _buscar=_buscador(fuentes),
+                         _descargar=_descargador(registro, area))
+
+    assert primer_dia["id"] not in registro, (
+        "se volvio a bajar un crudo que ya estaba completo en disco")
+    assert float(salida["SWI_020"].isel(time=0, y=0, x=0)) == pytest.approx(77.0), (
+        "el crudo que estaba en disco tiene que entrar en la salida")
+
+
+def test_un_crudo_corrupto_se_vuelve_a_bajar(tmp_path, estaticas, fuentes):
+    """Reutilizar a ciegas es peor que bajar de mas.
+
+    Un fichero de longitud plausible y contenido roto se remallaria a valores
+    mal sin que nada se quejase, y ese error viaja entero hasta el modelo. Si
+    no abre, no vale: se borra y se baja otra vez.
+    """
+    from src.ingesta.clms import COLECCION_SWI, proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+    primer_dia = [i for i in fuentes[COLECCION_SWI]
+                  if i["fecha"] == pd.Timestamp("2024-02-01").date()][0]
+    (area / f"{primer_dia['id']}.nc").write_bytes(b"CDF\x01" + b"\x00" * 4096)
+
+    registro = []
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+    salida = proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                         _buscar=_buscador(fuentes),
+                         _descargar=_descargador(registro, area))
+
+    assert primer_dia["id"] in registro, "un crudo que no abre hay que volver a bajarlo"
+    assert float(salida["SWI_020"].isel(time=0, y=0, x=0)) == pytest.approx(20.0), (
+        "y el valor que vale es el del fichero recien bajado")
+
+
+def test_conservar_crudos_deja_el_mes_entero_para_reanudar(tmp_path, estaticas,
+                                                           fuentes):
+    """Con el interruptor puesto, una segunda pasada no baja NADA.
+
+    Es el modo para una maquina que mata procesos: un mes cuesta ~25 GB de
+    crudo (531 GB medidos en la ventana de 21 meses), y con 472 GB libres eso
+    cabe de sobra MIENTRAS se construye el mes. Quien lo enciende se
+    compromete a vaciar el area de paso al cerrar el mes; si no, la ventana
+    entera no cabe en el disco.
+    """
+    from src.ingesta.clms import proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+
+    primera = []
+    proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                _buscar=_buscador(fuentes),
+                _descargar=_descargador(primera, area), conservar_crudos=True)
+
+    assert primera, "la primera pasada tiene que bajar algo"
+    assert list(area.glob("*.nc")), "y dejarlo en el area de paso"
+
+    segunda = []
+    proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                _buscar=_buscador(fuentes),
+                _descargar=_descargador(segunda, area), conservar_crudos=True)
+
+    assert segunda == [], f"la segunda pasada volvio a bajar {len(segunda)} ficheros"
