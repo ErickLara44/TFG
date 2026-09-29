@@ -605,3 +605,46 @@ def test_el_nombre_del_mes_lleva_el_dia_cuando_es_parcial():
     assert completo == "cubo_202609.nc"
     assert nombre_fichero_mes(2026, 9, "produccion") == "cubo_202609.nc", (
         "sin ultimo_dia se comporta como antes: no rompe a los llamadores viejos")
+
+
+def test_el_mes_de_control_reutiliza_el_de_produccion_y_solo_baja_LST(tmp_path):
+    """El mes de control se diferencia del de produccion en UNA variable.
+
+    Construirlo entero vuelve a bajar NDVI y LAI, que son 86 GB de los 157 de
+    los tres meses de control -- duplicados para cambiar solo el LST. Era el
+    menor M7 que se difirio en la rama anterior; con el coste medido delante
+    deja de ser menor.
+
+    Las 17 restantes salen del fichero de produccion ya escrito, que es
+    ademas MAS correcto que rebajarlas: garantiza que produccion y control
+    difieren exactamente en LST y en nada mas, asi que la desviacion que mida
+    la puerta es atribuible al cambio de producto y no a dos descargas que
+    cayeron en momentos distintos.
+    """
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    from scripts.construir_cubo import fuentes_de_control
+    from src.ingesta.cubo import VARIABLES_DINAMICAS
+
+    dias = pd.date_range("2024-02-01", periods=3, freq="D")
+    y = np.array([2_492_195.9911, 2_491_195.9911])
+    x = np.array([2_674_734.3466, 2_675_734.3466])
+    produccion = xr.Dataset(
+        {v: (("time", "y", "x"), np.full((3, 2, 2), 7.0)) for v in VARIABLES_DINAMICAS},
+        coords={"time": dias, "y": y, "x": x})
+    ruta = tmp_path / "cubo_202402.nc"
+    produccion.to_netcdf(ruta)
+
+    lst_control = xr.DataArray(np.full((3, 2, 2), 99.0), dims=("time", "y", "x"),
+                               coords={"time": dias, "y": y, "x": x})
+
+    fuentes = fuentes_de_control(ruta, lst_control)
+
+    assert set(fuentes) == set(VARIABLES_DINAMICAS)
+    assert float(fuentes["LST"].isel(time=0, y=0, x=0)) == 99.0, "el LST es el nuevo"
+    for v in VARIABLES_DINAMICAS:
+        if v != "LST":
+            assert float(fuentes[v].isel(time=0, y=0, x=0)) == 7.0, (
+                f"{v} tiene que venir del fichero de produccion, no rebajarse")

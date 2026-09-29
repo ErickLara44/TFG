@@ -97,6 +97,28 @@ def techo_efectivo(coberturas: dict):
     return techo, [n for n, f in coberturas.items() if f == techo]
 
 
+def fuentes_de_control(ruta_produccion, lst_control) -> dict:
+    """Las 18 del mes de control: 17 del fichero de produccion, y el LST nuevo.
+
+    El mes de control se diferencia del de produccion en UNA variable. Bajar
+    las otras diecisiete otra vez son 86 GB de los 157 que cuestan los tres
+    meses de control -- duplicados para cambiar solo el LST.
+
+    Y reutilizarlas no es solo mas barato, es MAS CORRECTO: garantiza que
+    produccion y control difieren exactamente en LST y en nada mas, asi que la
+    desviacion que mide la puerta es atribuible al cambio de producto V2->V3 y
+    no a dos descargas que cayeron en momentos distintos.
+    """
+    import xarray as xr
+
+    from src.ingesta.cubo import VARIABLES_DINAMICAS
+
+    with xr.open_dataset(ruta_produccion) as produccion:
+        fuentes = {v: produccion[v].load() for v in VARIABLES_DINAMICAS}
+    fuentes["LST"] = lst_control
+    return fuentes
+
+
 def exigir_proveer_mes(modulo, fuente: str):
     """`modulo.proveer_mes`, o un error que dice que pieza falta y por que.
 
