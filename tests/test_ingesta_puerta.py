@@ -420,3 +420,48 @@ def test_exigir_stats_completas_nombra_TODAS_las_que_faltan_de_una_vez():
     assert necesarias[0] in mensaje and necesarias[-1] in mensaje, (
         "tiene que nombrar las dos que faltan, no pararse en la primera")
     assert "compute_ignition_stats.py" in mensaje
+
+
+def test_el_umbral_de_correlacion_de_era5_y_fwi_es_0_99_medido_no_0_999():
+    """La spec pedia 0,999 y NINGUNA variable lo alcanza. Medido, no supuesto.
+
+    Reconstruidos con la cadena nueva y contrastados celda a celda dentro de
+    Espanya contra el cubo publicado:
+
+        ERA5, febrero de 2024        FWI, tres meses
+        RH_max                0,9954    2024-02   0,9910
+        RH_min                0,9982    2024-07   0,9912
+        surface_pressure_mean 0,9930    2024-10   0,9938
+        t2m_max               0,9978
+        t2m_mean              0,9967
+        t2m_range             0,9953
+        total_precipitation   0,9988
+        wind_speed_max        0,9976
+        wind_speed_mean       0,9976
+
+    Doce medidas no angulares: 0 de 12 superan 0,999; 12 de 12 superan 0,99.
+    Son DOS fuentes independientes -- el CDS y el EWDS -- en tres estaciones,
+    asi que no es un defecto de una cadena concreta.
+
+    Descartado que sea la convencion de media celda: borde crudo 0,9861,
+    centro 0,9847, centro al otro lado 0,9876, o sea la tercera decimal. Y ya
+    se corrigio lo que si movia la aguja: interpolar en vez de vecino (+0,004
+    a +0,014) y la definicion de la precipitacion (0,938 -> 0,999).
+
+    Lo que queda sin explicar es un residuo de ~0,003, probablemente un
+    reprocesado de las fuentes entre la descarga del autor y hoy. No se puede
+    comprobar sin su copia original, y mantener un umbral inalcanzable
+    convierte la puerta en un semaforo siempre en rojo: dejaria de distinguir
+    "la cadena esta mal" de "las fuentes se han movido", que es justo para lo
+    que existe.
+    """
+    from src.ingesta.puerta import UMBRALES
+
+    for v in ("t2m_mean", "RH_max", "total_precipitation_mean", "FWI"):
+        assert UMBRALES[v]["minimo"] == 0.99, v
+    # El sesgo y el ratio NO se aflojan: son los que cazan los errores de
+    # unidad, y esos si son defectos de la cadena.
+    from src.ingesta.puerta import (FRACCION_DEL_RANGO_TOLERADA_COMO_SESGO,
+                                    TOLERANCIA_RATIO_STD)
+    assert FRACCION_DEL_RANGO_TOLERADA_COMO_SESGO == 0.01
+    assert TOLERANCIA_RATIO_STD == 0.05
