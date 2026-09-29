@@ -1,0 +1,80 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ANEXO: AUDITORIA DE LA PRIMERA FORMULACION DE PROPAGACION
+%
+% Redactado por mi a partir de docs/auditoria_propagacion.md y de las cifras
+% verificadas en el repositorio. Revisalo: es material que yo he escrito.
+%
+% Va aqui por decision tuya: el capitulo de Desarrollo describe solo el modelo
+% nuevo y remite a este anexo.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Auditoría de la primera formulación de propagación}
+\label{anx:auditoria}
+
+Este anexo documenta la auditoría del primer modelo de propagación desarrollado en este trabajo, las tres causas que explican su resultado y las decisiones que se derivaron de ella. Se incluye por dos razones: porque la formulación definitiva descrita en la Sección~\ref{sec:propagacion} sólo se entiende a la luz de lo que falló en la primera, y porque el hallazgo es en sí mismo una advertencia metodológica aplicable a cualquier trabajo que aborde la propagación como segmentación de la huella del incendio.
+
+\section{Veredicto medido}
+
+El modelo auditado predecía la máscara completa de fuego del día siguiente, $F_{t+1}$, y se evaluaba mediante el índice de Jaccard (IoU) a umbral $0{,}5$. Sobre el dominio en el que el propio modelo se presentaba, el resultado fue:
+
+La Tabla~\ref{tab:auditoria_veredicto} recoge el veredicto de la auditoría. La comparación que importa es la de la última fila frente a la primera: el modelo obtiene menos de la mitad del IoU de la línea base trivial.
+
+\begin{table}[tb]
+    \centering
+    \begin{tabular}{|l|c|}
+    \hline
+    & \textbf{IoU} \\
+    \hline
+    Persistencia (copiar el fuego del día anterior) & \textbf{0,5523} \\
+    Modelo auditado & 0,2695 \\
+    \hline
+    \end{tabular}
+    \caption{Resultado de la auditoría: el modelo obtiene menos de la mitad del IoU de la línea base trivial.}
+    \label{tab:auditoria_veredicto}
+\end{table}
+
+El modelo obtenía aproximadamente la mitad del rendimiento de copiar el estado anterior. Dado que el objetivo de un modelo de propagación es precisamente aportar información que la persistencia no contiene, el resultado invalidaba el modelo como herramienta operativa.
+
+\section{Las tres causas}
+
+\subsection{La etiqueta contenía su propia entrada}
+
+La causa principal es de formulación, no de arquitectura. Al definir la etiqueta como la huella completa del incendio en $t+1$, e incluir simultáneamente el estado del fuego en $t$ entre los canales de entrada, la mayor parte de la respuesta estaba disponible en la pregunta. La cuantificación es contundente: \textbf{el $74{,}6\,\%$ de la huella de un incendio corresponde a celdas que ya ardían} en el instante de partida.
+
+En esas condiciones, el gradiente premia a un modelo que aprenda la función identidad sobre el canal de fuego, porque es la estrategia que minimiza la pérdida con menor esfuerzo. El modelo no fracasó en aprender: aprendió correctamente la tarea que se le planteó, y la tarea estaba mal planteada.
+
+\subsection{La métrica estaba inflada}
+
+El IoU presenta una indeterminación en el caso en que ni la predicción ni la referencia contienen celdas positivas, y la convención habitual es asignarle el valor $1{,}0$. En el conjunto de evaluación empleado, ese caso representaba el \textbf{85\,\% de las muestras}.
+
+El efecto es que la media del IoU estaba dominada por muestras vacías en las que cualquier modelo acierta trivialmente. Se estimó que la métrica de selección estaba inflada por un factor de aproximadamente \textbf{5,5}, lo que significa que el criterio con el que se elegía el mejor \textit{checkpoint} durante el entrenamiento no medía lo que se pretendía medir.
+
+\subsection{El centrado de los parches era incorrecto}
+
+La función encargada de centrar la ventana de análisis lo hacía en el centroide de \emph{todo} el fuego registrado en España en esa fecha, en lugar de en el incendio concreto de la muestra. La consecuencia directa es que el \textbf{60\,\% de los parches del conjunto de prueba no contenía fuego alguno}, contribuyendo al caso vacío descrito en el apartado anterior.
+
+\section{Formulación alternativa descartada}
+
+Antes de adoptar la definición sobre celdas nuevas se evaluó y descartó una alternativa: definir el frente diario directamente sobre la variable de detección \texttt{is\_fire} del datacubo. La medición mostró que esa formulación produce únicamente \textbf{150 incendios y 754 píxeles positivos en catorce años} de entrenamiento, con la tasa de positivos triplicándose entre entrenamiento y prueba por efecto de la mejora en la cobertura satelital a lo largo del periodo.
+
+Ambas cifras la descartan: el volumen es insuficiente para entrenar, y la deriva en la tasa de positivos entre particiones introduciría un sesgo temporal que contaminaría cualquier conclusión sobre generalización.
+
+\section{Decisiones adoptadas}
+
+De la auditoría se derivaron las siguientes decisiones, todas ellas aplicadas:
+
+\begin{itemize}
+    \item \textbf{Redefinir la etiqueta} como la huella de EFFIS menos las celdas ya en llamas en $t_0$, de modo que la persistencia quede reducida al azar.
+    \item \textbf{Sustituir el IoU} a umbral fijo por el AUPRC agregado sobre celdas como métrica de selección y de reporte.
+    \item \textbf{Corregir el centrado} de los parches sobre las detecciones del incendio concreto de cada muestra.
+    \item \textbf{Retirar el \textit{endpoint} de propagación} del servicio de inferencia hasta disponer de un modelo que superase su línea base. Se considera preferible no ofrecer una predicción a ofrecer una que no se sostiene.
+    \item \textbf{Retractar el informe de resultados} de la primera versión sin eliminarlo, conservando la trazabilidad del proceso.
+    \item \textbf{Conservar los \textit{checkpoints} heredados} debidamente marcados, de forma que el resultado sea reproducible por terceros.
+    \item \textbf{Retirar la cabeza de dirección de propagación} del paso hacia adelante del modelo, al no contribuir a la tarea redefinida.
+\end{itemize}
+
+\section{Lectura metodológica}
+
+El valor de este episodio no está en el modelo descartado, sino en lo que revela sobre la evaluación de modelos de propagación. La combinación de una etiqueta que solapa con la entrada y una métrica que premia el caso vacío puede producir cifras aparentemente razonables para un modelo que no ha aprendido la dinámica del fenómeno. Ninguna de las dos patologías es detectable observando únicamente la curva de pérdida o el valor de la métrica de selección.
+
+La única salvaguarda que las detecta es la comparación sistemática contra una línea base trivial. En este trabajo, la persistencia —copiar el estado anterior— es esa línea base, y su cálculo requiere un esfuerzo mínimo frente a la información que aporta. De ahí que se haya adoptado como criterio general, extendido también a la tarea de ignición, que \textbf{ninguna métrica se considera un resultado hasta que se ha contrastado con la referencia mínima que el propio problema impone}.

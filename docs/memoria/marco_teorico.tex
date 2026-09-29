@@ -1,0 +1,592 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% CAPITULO 4: MARCO TEORICO
+%
+% Este capitulo se compone del material que estaba en tu Estado del Arte y que,
+% segun la guia del tutor, es marco teorico y no estado del arte:
+%   - Fundamentos del Deep Learning
+%   - Fundamentos algebraicos
+%   - Evolucion historica / arquitecturas
+% Tu texto es literal. Lo unico nuevo es la seccion 4.4 (metricas), marcada.
+%
+% CORRECCIONES APLICADAS:
+%   - Labels de figura duplicados: tenias fig:effis_celdas cinco veces.
+%     Aqui cada figura lleva label unico.
+%   - Nombres de fichero con espacios renombrados (CNN .png -> CNN.png).
+%     RENOMBRA TAMBIEN LOS FICHEROS EN Overleaf.
+%   - Las figuras usan [h!]; si necesitas [H], carga \usepackage{float}.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Marco Teórico}
+
+Este capítulo reúne los fundamentos necesarios para seguir el desarrollo del trabajo. Se parte de los principios del aprendizaje profundo y de su formulación algebraica, se recorre la evolución de las arquitecturas hasta las que se emplean en este proyecto, y se cierra con las métricas de evaluación adecuadas a un problema de clases extremadamente desbalanceadas.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Fundamentos del Deep Learning}
+\label{sct:deep_learning}
+
+El \textit{Deep Learning} (DL), o aprendizaje profundo, constituye una subdisciplina del
+\textit{Machine Learning} (ML) que emplea redes neuronales artificiales con múltiples
+capas para aprender representaciones jerárquicas y complejas de los datos.
+A diferencia de los enfoques tradicionales de ML, que dependen en gran medida de la
+ingeniería manual de características, el Deep Learning es capaz de
+\textbf{aprender automáticamente las representaciones relevantes} directamente a partir
+de datos en bruto, tales como imágenes satelitales, series temporales meteorológicas o
+variables topográficas.
+
+\subsection{De la neurona biológica a la neurona artificial}
+
+La Figura~\ref{fig:neurona_biologica} recoge el esquema de la neurona biológica que sirve de analogía.
+
+% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
+% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
+% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
+% salio, es mas seguro rehacerla que dejarla sin atribuir.
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figuras/neuronab.png}
+    \caption{Neurona biológica.}
+    \label{fig:neurona_biologica}
+\end{figure}
+
+El punto de partida conceptual del aprendizaje profundo se inspira en el funcionamiento
+del cerebro humano. Una \textit{neurona artificial} recibe múltiples entradas, cada una
+ponderada por un peso que refleja su importancia, y genera una salida mediante una
+función de activación no lineal:
+
+\[
+y = f\left( \sum_{i=1}^{n} w_i x_i + b \right)
+\]
+
+donde $x_i$ son las entradas, $w_i$ los pesos asociados, $b$ el término de sesgo y
+$f(\cdot)$ la función de activación. Estas neuronas se organizan en capas, formando una
+\textbf{red neuronal artificial (ANN)} compuesta por:
+\begin{itemize}
+  \item Una \textbf{capa de entrada}, que recibe los datos (por ejemplo, variables climáticas).
+  \item Varias \textbf{capas ocultas}, encargadas de extraer representaciones intermedias.
+  \item Una \textbf{capa de salida}, que produce la predicción final (por ejemplo, fuego o no-fuego).
+\end{itemize}
+
+La Figura~\ref{fig:neurona_matematica} presenta su formulación matemática, que es la que se emplea en lo sucesivo.
+
+% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
+% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
+% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
+% salio, es mas seguro rehacerla que dejarla sin atribuir.
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figuras/neuronf.png}
+    \caption{Neurona artificial: formulación matemática.}
+    \label{fig:neurona_matematica}
+\end{figure}
+
+\subsection{Estructura profunda y capacidad de representación}
+
+Cuando la red incluye un número elevado de capas ocultas, se denomina \textit{red profunda}.
+Cada capa aprende una representación progresivamente más abstracta de los datos:
+las primeras capturan patrones locales (como anomalías térmicas o humedad anómala),
+mientras que las capas superiores combinan dichas representaciones para modelar
+condiciones más complejas, como la propensión al fuego o la evolución espacial de un incendio.
+
+Esta estructura jerárquica confiere al modelo una notable capacidad para
+\textbf{capturar relaciones no lineales y altamente complejas} entre variables.
+Este aspecto resulta fundamental en el ámbito de la predicción de incendios forestales,
+donde la dinámica depende de múltiples factores físicos, ambientales y humanos
+que interactúan de manera no lineal.
+
+\subsection{Entrenamiento mediante retropropagación}
+
+El aprendizaje de los parámetros de la red se realiza mediante un proceso iterativo
+denominado \textit{retropropagación del error} (\textit{backpropagation}).
+En cada iteración, el modelo compara sus predicciones con los valores reales mediante
+una función de pérdida $L$, y ajusta los pesos minimizando dicho error a través del
+descenso del gradiente:
+
+\[
+w_i \leftarrow w_i - \eta \frac{\partial L}{\partial w_i}
+\]
+
+donde $\eta$ es la tasa de aprendizaje y
+$\frac{\partial L}{\partial w_i}$ representa el gradiente de la pérdida respecto a cada peso.
+Este procedimiento permite que la red optimice sus parámetros y
+aprenda patrones útiles para la tarea de clasificación o regresión planteada.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Fundamentos algebraicos del aprendizaje profundo}
+\label{sct:fundamentos_algebraicos}
+
+El funcionamiento interno de las redes neuronales profundas se basa en un conjunto de
+conceptos matemáticos fundamentales: las funciones de activación, las funciones de pérdida,
+los métodos de optimización y las técnicas de regularización.
+A continuación, se describen los elementos esenciales que permiten a una red aprender
+y generalizar correctamente.
+
+\subsection{Funciones de activación}
+
+Las \textbf{funciones de activación} introducen no linealidad en la red neuronal,
+permitiendo que ésta aprenda relaciones complejas entre las variables de entrada.
+Sin dichas funciones, la red sería equivalente a una transformación lineal,
+incapaz de representar fenómenos reales no lineales, como la interacción entre
+temperatura, humedad y viento en la ignición de incendios.
+
+Las funciones más utilizadas son:
+
+\subsubsection*{1. Función Sigmoide}
+\[
+\sigma(x) = \frac{1}{1 + e^{-x}}
+\]
+Su rango es $(0,1)$, lo que la hace útil para modelar probabilidades.
+Sin embargo, su derivada decrece rápidamente cuando $|x|$ es grande,
+provocando el \textit{problema del gradiente desvaneciente}.
+
+\subsubsection*{2. Función tangente hiperbólica (tanh)}
+\[
+\tanh(x) = \frac{e^{x} - e^{-x}}{e^{x} + e^{-x}}
+\]
+Es similar a la sigmoide pero centrada en cero, con rango $(-1,1)$.
+Ofrece una convergencia más estable, aunque también puede sufrir saturación
+para valores grandes de entrada.
+
+\subsubsection*{3. Función ReLU (Rectified Linear Unit)}
+\[
+f(x) = \max(0, x)
+\]
+La ReLU ha sido clave en la revolución del Deep Learning, ya que
+mantiene un gradiente constante para valores positivos y evita
+la saturación. Además, introduce esparsidad en las activaciones,
+mejorando la eficiencia computacional.
+Variantes como \textit{Leaky ReLU} o \textit{Parametric ReLU} suavizan
+el gradiente para valores negativos.
+
+\subsubsection*{4. Función lineal}
+\[
+f(x) = x
+\]
+Utilizada principalmente en la capa de salida de modelos de regresión,
+permite producir valores continuos (por ejemplo, temperatura o humedad previstas).
+
+La Figura~\ref{fig:funciones_activacion} compara las funciones de activación habituales.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figuras/d1_funciones_activacion.pdf}
+    \caption{Las cuatro funciones de activación descritas en esta sección. La lineal se distingue por el trazo y no por el color, de modo que la figura se sigue leyendo impresa en blanco y negro. Elaboración propia.}
+    \label{fig:funciones_activacion}
+\end{figure}
+
+\subsection{Funciones de pérdida}
+
+El objetivo del entrenamiento es minimizar una \textbf{función de pérdida}
+(\textit{loss function}) que cuantifica la discrepancia entre la predicción del modelo
+$\hat{y}$ y el valor real $y$.
+
+Algunas de las más relevantes son:
+
+\subsubsection*{1. Error cuadrático medio (MSE)}
+\[
+L_{\text{MSE}} = \frac{1}{N} \sum_{i=1}^{N} (y_i - \hat{y}_i)^2
+\]
+Común en regresión, penaliza los errores grandes de manera cuadrática.
+
+\subsubsection*{2. Entropía cruzada (Cross-Entropy Loss)}
+\[
+L_{\text{CE}} = -\frac{1}{N} \sum_{i=1}^{N} \left[ y_i \log(\hat{y}_i) + (1 - y_i) \log(1 - \hat{y}_i) \right]
+\]
+Se utiliza ampliamente en clasificación binaria y multiclase,
+pues mide la distancia entre distribuciones de probabilidad.
+
+% NOTA: en clasificacion binaria muy desbalanceada, la entropia cruzada se
+% suele ponderar por clase (pos_weight). Si lo usas en tus modelos, conviene
+% mencionarlo aqui y remitir al capitulo de desarrollo.
+
+\subsection{Optimización y descenso del gradiente}
+
+El proceso de entrenamiento busca minimizar la pérdida mediante la
+actualización iterativa de los pesos de la red usando el \textbf{descenso del gradiente}:
+
+\[
+w^{(t+1)} = w^{(t)} - \eta \frac{\partial L}{\partial w^{(t)}}
+\]
+
+donde $\eta$ es la tasa de aprendizaje.
+La dirección de descenso está dada por el gradiente de la pérdida respecto a cada parámetro.
+
+Entre los optimizadores modernos destacan:
+\begin{itemize}
+  \item \textbf{SGD (Stochastic Gradient Descent)}: utiliza minibatches para estimar el gradiente.
+  \item \textbf{Adam (Adaptive Moment Estimation)}: combina momento y adaptatividad de la tasa de aprendizaje:
+  \[
+  \begin{aligned}
+  m_t &= \beta_1 m_{t-1} + (1-\beta_1) \nabla L_t \\
+  v_t &= \beta_2 v_{t-1} + (1-\beta_2) (\nabla L_t)^2 \\
+  \hat{w}_{t+1} &= w_t - \eta \frac{m_t / (1-\beta_1^t)}{\sqrt{v_t / (1-\beta_2^t)} + \epsilon}
+  \end{aligned}
+  \]
+  \item \textbf{RMSProp}: ajusta la tasa de aprendizaje dividiendo por una media móvil de gradientes al cuadrado.
+\end{itemize}
+
+Estos métodos permiten una convergencia más estable en problemas con alta dimensionalidad.
+
+\subsection{Regularización y sobreajuste}
+
+El \textbf{sobreajuste} (\textit{overfitting}) ocurre cuando el modelo aprende
+patrones específicos del conjunto de entrenamiento que no generalizan a datos nuevos.
+Para mitigarlo, se aplican técnicas de \textit{regularización}:
+
+\begin{itemize}
+  \item \textbf{Regularización L2 (Ridge)}:
+  \[
+  L' = L + \lambda \sum_i w_i^2
+  \]
+  penaliza pesos grandes, fomentando soluciones más suaves.
+
+  \item \textbf{Regularización L1 (Lasso)}:
+  \[
+  L' = L + \lambda \sum_i |w_i|
+  \]
+  favorece modelos más esparsos, anulando pesos irrelevantes.
+
+  \item \textbf{Dropout}:
+  desactiva aleatoriamente un subconjunto de neuronas durante el entrenamiento,
+  evitando dependencias excesivas entre ellas.
+
+  \item \textbf{Early Stopping}:
+  detiene el entrenamiento cuando la pérdida de validación comienza a aumentar,
+  evitando la sobreespecialización del modelo.
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% NOTA: tu subseccion "Factores del auge del Deep Learning" enumeraba los mismos
+% tres factores que la subseccion "El auge del aprendizaje profundo (2006-presente)"
+% de la seccion siguiente. Estaba duplicado. Lo he dejado una sola vez, en la
+% seccion de evolucion, que es donde encaja.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Evolución de las arquitecturas de aprendizaje profundo}
+\label{sct:evolucion_dl}
+
+El desarrollo del \textit{Deep Learning} es el resultado de una evolución prolongada de las redes neuronales artificiales (ANN) desde mediados del siglo XX. Su consolidación como herramienta dominante en la inteligencia artificial moderna se debe a la combinación de avances teóricos, incremento en la capacidad de cómputo y disponibilidad masiva de datos.
+
+\subsection{Orígenes y primeras redes neuronales}
+
+Las primeras aproximaciones a las redes neuronales se remontan a la década de 1940 con el modelo de \textit{McCulloch y Pitts} (1943), que formuló una neurona lógica capaz de realizar operaciones booleanas simples. Posteriormente, en 1958, \textit{Rosenblatt} propuso el \textbf{Perceptrón}, la primera implementación práctica de una red neuronal con aprendizaje supervisado.
+
+El perceptrón lineal puede expresarse algebraicamente como:
+
+\[
+y =
+\begin{cases}
+1 & \text{si } \mathbf{w}^\top \mathbf{x} + b > 0 \\
+0 & \text{en otro caso}
+\end{cases}
+\]
+
+donde $\mathbf{x} \in \mathbb{R}^n$ representa el vector de entrada,
+$\mathbf{w} \in \mathbb{R}^n$ el vector de pesos y $b$ el sesgo.
+Este modelo podía aprender a clasificar datos linealmente separables mediante un
+ajuste iterativo de los pesos basado en el error de clasificación.
+
+Sin embargo, el perceptrón fue incapaz de resolver problemas no lineales (como la función XOR),
+lo que provocó un estancamiento de la investigación durante la década de 1970
+conocido como el \textit{invierno de las redes neuronales}.
+
+\subsection{Renacimiento de las redes multicapa}
+
+En la década de 1980 resurge el interés gracias al desarrollo del algoritmo de
+\textbf{retropropagación del error} (\textit{backpropagation}),
+formulado de manera general por \textit{Rumelhart, Hinton y Williams} (1986).
+Este algoritmo permitió entrenar redes con múltiples capas ocultas ajustando los pesos
+mediante gradientes calculados de forma eficiente a través de la regla de la cadena.
+
+El gradiente del error para un peso $w_{ij}$ que conecta la neurona $i$ con la neurona $j$
+se expresa como:
+
+\[
+\frac{\partial L}{\partial w_{ij}} = \frac{\partial L}{\partial y_j}
+\cdot f'(z_j) \cdot x_i
+\]
+
+donde:
+\begin{itemize}
+  \item $L$ es la función de pérdida global,
+  \item $y_j = f(z_j)$ es la salida de la neurona $j$,
+  \item $f'(z_j)$ es la derivada de la función de activación,
+  \item $x_i$ es la salida de la neurona de entrada $i$.
+\end{itemize}
+
+La eficiencia del cálculo de gradientes mediante retropropagación hizo posible
+el entrenamiento de las denominadas \textbf{redes multicapa} o \textit{Multi-Layer Perceptrons} (MLP),
+introduciendo la capacidad de representar relaciones no lineales complejas.
+
+\subsection{El auge del aprendizaje profundo (2006--presente)}
+
+A partir de 2006, el término \textit{Deep Learning} fue acuñado por
+\textit{Hinton et al.} para describir redes con muchas capas entrenadas jerárquicamente.
+Tres factores impulsaron su expansión:
+
+\begin{enumerate}
+  \item La disponibilidad de grandes volúmenes de datos (\textit{big data}).
+  \item El uso de unidades de procesamiento gráfico (GPU) y NPU para acelerar el entrenamiento.
+  \item El desarrollo de nuevas arquitecturas que explotaban la estructura de los datos.
+\end{enumerate}
+
+A continuación se presentan las arquitecturas más relevantes, con especial atención a las que se emplean en este trabajo.
+
+\subsubsection{Redes Neuronales Convolucionales (CNN)}
+
+Las \textbf{redes convolucionales} (\textit{Convolutional Neural Networks}, CNN)
+fueron introducidas por \textit{LeCun et al.} (1998) para el reconocimiento de patrones en imágenes.
+Su principio fundamental es la \textit{convolución discreta}, definida como:
+
+\[
+S(i,j) = (I * K)(i,j) = \sum_{m} \sum_{n} I(i-m, j-n) \, K(m,n)
+\]
+
+donde $I$ es la imagen de entrada y $K$ el filtro o núcleo convolucional.
+Esta operación permite detectar características locales (bordes, texturas, patrones espaciales),
+reduciendo drásticamente el número de parámetros en comparación con un MLP denso.
+
+Las CNN, en el caso de datos geoespaciales, permiten extraer información espacial
+de mapas de temperatura, humedad o vegetación, identificando regiones con patrones
+típicos de estrés térmico o riesgo de ignición.
+
+La Figura~\ref{fig:convoluciones} ilustra la operación de convolución sobre una malla bidimensional, que es la base de las arquitecturas empleadas en este trabajo.
+
+% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
+% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
+% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
+% salio, es mas seguro rehacerla que dejarla sin atribuir.
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figuras/CNN.png}
+    \caption{Operación de convolución sobre una malla bidimensional.}
+    \label{fig:convoluciones}
+\end{figure}
+
+\subsubsection{Redes Recurrentes y LSTM}
+
+Las \textbf{redes neuronales recurrentes} (\textit{Recurrent Neural Networks}, RNN)
+fueron diseñadas para modelar dependencias temporales mediante retroalimentación.
+A diferencia de las CNN, su salida en cada instante depende tanto de la entrada actual
+como del estado anterior:
+
+\[
+h_t = f(W_h h_{t-1} + W_x x_t + b)
+\]
+
+donde $h_t$ representa el estado oculto en el tiempo $t$,
+$x_t$ la entrada en dicho instante y $W_h, W_x$ los pesos de conexión.
+El entrenamiento de las RNN se realiza mediante \textit{Backpropagation Through Time} (BPTT).
+
+Sin embargo, las RNN tradicionales sufren el problema de \textit{gradientes desvanecientes},
+lo que limitó su capacidad para aprender dependencias de largo plazo.
+Para resolverlo, \textit{Hochreiter y Schmidhuber} (1997)
+propusieron las \textbf{Long Short-Term Memory (LSTM)}.
+
+Cada unidad LSTM introduce compuertas que regulan el flujo de información:
+
+\[
+\begin{aligned}
+i_t &= \sigma(W_i x_t + U_i h_{t-1} + b_i) \\
+f_t &= \sigma(W_f x_t + U_f h_{t-1} + b_f) \\
+o_t &= \sigma(W_o x_t + U_o h_{t-1} + b_o) \\
+c_t &= f_t \odot c_{t-1} + i_t \odot \tanh(W_c x_t + U_c h_{t-1} + b_c) \\
+h_t &= o_t \odot \tanh(c_t)
+\end{aligned}
+\]
+
+donde las compuertas de entrada ($i_t$), olvido ($f_t$) y salida ($o_t$)
+controlan el flujo de información hacia la celda de memoria $c_t$.
+Estas ecuaciones dotan al modelo de una memoria interna capaz de
+mantener información relevante durante secuencias largas,
+lo que resulta esencial para modelar \textbf{series temporales meteorológicas}
+en la detección y predicción de incendios forestales.
+
+\subsubsection{Redes ConvLSTM y modelado espacio-temporal}
+
+Las \textbf{Convolutional LSTM (ConvLSTM)} combinan las ventajas de las CNN y las LSTM,
+sustituyendo las multiplicaciones matriciales por convoluciones 2D en las ecuaciones anteriores.
+De esta forma, la celda ConvLSTM mantiene la estructura espacial de las variables de entrada:
+
+\[
+\begin{aligned}
+i_t &= \sigma(W_{xi} * X_t + W_{hi} * H_{t-1} + b_i) \\
+f_t &= \sigma(W_{xf} * X_t + W_{hf} * H_{t-1} + b_f) \\
+C_t &= f_t \odot C_{t-1} + i_t \odot \tanh(W_{xc} * X_t + W_{hc} * H_{t-1} + b_c) \\
+H_t &= o_t \odot \tanh(C_t)
+\end{aligned}
+\]
+
+donde $*$ denota la convolución espacial.
+Esta arquitectura resulta especialmente adecuada para capturar
+\textbf{dependencias espacio-temporales}, y es la que sustenta los dos modelos desarrollados en este trabajo.
+
+% NOTA: en tus ecuaciones de ConvLSTM aparece o_t en la ultima linea sin haberla
+% definido antes (en las de LSTM si estaba). Anyade la linea de la compuerta de
+% salida para que el sistema quede completo:
+%   o_t = \sigma(W_{xo} * X_t + W_{ho} * H_{t-1} + b_o)
+
+\subsubsection{Transformers y autoatención}
+
+Finalmente, los \textbf{Transformers} (\textit{Vaswani et al.}, 2017)
+introducen el mecanismo de \textit{autoatención} (\textit{self-attention}),
+que calcula la relevancia de cada elemento de la secuencia respecto a los demás:
+
+\[
+\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{Q K^\top}{\sqrt{d_k}}\right) V
+\]
+
+donde $Q$, $K$ y $V$ son las matrices de \textit{queries}, \textit{keys} y \textit{values}.
+Este mecanismo permite modelar relaciones a largo plazo sin recurrencia,
+reduciendo el coste computacional y mejorando la paralelización.
+
+En problemas de predicción ambiental, los Transformers se están aplicando para
+capturar patrones multitemporales y multiescalares,
+ofreciendo un rendimiento competitivo frente a las LSTM tradicionales.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SECCION NUEVA (no estaba en tu borrador).
+% Tu Estado del Arte tenia una seccion "Medidas para calcular la efectividad del
+% modelo" que se quedo a medias. La he partido en dos:
+%   - las DEFINICIONES van aqui, en el Marco Teorico  <-- esta seccion
+%   - QUE metrica usa cada trabajo va en el Estado del Arte
+% Revisala: es material que yo he redactado, no tuyo.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Métricas de evaluación bajo desbalance extremo}
+\label{sct:metricas_teoria}
+
+La elección de la métrica no es un detalle de presentación: en un problema donde la clase positiva representa una fracción ínfima del total, la métrica determina qué modelo se selecciona y, por tanto, qué modelo se entrega. Esta sección define las medidas empleadas en este trabajo y justifica por qué algunas de las más habituales resultan engañosas en este contexto.
+
+\subsection{Matriz de confusión y medidas derivadas}
+
+Toda evaluación binaria parte de la \textbf{matriz de confusión}, que cruza la predicción del modelo con la verdad de referencia y produce cuatro recuentos: verdaderos positivos ($TP$), falsos positivos ($FP$), verdaderos negativos ($TN$) y falsos negativos ($FN$). De ellos se derivan:
+
+\begin{align*}
+\text{Precisión} &= \frac{TP}{TP + FP}, &
+\text{Sensibilidad (recall)} &= \frac{TP}{TP + FN}, \\[4pt]
+\text{Especificidad} &= \frac{TN}{TN + FP}, &
+F_1 &= 2 \cdot \frac{\text{Precisión} \cdot \text{Sensibilidad}}{\text{Precisión} + \text{Sensibilidad}}.
+\end{align*}
+
+La \textbf{exactitud} (\textit{accuracy}), definida como $(TP+TN)/N$, queda descartada de entrada. Con una prevalencia de $1{:}10^{5}$, un modelo que prediga siempre «no-fuego» alcanza una exactitud del $99{,}999\,\%$ sin haber aprendido nada. Es el ejemplo canónico de métrica inservible bajo desbalance extremo.
+
+\subsection{AUROC y su optimismo bajo prevalencia baja}
+
+La \textbf{curva ROC} representa la sensibilidad frente a la tasa de falsos positivos $FPR = FP/(FP+TN)$ al recorrer todos los umbrales de decisión, y el área bajo ella (\textbf{AUROC}) resume el resultado en un único valor, con $0{,}5$ como referencia del azar.
+
+Su limitación en este contexto es estructural y conviene enunciarla con precisión: el denominador de la $FPR$ está dominado por $TN$, que bajo prevalencia muy baja es enorme. Un modelo puede producir un número elevado de falsos positivos —inaceptable en operación— y aun así exhibir una $FPR$ minúscula, de modo que la AUROC resulta \textbf{sistemáticamente optimista}. Por eso se reporta, pero no se emplea como criterio de selección.
+
+\subsection{AUPRC como métrica principal}
+
+La \textbf{curva de precisión--sensibilidad} sustituye la especificidad por la precisión, eliminando $TN$ del cálculo y haciendo que la métrica sea sensible al coste real de los falsos positivos. El área bajo esta curva, \textbf{AUPRC} o \textit{average precision}, es la métrica principal de selección en este trabajo.
+
+Su propiedad más útil es que su línea base no es fija: un clasificador aleatorio obtiene una AUPRC igual a la \textbf{prevalencia} $\pi$ del conjunto evaluado. Esto obliga a interpretar todo valor de AUPRC en relación con la prevalencia de su propio conjunto, y convierte la comparación con el azar en una comprobación explícita en lugar de una suposición.
+
+\subsection{Métricas de solape espacial y sus patologías}
+
+Cuando la predicción es una máscara sobre una malla —como en propagación— es habitual recurrir al \textbf{índice de Jaccard} o \textit{Intersection over Union}:
+
+\[
+\text{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|}
+\]
+
+donde $A$ es la máscara predicha y $B$ la observada. Esta medida presenta dos patologías que deben tenerse presentes.
+
+La primera es la \textbf{indeterminación en el caso vacío}: si ni la predicción ni la referencia contienen celdas positivas, el cociente es $0/0$. La convención habitual de asignarle el valor $1{,}0$ hace que, en un conjunto donde la mayoría de las muestras no contienen fuego, la media del IoU esté dominada por muestras triviales y quede considerablemente inflada.
+
+La segunda es que el IoU se calcula sobre una máscara ya binarizada, de modo que \textbf{depende del umbral} elegido y no evalúa la calidad del ordenamiento de las probabilidades. Por ambas razones, en este trabajo la evaluación de propagación se realiza mediante AUPRC agregada sobre celdas y no mediante IoU a un umbral fijo.
+
+\subsection{Calibración}
+
+Un modelo puede ordenar correctamente las muestras —y obtener una AUPRC alta— y sin embargo emitir valores que no son probabilidades literales. La distinción es relevante en operación: una salida de $0{,}7$ solo puede interpretarse como «un 70\,\% de probabilidad» si el modelo está \textbf{calibrado}.
+
+La calibración se evalúa mediante la \textbf{curva de fiabilidad}, que agrupa las predicciones en intervalos y contrasta la probabilidad media predicha con la frecuencia observada en cada uno, y se resume con el \textbf{Brier score}:
+
+\[
+BS = \frac{1}{N}\sum_{i=1}^{N}\left(\hat{p}_i - y_i\right)^2
+\]
+
+Cuando la curva se desvía de la diagonal, es posible corregirla \textit{a posteriori} sin reentrenar el modelo mediante \textbf{regresión isotónica}, un ajuste monótono estimado sobre el conjunto de validación que preserva el ordenamiento —y por tanto la AUPRC— mientras corrige la escala.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% MOVIDO desde tu capitulo de Desarrollo.
+% Eran las secciones "Fundamentos conceptuales" y "Modelos espaciales y
+% heuristicos": la ecuacion ROS de Rothermel, phi_S, phi_W, la EDP de difusion y
+% la formulacion de automatas celulares. Todo eso es teoria, no desarrollo.
+% En Desarrollo se queda solo la formulacion que TU adoptas.
+% Tu texto es literal; solo he anyadido la frase de cierre que remite al Desarrollo.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Modelos físicos de propagación del fuego}
+\label{sct:modelos_fisicos}
+
+La formulación de cualquier modelo de propagación se apoya en los principios físicos y heurísticos desarrollados en la literatura clásica sobre dinámica del fuego, particularmente en los trabajos de \textbf{Rothermel} (1972) \cite{rothermel1972} y \textbf{Finney} (1998, 2002) \cite{finney1998}. Estos modelos describen la evolución del frente de llama como un proceso de transferencia de calor impulsado por la interacción entre el viento, la pendiente del terreno y las propiedades del combustible.
+
+\subsection{El modelo de Rothermel}
+
+El modelo de Rothermel constituye la base teórica de numerosos simuladores modernos (p.\,ej., FARSITE o FlamMap) y expresa la \textbf{tasa de propagación} (\emph{Rate of Spread}, ROS) como:
+
+\[
+R = \frac{I_R \, \xi \, (\phi_W + \phi_S + 1)}{\rho_b \, \epsilon \, Q_{ig}}
+\]
+
+donde:
+\begin{itemize}
+    \item $R$ es la tasa de propagación del frente de fuego (m/s),
+    \item $I_R$ es la intensidad de reacción (energía liberada por unidad de área y tiempo),
+    \item $\xi$ es la eficiencia de propagación del calor hacia el combustible adyacente,
+    \item $\phi_W$ y $\phi_S$ son factores de corrección asociados al viento y a la pendiente, respectivamente,
+    \item $\rho_b$ es la densidad aparente del combustible (kg/m$^3$),
+    \item $\epsilon$ es la fracción de calor efectiva para la ignición,
+    \item $Q_{ig}$ es el calor requerido para iniciar la ignición (J/kg).
+\end{itemize}
+
+% NOTA: he quitado el \si{} de las unidades porque requiere \usepackage{siunitx}.
+% Si tu plantilla lo carga, puedes volver a poner \si{\metre\per\second} etc.
+
+De esta formulación se deriva que el fuego avanza más rápidamente en terrenos ascendentes o bajo fuertes vientos, pues ambos factores incrementan la transferencia de calor convectivo hacia el combustible aún no consumido. En particular, el término de pendiente $\phi_S$ suele expresarse como una función de la inclinación $\theta$:
+
+\[
+\phi_S = 5{,}275 \, \beta^{-0{,}3} \, (\tan \theta)^2
+\]
+
+donde $\beta$ representa la fracción volumétrica de combustible. De forma análoga, el efecto del viento se modela mediante una relación empírica dependiente de la velocidad $U$ del viento y de un coeficiente de ajuste $C$:
+
+\[
+\phi_W = C \, U^{B}
+\]
+
+siendo $B$ un exponente ajustado experimentalmente en función del tipo de vegetación. Estos modelos han sido validados en laboratorio y en campo, y continúan siendo la referencia para calibrar los modelos empíricos o de aprendizaje automático \cite{sullivan2009}.
+
+% NOTA: tu propia anotacion tenia razon. El factor de pendiente phi_S se
+% atribuye habitualmente a Rothermel (1972), no a Albini (1985). Lo he dejado
+% sin cita para que decidas: si citas a Albini, verifica que sea la fuente
+% correcta de ESA formula concreta.
+
+\subsection{Modelos espaciales y heurísticos}
+
+Los trabajos de Finney extendieron el modelo de Rothermel a un marco \textbf{espacial discreto} mediante simulaciones sobre una malla de celdas (FARSITE). Cada celda interactúa con sus vecinas según el flujo de calor convectivo y radiativo, y su probabilidad de combustión depende del estado del fuego y de las condiciones meteorológicas locales. En este esquema, la propagación se representa mediante una ecuación diferencial parcial simplificada:
+
+\[
+\frac{\partial F(x,y,t)}{\partial t} = D \nabla^2 F(x,y,t) + \mathbf{v} \cdot \nabla F(x,y,t) + S(x,y,t)
+\]
+
+donde:
+\begin{itemize}
+    \item $F(x,y,t)$ es el campo binario de fuego (1 si hay fuego, 0 si no),
+    \item $D$ es un coeficiente de difusión térmica,
+    \item $\mathbf{v}$ es el vector de propagación inducido por el viento y la pendiente,
+    \item $S(x,y,t)$ representa la ignición o aporte local de energía.
+\end{itemize}
+
+Este enfoque, de naturaleza heurística, se aproxima a un modelo de \textbf{autómatas celulares}, donde el estado de cada celda en el instante $t+1$ depende de la combustión de sus vecinas. Formalmente:
+
+\[
+P(F_{t+1}(x,y)=1) = \sigma\big(\alpha_0 + \alpha_1 T_t + \alpha_2 V_t + \alpha_3 S_t + \alpha_4 F_t^{(nb)}\big)
+\]
+
+donde $\sigma$ es la función sigmoide, $T_t$, $V_t$ y $S_t$ representan temperatura, viento y pendiente, y $F_t^{(nb)}$ es el estado medio de las celdas vecinas. Modelos recientes basados en aprendizaje profundo, como los de \cite{khennou2023, cnnbilstm2024, physalign2026}, aprenden de forma automática estos coeficientes $\alpha_i$ a partir de datos observacionales, sustituyendo la calibración manual por inferencia estadística.
+
+La formulación concreta que adopta este trabajo, coherente con estos principios pero de naturaleza \textit{data-driven}, se detalla en el capítulo de desarrollo.

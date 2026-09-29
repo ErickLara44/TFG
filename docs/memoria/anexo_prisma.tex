@@ -1,0 +1,91 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ANEXO: lista de comprobacion PRISMA 2020
+%
+% Se incluye porque el tutor pide la metodologia PRISMA. La columna "donde" hay
+% que revisarla cuando el documento este paginado: ahora remite a secciones, que
+% es estable; si prefieres numeros de pagina, se anyaden al final.
+%
+% Los items marcados "no aplica" llevan SIEMPRE el motivo escrito. Rellenar los
+% 27 sin distinguir cuales corresponden a una revision de eficacia clinica seria
+% aparentar un rigor que no se ha ejercido.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% AVISO DE PAQUETE: esta tabla usa longtable porque ocupa mas de una pagina.
+% Si el main.tex de Overleaf no carga \usepackage{longtable}, anyadelo, o
+% sustituye longtable por tabular y parte la tabla a mano.
+%
+% Este fichero hay que incluirlo en main.tex, despues de \appendix, con:
+%   \include{anexo_prisma}
+
+\chapter{Lista de comprobación PRISMA 2020}
+\label{anx:prisma}
+
+La guía PRISMA 2020 consta de 27 elementos pensados para revisiones sistemáticas que
+sintetizan estimaciones de efecto, habitualmente en el ámbito biomédico. Esta revisión
+es de naturaleza tecnológica: compara arquitecturas, datos y protocolos de evaluación, y
+no agrupa estimaciones de efecto. Por eso una parte de los elementos no resulta
+aplicable, y en esos casos se indica el motivo en lugar de dejarlos en blanco o de
+rellenarlos por rellenar.
+
+\begin{longtable}{p{0.055\textwidth} p{0.40\textwidth} p{0.47\textwidth}}
+\hline
+\textbf{Ítem} & \textbf{Qué pide} & \textbf{Dónde se cumple, o por qué no aplica} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Ítem} & \textbf{Qué pide} & \textbf{Dónde se cumple, o por qué no aplica} \\
+\hline
+\endhead
+
+1 & Título & Portada \\
+2 & Resumen estructurado & Resumen de la memoria \\
+3 & Justificación & Sección~\ref{sct:metodologia_revision}, primer párrafo \\
+4 & Objetivos & Sección~\ref{sct:metodologia_revision}, pregunta de revisión \\
+5 & Criterios de elegibilidad & Tabla~\ref{tab:prisma_criterios} \\
+6 & Fuentes de información & Sección~\ref{sct:metodologia_revision}: Semantic Scholar, arXiv, Crossref, búsqueda de citas y fuentes institucionales; fecha de consulta declarada \\
+7 & Estrategia de búsqueda & Cadenas C1--C3 en la Sección~\ref{sct:metodologia_revision}; consultas literales y recuentos en \texttt{outputs/prisma\_revision.json} \\
+8 & Proceso de selección & Sección~\ref{sct:metodologia_revision}: dos fases, un solo revisor, declarado \\
+9 & Proceso de extracción de datos & Un revisor; campos extraídos en el JSON citado \\
+10a & Variables extraídas (resultados) & Métrica reportada, modelo ganador, línea base, región, resolución \\
+10b & Otras variables & Fuente de datos, protocolo de validación, disponibilidad de código \\
+11 & Riesgo de sesgo por estudio & \textbf{No aplica.} Los trabajos incluidos son evaluaciones de rendimiento de modelos, no estudios con grupos de intervención; no existe un instrumento de riesgo de sesgo equivalente. La fiabilidad se valoró comprobando que cada trabajo declarase datos, partición y métrica \\
+12 & Medidas de efecto & \textbf{No aplica.} No se agrupan estimaciones de efecto \\
+13a & Proceso de síntesis: elegibilidad & Sección~\ref{sct:metodologia_revision} \\
+13b & Preparación de los datos & Sección~\ref{sct:metodologia_revision} \\
+13c & Presentación tabular/gráfica & Secciones~\ref{sct:modelos_utilizados} y~\ref{sct:comparacion} \\
+13d & Métodos de síntesis & \textbf{No aplica.} Síntesis narrativa: las métricas no son comparables entre conjuntos de datos con prevalencias distintas \\
+13e & Heterogeneidad & \textbf{No aplica.} Sin metaanálisis \\
+13f & Análisis de sensibilidad & \textbf{No aplica.} Sin metaanálisis \\
+14 & Sesgo de publicación & \textbf{Parcialmente.} No se evaluó formalmente. Se señala en la Sección~\ref{sct:metodologia_revision} un sesgo declarado hacia los trabajos más citados, por los topes de página de las interfaces \\
+15 & Certeza de la evidencia & \textbf{No aplica.} GRADE valora evidencia clínica; no existe equivalente aceptado para comparaciones de arquitecturas \\
+16a & Flujo de selección & Figura~\ref{fig:prisma_flujo} \\
+16b & Excluidos con motivo & Figura~\ref{fig:prisma_flujo} y campo \texttt{motivo} de cada registro en el JSON \\
+17 & Características de los estudios & Secciones~\ref{sct:metodologia_comun} a~\ref{sct:metricas_literatura} \\
+18 & Riesgo de sesgo en los estudios & \textbf{No aplica}, por lo indicado en el ítem 11 \\
+19 & Resultados de los estudios & Secciones~\ref{sct:modelos_utilizados} y~\ref{sct:comparacion} \\
+20a & Resultados de la síntesis & Sección~\ref{sct:comparacion} \\
+20b--d & Metaanálisis, heterogeneidad, sensibilidad & \textbf{No aplica.} Sin metaanálisis \\
+21 & Sesgos de publicación en la síntesis & Ver ítem 14 \\
+22 & Certeza de la evidencia & \textbf{No aplica}, por lo indicado en el ítem 15 \\
+23a & Interpretación general & Sección~\ref{sct:comparacion} \\
+23b & Limitaciones de la evidencia & Sección~\ref{sct:metodologia_revision}, limitaciones primera y segunda \\
+23c & Limitaciones del proceso & Sección~\ref{sct:metodologia_revision}, limitaciones tercera y cuarta \\
+23d & Implicaciones & Sección~\ref{sct:comparacion} y Capítulo~\ref{chp:resultados} \\
+24a & Registro del protocolo & \textbf{No aplica.} PROSPERO solo admite revisiones del ámbito de la salud. Se declara expresamente que no hay registro público \\
+24b & Dónde consultar el protocolo & Repositorio del trabajo, \texttt{docs/superpowers/plans/} \\
+24c & Enmiendas al protocolo & Declaradas dos. \textbf{(i)} Crossref no admite operadores booleanos anidados, de modo que sus recuentos se excluyeron del cómputo y la fuente quedó como verificación de DOI. \textbf{(ii)} El 30/09/2026 se reejecutó la cadena C1 en Semantic Scholar particionada por año de publicación. La ejecución original la había pedido ordenada por número de citas descendente, y el extremo de paginación de la API sirve como máximo mil registros: se recuperaron 1.000 de los 2.771 declarados. Al estar ordenados por citas, los 1.771 no recuperados son sistemáticamente los menos citados y, por tanto, los más recientes. La partición anual mantiene cada tramo por debajo del tope y recupera 2.772 de 2.772. El detalle completo, con recuentos por año y método de cribado, está en \texttt{outputs/prisma\_revision.json}, campo \texttt{enmiendas} \\
+24c-bis & Alcance de la enmienda & De los 2.710 registros nuevos, 237 pasan un filtro automático declarado sobre título y resumen (propagación \textsc{y} métrica o \emph{benchmark}). Se leyeron a mano los 106 de 2025--2026, donde se concentra el sesgo de recencia: 3 se incorporan como estudios incluidos, 2 se conservan como fuentes de datos sin contar como estudio, y 27 quedan pendientes de texto completo. Los 131 restantes del filtro, de 2018--2024, \textbf{no se han cribado}. \textbf{La revisión no se presenta como exhaustiva} \\
+25 & Apoyo financiero & Sin financiación \\
+26 & Conflictos de interés & Ninguno \\
+27 & Disponibilidad de datos y código & \texttt{outputs/prisma\_revision.json} (registros, recuentos y decisiones), \texttt{docs/memoria/bib-nuevas.bib} y \texttt{scripts/figuras/c1\_prisma\_flujo.py} \\
+\hline
+\end{longtable}
+
+\bigskip
+
+\noindent\textbf{Nota sobre los elementos no aplicables.} Son diez, y todos pertenecen a
+dos familias: las que exigen un instrumento de riesgo de sesgo propio de los ensayos
+clínicos (11, 18) y las que presuponen un metaanálisis (12, 13d--f, 15, 20b--d, 22). Un
+metaanálisis exigiría agrupar métricas obtenidas sobre conjuntos con prevalencias
+distintas, y ese es precisamente el error metodológico que el
+Capítulo~\ref{chp:resultados} documenta y evita.

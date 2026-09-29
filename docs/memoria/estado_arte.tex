@@ -1,0 +1,482 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% CAPITULO 3: ESTADO DEL ARTE
+%
+% Contiene las nueve secciones de tu borrador que SI son estado del arte, con tu
+% texto literal. Lo que se ha movido a marco_teorico.tex:
+%   - Fundamentos del Deep Learning
+%   - Fundamentos algebraicos del aprendizaje profundo
+%   - Evolucion historica del Deep Learning
+% Eliminada la seccion "¿En que consiste el Estado del Arte?": es texto
+% instructivo de la plantilla, como el capitulo "Como escribir en Latex".
+%
+% NUEVO (redactado por mi, revisalo): la seccion 3.10, que es la comparacion con
+% sistemas parecidos y la posicion de PIRA. La guia del tutor la pide de forma
+% explicita y el borrador no la tenia.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Estado del arte} \label{chp:estado_arte}
+
+Este capítulo sitúa el trabajo en el marco tecnológico existente. Se revisa cómo ha evolucionado la evaluación del peligro de incendio desde los índices meteorológicos empíricos hasta los modelos aprendidos; qué decisiones metodológicas comparten los trabajos recientes en cuanto a estructuración de datos, etiquetado, tratamiento del desbalance y validación; y qué arquitecturas y métricas se emplean. El capítulo se cierra comparando los sistemas y desarrollos más próximos con la propuesta de este Trabajo de Fin de Grado, para delimitar con precisión qué aporta y qué hueco ocupa.
+
+Los fundamentos teóricos de las arquitecturas mencionadas aquí —redes convolucionales, recurrentes, ConvLSTM y Transformers— se desarrollan en el Capítulo~\ref{sct:deep_learning}, al igual que la definición formal de las métricas de evaluación.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Metodología de la revisión}
+\label{sct:metodologia_revision}
+
+Este capítulo declara cómo se localizaron los trabajos que revisa. Se sigue la guía
+\textbf{PRISMA 2020} en los elementos que resultan aplicables a una revisión
+tecnológica, y se indica de forma expresa cuáles no lo son y por qué
+(Anexo~\ref{anx:prisma}). La razón de incluir este apartado es práctica: sin él, una
+revisión no permite distinguir entre la literatura que existe y la que el autor
+encontró.
+
+\subsection{Pregunta y criterios de elegibilidad}
+
+La revisión responde a la pregunta: \emph{¿qué modelos de aprendizaje automático se han
+empleado para predecir el peligro de ignición y la propagación de incendios forestales a
+escala regional sobre rejillas espacio--temporales, con qué fuentes de datos, qué
+protocolo de validación, qué líneas base y qué métricas?}
+
+\begin{table}[tb]
+\centering
+\caption{Criterios de elegibilidad (PRISMA 2020, ítem 5).}
+\label{tab:prisma_criterios}
+\small
+\begin{tabular}{p{0.46\textwidth} p{0.46\textwidth}}
+\hline
+\textbf{Inclusión} & \textbf{Exclusión, con el motivo} \\
+\hline
+Publicado entre 2015 y 2026 &
+Detección visual de fuego o humo en imagen: es \emph{detección}, no predicción \\
+Revisado por pares, o preprint con código público &
+Cartografía \emph{a posteriori} de área quemada sin componente predictivo \\
+Predice ignición/ocurrencia o propagación &
+Simulación física determinista sin aprendizaje \\
+Emplea aprendizaje automático o profundo &
+Revisiones y \emph{surveys}: no cuentan como estudio, pero sí se explotan para
+búsqueda de citas \\
+Declara resolución espacial y temporal &
+Sin métrica cuantitativa, o escala de parcela \\
+Reporta al menos una métrica de discriminación o solape & \\
+Inglés o español & \\
+\hline
+\end{tabular}
+\end{table}
+
+El criterio de exclusión relativo a la detección visual delimita el ámbito: los trabajos
+que clasifican la presencia de fuego en una imagen resuelven otra tarea, con otras
+entradas y otras métricas. Los dos que se citan en la
+Sección~\ref{sct:Tipo_de_variable_dependiente} se mantienen como contexto de encuadre,
+fuera del ámbito de la revisión.
+
+\subsection{Fuentes de información y estrategia de búsqueda}
+
+Se consultaron tres fuentes con interfaz programática, elegidas porque devuelven
+recuentos reproducibles y exportables sin acceso institucional: \textbf{Semantic Scholar}
+(\texttt{/graph/v1/paper/search/bulk}), \textbf{arXiv} (\texttt{/api/query}) y
+\textbf{Crossref} (\texttt{/works}). La consulta se realizó el \textbf{28 de septiembre de
+2026}. Se añadieron búsqueda de citas hacia atrás sobre los trabajos incluidos y fuentes
+institucionales (EFFIS, MITECO, Copernicus, JRC).
+
+Se emplearon tres cadenas. La tercera es la que interroga directamente el resultado
+central del Capítulo~\ref{chp:resultados}:
+
+\begin{description}
+  \item[C1, general:] (\texttt{wildfire} $\vee$ \texttt{forest fire} $\vee$
+    \texttt{wildland fire}) $\wedge$ (\texttt{machine learning} $\vee$ \texttt{deep
+    learning} $\vee$ \texttt{neural network} $\vee$ \texttt{random forest} $\vee$
+    \texttt{XGBoost} $\vee$ \texttt{gradient boosting} $\vee$ \texttt{ConvLSTM} $\vee$
+    \texttt{transformer}) $\wedge$ (\texttt{prediction} $\vee$ \texttt{forecast} $\vee$
+    \texttt{susceptibility} $\vee$ \texttt{danger} $\vee$ \texttt{risk} $\vee$
+    \texttt{occurrence} $\vee$ \texttt{ignition} $\vee$ \texttt{spread} $\vee$
+    \texttt{propagation})
+  \item[C2, territorio:] (\texttt{wildfire} $\vee$ \texttt{forest fire}) $\wedge$
+    (\texttt{Spain} $\vee$ \texttt{Iberian} $\vee$ \texttt{Portugal} $\vee$
+    \texttt{Mediterranean}) $\wedge$ (\texttt{machine learning} $\vee$ \texttt{deep
+    learning})
+  \item[C3, profundo frente a tabular:] (\texttt{wildfire} $\vee$ \texttt{forest fire})
+    $\wedge$ (\texttt{deep learning} $\vee$ \texttt{ConvLSTM} $\vee$ \texttt{neural
+    network}) $\wedge$ (\texttt{baseline} $\vee$ \texttt{random forest} $\vee$
+    \texttt{gradient boosting} $\vee$ \texttt{tabular} $\vee$ \texttt{benchmark})
+\end{description}
+
+Las consultas literales enviadas a cada interfaz, con la sintaxis propia de cada una y
+los recuentos que devolvió, se recogen en el fichero \texttt{outputs/prisma\_revision.json}
+del repositorio, junto con las respuestas HTTP sin procesar.
+
+\subsection{Selección y resultado}
+
+El cribado se realizó en dos fases ---título y resumen, después texto completo--- y cada
+exclusión en texto completo se registró con su motivo. La
+Figura~\ref{fig:prisma_flujo} resume el proceso.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figuras/c1_prisma_flujo.pdf}
+    \caption{Diagrama de flujo PRISMA 2020. La columna derecha recoge los registros
+    identificados por métodos distintos de la búsqueda en bases, que es donde se sitúan
+    las referencias que el capítulo ya incorporaba.}
+    \label{fig:prisma_flujo}
+\end{figure}
+
+De los 1.953 registros únicos cribados, 40 cumplieron los criterios. Se comprobó además
+el estado editorial de los 60 registros con DOI en Crossref: uno de ellos estaba
+\textbf{retractado} y se reclasificó como excluido.
+
+La búsqueda se reejecutó el 30 de septiembre de 2026 con una \textbf{enmienda al
+protocolo} (ítem 24c), por la razón que se explica en la segunda limitación de la
+subsección siguiente. La cadena C1 se pidió particionada por año, lo que recupera 2.772
+registros de 2.772 declarados frente a los 1.000 de 2.771 de la ejecución original. De
+los 2.710 registros nuevos se incorporan \textbf{tres estudios} tras lectura de título y
+resumen, con lo que el total de incluidos pasa a \textbf{43}, y se conservan dos
+conjuntos de datos como fuente sin contarlos como estudio. La Figura~\ref{fig:prisma_flujo}
+documenta la búsqueda original; los recuentos de la enmienda se declaran por separado en
+el Anexo~\ref{anx:prisma} y en \texttt{outputs/prisma\_revision.json}.
+
+\subsection{Limitaciones de esta revisión}
+
+Se declaran cuatro, y las dos primeras son sustantivas.
+
+\textbf{Primera: no se consultaron Scopus ni Web of Science}, que requieren acceso
+institucional. Las fuentes empleadas cubren bien la literatura reciente de aprendizaje
+automático ---que es el ámbito de la pregunta--- pero es previsible que dejen fuera
+publicaciones en revistas de ecología y de gestión forestal con menor presencia en
+repositorios abiertos.
+
+\textbf{Segunda: las interfaces limitan el número de registros servidos por consulta, y
+ese límite introdujo un sesgo de recencia que se ha medido.} Las API declararon 3.729
+registros y sirvieron 2.456; la primera página se ordenó por número de citas. Como un
+trabajo acumula citas con el tiempo, ordenar por citas y truncar no sesga sólo hacia lo
+más citado: \textbf{excluye sistemáticamente lo más reciente}. La cadena C1 declaraba
+2.771 registros y sirvió 1.000, de modo que 1.771 nunca se cribaron; al reejecutarla
+particionada por año se comprobó que \textbf{1.058 de los no recuperados eran de
+2025--2026}. El efecto es material para la pregunta de esta revisión, porque parte de
+ella trata sobre qué métricas se reportan y esa discusión se ha movido precisamente en
+esos dos años.
+
+La enmienda corrige el tramo 2025--2026, que es donde el sesgo se concentra, pero
+\textbf{no cierra la revisión}: de los 237 registros nuevos que superan el filtro
+automático, 131 corresponden a 2018--2024 y no se han cribado, y 27 de los leídos quedan
+pendientes de texto completo. La revisión no se presenta como exhaustiva.
+
+\textbf{Tercera: un solo revisor.} PRISMA exige declarar cuántos revisores participaron,
+no que sean dos; siendo un Trabajo de Fin de Grado, el cribado lo realizó una sola
+persona, sin medida de concordancia entre revisores.
+
+\textbf{Cuarta: no existe protocolo registrado a priori.} PROSPERO solo admite revisiones
+del ámbito de la salud. El protocolo se fijó antes de ejecutar las búsquedas y se conserva
+en el repositorio, pero no está inscrito en ningún registro público.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Aplicación de la Inteligencia Artificial en la prevención de incendios forestales} \label{sct:ai_prevencion}
+
+Durante décadas, la evaluación del peligro de incendio forestal se ha basado en índices meteorológicos empíricos, como el \textit{Fire Weather Index} (FWI) del sistema canadiense, o sus adaptaciones europeas empleadas por EFFIS. Estos indicadores, aunque ampliamente utilizados por su simplicidad y robustez, presentan limitaciones notables: no incorporan información sobre la vegetación, la topografía ni la presión humana, y su resolución temporal y espacial suele ser insuficiente para la gestión operativa moderna \cite{bowman2020, abatzoglou2023}.
+
+El desarrollo de sistemas de \textbf{Inteligencia Artificial (IA)} ha transformado la manera en que se aborda la predicción y prevención de incendios. Desde finales del siglo XX se propusieron sistemas expertos para apoyar la toma de decisiones, pero fue a partir de la última década cuando el aumento de la capacidad computacional y la disponibilidad de datos satelitales masivos permitió una transición hacia enfoques \textit{data-driven} \cite{datadriven2023, kondylatos2022}. Estos modelos no buscan simular explícitamente la física del fuego, sino aprender patrones complejos a partir de grandes volúmenes de datos observacionales.
+
+En la actualidad, los métodos basados en \textbf{Machine Learning} (ML) y \textbf{Deep Learning} (DL) se han consolidado como herramientas clave en la evaluación del riesgo de incendio forestal. Algoritmos como \textit{Random Forest} y \textit{XGBoost} han demostrado su eficacia para integrar múltiples variables meteorológicas, topográficas y antrópicas, generando predicciones probabilísticas con alto valor explicativo \cite{oliveira2012, cilli2022}. Sin embargo, estos modelos carecen de una representación explícita de la dinámica temporal del fuego.
+
+Para superar esta limitación, los enfoques recientes incorporan arquitecturas \textbf{espaciotemporales}, en particular redes neuronales convolucionales y recurrentes (CNN, LSTM, ConvLSTM). En \cite{kondylatos2022}, por ejemplo, se implementó una arquitectura híbrida para el Mediterráneo oriental que combina capas convolucionales para capturar dependencias espaciales y redes LSTM para modelar la evolución temporal diaria del peligro. Resultados similares se han obtenido en estudios posteriores, como los de \cite{becker2026} y \cite{loan2022}, que reportan mejoras significativas en la predicción diaria de ignición y propagación al incorporar secuencias multivariadas de varios días.
+
+Una ventaja fundamental de estos modelos es su capacidad para integrar fuentes de datos heterogéneas —desde reanálisis climáticos (ERA5-Land) hasta índices de vegetación (MODIS NDVI), modelos digitales de elevación (Copernicus DEM) y variables socioeconómicas— dentro de un mismo marco de aprendizaje. Esta integración multifuente permite capturar la interacción entre clima, relieve, vegetación y actividad humana, elementos esenciales para entender la ocurrencia y severidad de los incendios en regiones mediterráneas \cite{richards2022, cilli2022}.
+
+No obstante, la aplicación de la IA en este ámbito continúa enfrentando varios desafíos: el desbalance extremo entre eventos de fuego y no-fuego, la escasez de bases de datos de alta resolución temporal, y la necesidad de garantizar interpretabilidad y generalización a distintas regiones geográficas \cite{jain2022, gnneuropa2024}. Estas limitaciones han impulsado la búsqueda de modelos híbridos que combinen la capacidad predictiva del \textit{Deep Learning} con la transparencia y robustez estadística de métodos más clásicos.
+
+La progresiva adopción de estas arquitecturas en el estudio de incendios forestales ha permitido pasar de modelos puramente empíricos a sistemas predictivos dinámicos, capaces de aprender directamente de cubos de datos multianuales y multifuente.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Metodología común en los estudios recientes} \label{sct:metodologia_comun}
+
+Los trabajos recientes que abordan la predicción preventiva del riesgo de incendio convergen en un esquema metodológico compartido, independientemente del algoritmo concreto utilizado. En términos generales, el proceso contempla: (i) la discretización del territorio en una malla regular; (ii) la incorporación explícita de la dimensión temporal para construir \textit{cubos espacio--temporales}; (iii) la integración multifuente de variables ambientales y antrópicas armonizadas en la misma rejilla; (iv) la definición operativa de etiquetas (\emph{ignición}/\emph{no ignición} o métricas de peligrosidad) con reglas reproducibles; y (v) la validación con particiones temporales que evitan fugas de información entre entrenamiento y prueba.
+
+\paragraph{Discretización espacial y cubos espacio--temporales.}
+La práctica estándar es amallar el territorio en celdas regulares ($0{,}5$--$10$~km), de modo que cada celda sea una instancia espacial sobre la que se agregan observaciones diarias u horarias. En contextos mediterráneos, varios trabajos armonizan todas las fuentes a $\approx1~\text{km}$ y $\approx1~\text{día}$ para compatibilizar reanálisis meteorológicos, teledetección y capas estáticas. Entre los recursos más citados, \emph{Mesogeos} publica un \textit{datacube} para el Mediterráneo (2006--2022) en una rejilla de $1~\text{km}\times1~\text{día}$ integrando meteorología, vegetación y factores humanos; se emplea como base para comparar modelos ML/DL y para tareas de \emph{benchmarking} reproducible \cite{mesogeos2023}. En la misma línea, estudios operativos de peligro diario en el Mediterráneo oriental emplean una malla $1~\text{km}$ y secuencias diarias para predecir el peligro del día siguiente \cite{kondylatos2022}. A otra escala temporal, \emph{SeasFire} agrega clima, vegetación e índices oceánicos con énfasis en predicción estacional, manteniendo el enfoque multifuente y la estructuración espaciotemporal \cite{michail2024}.
+
+% NOTA: el equivalente espanyol de Mesogeos es IberFire, que es justamente el
+% datacubo que usa este trabajo. Conviene citarlo aqui tambien, no solo en la
+% introduccion, porque en esta seccion es donde toca compararlo con Mesogeos y
+% SeasFire.
+El equivalente para el caso español es \textbf{IberFire} \cite{erzibengoa2025}, publicado en 2025 con la misma filosofía de rejilla de $1~\text{km}\times1~\text{día}$ y cobertura multifuente, restringido a la España peninsular y las Islas Baleares. Es el conjunto de datos sobre el que se construye este trabajo.
+
+La Figura~\ref{fig:grid_celdas} ilustra esa discretización sobre un territorio concreto.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figuras/celdas.png}
+    \caption{Rejilla de $1~\text{km}\times1~\text{km}$ sobre el País Vasco. Elaboración propia.}
+    \label{fig:grid_celdas}
+\end{figure}
+
+\paragraph{Definición de etiquetas y formulación del problema.}
+Existen dos formulaciones principales: (a) \textbf{clasificación binaria} \emph{fuego/no fuego} por celda--día (con umbrales de área mínima para filtrar igniciones pequeñas y reducir ruido de etiquetado), y (b) \textbf{regresión/probabilidad de peligro}, donde la variable dependiente es una probabilidad o un índice continuo de peligro. En la clasificación binaria, es frecuente exigir una superficie quemada mínima (p.\,ej., $>30$~ha) para considerar positiva una celda--día y minimizar falsos positivos ligados a focos efímeros. En peligro continuo, se entrena contra etiquetas derivadas (p.\,ej., peligro observado, FRP agregado o probabilidad de quemado) manteniendo la granularidad diaria \cite{kondylatos2022, kondylatos2025}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Tipo de variable dependiente}
+\label{sct:Tipo_de_variable_dependiente}
+
+Una vez que se conocen qué representan las instancias de los conjuntos de datos en el contexto de la predicción de incendios forestales, es necesario analizar qué tipo de problema se formula en la literatura reciente. La mayoría de los trabajos revisados plantean el estudio como un problema de \textbf{aprendizaje supervisado}, en el que a cada celda o cubo espacio--temporal se le asocia un valor que describe su estado. En general, la variable dependiente se define de manera dicotómica o continua según el objetivo del modelo.
+
+En la mayoría de los casos, el problema se formula como una \textbf{clasificación binaria}, donde cada celda toma valores discretos para indicar la existencia de fuego o no, normalmente $0$ para ``no--fuego'' y $1$ para ``fuego''. Este enfoque permite estimar la probabilidad de ignición diaria en función de variables meteorológicas, topográficas, de vegetación y de influencia humana. Trabajos recientes como los de \cite{kondylatos2022} y \cite{michail2024} utilizan cubos espacio--temporales de resolución $1~\text{km} \times 1~\text{día}$, aplicando modelos Random Forest, XGBoost, LSTM y ConvLSTM. En estos estudios, la probabilidad de pertenencia a la clase positiva ($P(y=1)$) se interpreta como un índice continuo de riesgo de incendio forestal, siendo esta formulación la más común en los sistemas operativos modernos de predicción de peligro. En algunos casos, las predicciones probabilísticas se discretizan posteriormente en categorías de riesgo (bajo, medio, alto, extremo), siguiendo la metodología de Alonso--Betanzos y col. (2002) \cite{alonso2002}, quienes dividieron la salida de una red neuronal en cuatro clases de riesgo según los intervalos de probabilidad.
+
+Sin embargo, no todos los trabajos formulan el problema como clasificación. Algunos autores proponen enfoques de \textbf{regresión continua}, donde la variable dependiente representa una magnitud física del incendio, como el área afectada o la intensidad. Oliveira y col. (2012) \cite{oliveira2012} modelaron la densidad de fuegos en Europa mediante regresión multivariante, mientras que Cortez y Morais (2007) \cite{cortez2007} emplearon redes neuronales para predecir el área quemada una vez iniciado el incendio. Más recientemente, Liz-López y col. \cite{lizlopez2023} proponen en \emph{Spain on Fire} el modelo \emph{Wildfire Assessment Model} (WAM), que mediante una arquitectura convolucional de tipo residual sobre variables atmosféricas e índices de verdor estima el área quemada esperada, los recursos necesarios y los tiempos de control y extinción, aplicándolo a Castilla y León y Andalucía. Estos enfoques, aunque orientados al análisis post--evento, demuestran el potencial de la regresión espacio--temporal para cuantificar la severidad del fuego.
+
+Paralelamente, una parte de la literatura aborda la \textbf{propagación del incendio} como un problema de predicción secuencial. En estos casos, la variable dependiente describe la expansión del frente de fuego o la superficie afectada en el siguiente paso temporal. \cite{cnnbilstm2024} proponen una arquitectura híbrida \emph{CNN--BiLSTM} que predice la expansión diaria de incendios en Australia, integrando variables de temperatura, humedad, NDVI, viento y pendiente. Este tipo de modelos combina dependencias espaciales y temporales, y constituye el estado del arte en la simulación de la propagación del fuego a escala diaria.
+
+Por último, también existen trabajos centrados en la \textbf{detección visual de incendios}, donde la variable dependiente corresponde a la presencia o ausencia de fuego activo en una imagen. En este caso, se utilizan redes convolucionales (CNN) aplicadas a imágenes satelitales o terrestres. Ejemplos de ello son los trabajos de \cite{khan2020} y \cite{wengu2025}, que emplean arquitecturas VGG, ResNet e Inception sobre datos MODIS y VIIRS, alcanzando precisiones superiores al 97\,\%. Aunque estos modelos no predicen el riesgo de ignición ni la propagación, resultan esenciales para la calibración de datos y la validación de modelos en tiempo casi real.
+
+En conjunto, la literatura coincide en que la \textbf{clasificación binaria supervisada} sigue siendo la formulación dominante para la predicción preventiva del riesgo de incendio forestal, mientras que la \textbf{regresión espacio--temporal} y los enfoques híbridos se consolidan como herramientas clave para modelar la propagación y la severidad del fuego una vez iniciado.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Definición del riesgo de incendio forestal}
+\label{sct:definicion_riesgo}
+
+Aunque ya hayamos definido el problema como uno de clasificación binaria, resulta interesante analizar cómo distintos autores formulan la variable de riesgo en la literatura reciente. Un ejemplo representativo es el trabajo de Prapas, Kondylatos y colaboradores \cite{kondylatos2022}, donde los autores no tratan de predecir la aparición exacta de un fuego, sino el riesgo de que, en caso de iniciarse, el incendio sea de gran magnitud. Esta elección metodológica se debe a que predecir el momento o punto exacto de ignición es prácticamente imposible debido a la aleatoriedad del fenómeno, mientras que estimar las condiciones bajo las cuales un incendio puede convertirse en grande resulta más realista y operativo.
+
+En su estudio, los autores definen como instancias positivas (``fuego'') únicamente aquellos incendios que superan las 30 hectáreas de superficie quemada. De este modo, el modelo aprende a reconocer las condiciones meteorológicas, topográficas y de vegetación que favorecen la aparición de incendios de gran extensión. Cuanto mayor sea un incendio, más celdas espaciales cubrirá, generando un mayor número de instancias etiquetadas como ``fuego'' (véase la Figura~\ref{fig:ha_quemadas}). Este planteamiento refuerza la idea de que no todas las igniciones tienen el mismo impacto ni deben tener el mismo peso en el conjunto de entrenamiento.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figuras/Comparacion.png}
+    \caption{Ejemplo de cantidad de hectáreas quemadas y su traducción a celdas etiquetadas. Elaboración propia.}
+    \label{fig:ha_quemadas}
+\end{figure}
+
+Esta metodología resulta especialmente lógica en contextos mediterráneos, donde los incendios de gran tamaño concentran la mayor parte de la superficie quemada anual y suponen la principal amenaza ambiental y socioeconómica. Por tanto, el riesgo de incendio no se entiende únicamente como la probabilidad de ignición, sino como la probabilidad de que un incendio se desarrolle hasta alcanzar una magnitud considerable. Este enfoque permite asignar un riesgo mayor a aquellas condiciones ambientales que históricamente han favorecido la propagación de incendios extensos, en lugar de centrarse en igniciones aisladas o de baja intensidad.
+
+Además de los modelos de clasificación de ignición, una línea de investigación emergente se centra en la propagación dinámica del fuego, tratando de modelar cómo evoluciona el frente en función de las condiciones ambientales. Estos enfoques utilizan secuencias espacio--temporales para estimar la probabilidad de expansión por celda o píxel, combinando información de viento, humedad del combustible, pendiente y continuidad vegetal. Estudios recientes basados en arquitecturas ConvLSTM y U--Net \cite{khennou2023, cnnbilstm2024} reproducen la tasa de avance del fuego observada con errores menores al 10\,\%, mientras que otros, como \cite{richards2022}, analizan los factores climáticos que explican los eventos de propagación extrema. Estas contribuciones complementan la predicción de ignición, proporcionando una visión integral que cubre tanto la ocurrencia inicial del incendio como su evolución posterior.
+
+En conclusión, la definición de riesgo adoptada en los estudios recientes se orienta a la identificación de situaciones propicias para incendios de gran impacto, lo que permite entrenar modelos más estables y útiles para la prevención y planificación estratégica.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Desbalanceo de datos}
+\label{sct:Desbalanceo_de_datos}
+
+El uso de cubos espacio--temporales como instancias genera de forma inherente un problema de \textbf{desbalanceo extremo de clases}. En la mayoría de los días y ubicaciones del territorio no se registran incendios, lo que produce una enorme desproporción entre las clases ``fuego'' y ``no--fuego''. Este desequilibrio puede alcanzar ratios de $1{:}100\,000$, como se observa en el estudio de \cite{kondylatos2022}, donde se analizan más de 360.000 celdas diarias durante once años (sólo en la temporada de incendios), alcanzando un total de 830 millones de instancias. De ellas, apenas una fracción corresponde a incendios activos. Este tipo de distribución provoca que un clasificador sin corrección tienda a ser un modelo trivial, que predice siempre la clase mayoritaria (``no--fuego'') con aparente alta exactitud pero nula utilidad operativa.
+
+Para mitigar este efecto, los trabajos del estado del arte adoptan distintas estrategias de \textbf{re--muestreo}. Una práctica común es el \textbf{submuestreo de la clase mayoritaria}, es decir, reducir deliberadamente el número de instancias ``no--fuego'' en el conjunto de entrenamiento hasta lograr una proporción más equilibrada. Esta metodología se emplea, por ejemplo, en \cite{alonso2002}, donde las instancias ``no--fuego'' se generan aleatoriamente en el espacio y en el tiempo hasta igualar en número a las de ``fuego'', manteniendo dicha proporción en los conjuntos de entrenamiento y prueba. Del mismo modo, \cite{kondylatos2022} generan dos instancias de ``no--fuego'' por cada ``fuego'', conservando la distribución espacial de los tipos de terreno para evitar sesgos geográficos.
+
+Otros autores optan por técnicas de \textbf{sobre--muestreo de la clase minoritaria}. En \cite{michail2024} se emplea el algoritmo \emph{Synthetic Minority Oversampling Technique} (SMOTE) para aumentar de forma sintética las instancias de ``fuego'', aunque sin especificar la proporción final entre clases. Este enfoque intenta preservar la información de la clase minoritaria evitando la pérdida de muestras de la clase mayoritaria. Sin embargo, puede introducir correlaciones artificiales si no se aplica con precaución.
+
+Más recientemente, estudios centrados en el contexto mediterráneo, como \cite{huot2022} y \cite{lizlopez2023}, recomiendan mantener el desbalance en el conjunto de prueba y sólo equilibrar los datos durante el entrenamiento. De esta forma se evita sobreestimar el rendimiento del modelo en escenarios reales, donde la incidencia de incendios es extremadamente baja. En este sentido, la validación cruzada por series temporales con proporciones controladas de ``no--fuego'', como la utilizada por \cite{kondylatos2022}, constituye una práctica óptima: un conjunto de entrenamiento balanceado, uno de validación con una proporción intermedia (por ejemplo, diez veces menos instancias de ``no--fuego'' que la distribución real) y un conjunto de prueba que conserva la distribución original.
+
+Por último, algunos trabajos recientes comienzan a incorporar \textbf{pérdidas ponderadas} (\emph{class-weighted loss}) en modelos de aprendizaje profundo, ajustando la función de pérdida para penalizar más los errores sobre la clase minoritaria. Este enfoque permite mantener toda la información sin necesidad de alterar la distribución de los datos. En conjunto, estas estrategias buscan equilibrar la representatividad de las clases sin comprometer la fidelidad estadística del problema, garantizando una evaluación más realista y útil para la predicción operacional del riesgo de incendio forestal.
+
+% NOTA: en tu borrador atribuias las perdidas ponderadas al "proyecto FEUGOS (2024)",
+% sin cita. No he podido verificar ese proyecto, asi que he quitado la atribucion
+% y dejado la tecnica, que si es estandar. Si tienes la referencia, reponla.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Bases de datos utilizadas}
+\label{sct:bases_datos}
+
+Uno de los aspectos más determinantes en la predicción del riesgo de incendios forestales es la calidad y diversidad de los datos empleados para entrenar los modelos. En la literatura, la mayoría de los trabajos combinan información meteorológica, de vegetación, topográfica y de uso del suelo, mientras que otros incorporan además variables de carácter humano o socioeconómico. A continuación, se describen las bases de datos más empleadas en el estado del arte y su papel dentro de los modelos predictivos.
+
+\paragraph{Variables meteorológicas.}
+Las variables climáticas son las más utilizadas en prácticamente todos los estudios, dado su papel determinante en la ignición y propagación del fuego. Entre las más comunes se encuentran la temperatura del aire, la humedad relativa, la velocidad y dirección del viento, la precipitación acumulada y la evapotranspiración. La fuente más extendida es \textbf{ERA5-Land} \cite{era5land}, un reanálisis global de alta resolución (9~km y resolución horaria) desarrollado por el \emph{Copernicus Climate Data Store}, que cubre el periodo 1950--presente. Este conjunto de datos es empleado en numerosos estudios sobre el Mediterráneo y Europa \cite{kondylatos2022, mesogeos2023, lizlopez2023}, al ofrecer una base homogénea y continua de variables meteorológicas. En otras regiones se utilizan bases equivalentes de carácter nacional, como las empleadas en los estudios sobre Asia oriental \cite{chinaocc2022}.
+
+\paragraph{Variables de vegetación.}
+El estado de la vegetación influye directamente en la disponibilidad de combustible y la humedad del terreno. Los índices derivados de teledetección más empleados son el \textbf{NDVI} (\textit{Normalized Difference Vegetation Index}), el \textbf{EVI} (\textit{Enhanced Vegetation Index}), el \textbf{LST} (\textit{Land Surface Temperature}), el \textbf{LAI} (\textit{Leaf Area Index}) y el \textbf{FPAR} (\textit{Fraction of Photosynthetically Active Radiation}). Todos ellos se obtienen a partir de sensores como \textbf{MODIS} (\emph{Moderate Resolution Imaging Spectroradiometer}) de la NASA, disponibles a resoluciones espaciales de 250--1000~m y temporales de 8~días. Trabajos recientes como \cite{kondylatos2022} y \cite{lizlopez2023} integran estos productos con reanálisis climáticos diarios, interpolando o agregando las observaciones a la resolución temporal del modelo. % REVISAR (29/09/2026): la cita que sostenia esta frase (moreno2023) tenia un DOI
+% inexistente y la busqueda PRISMA no encontro entre los 40 trabajos verificados
+% ninguno que documente el uso de NDWI. Opciones: (a) borrar la frase, que no es
+% esencial; (b) buscar una fuente concreta para el NDWI. NO se le ha puesto una
+% cita de relleno a proposito.
+En algunos casos se añaden índices adicionales como el \textbf{NDWI} (\textit{Normalized Difference Water Index}), indicador de la humedad superficial.
+
+\paragraph{Uso del suelo y cobertura terrestre.}
+Para representar las características estructurales del paisaje, es común el uso de la base de datos \textbf{Corine Land Cover} (CLC) \cite{corine2018}, un producto de Copernicus que clasifica el territorio europeo en 44 clases de ocupación del suelo a 100~m de resolución (véase la Figura~\ref{fig:corine}). Este conjunto de datos es empleado en numerosos estudios sobre Europa \cite{oliveira2012, cilli2022, kondylatos2022}, y permite derivar variables como la proporción de superficie forestal, cultivos, áreas urbanas o matorral, todas ellas estrechamente relacionadas con la susceptibilidad al fuego.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figuras/landcover_copernicus.png}
+    \caption{Ejemplo de la base de datos \textbf{Corine Land Cover} (2018), que clasifica Europa en 44 tipos de ocupación del suelo a 100~m de resolución. Fuente: Copernicus~\cite{corine2018}.}
+    \label{fig:corine}
+\end{figure}
+
+\paragraph{Topografía y relieve.}
+Las variables topográficas derivadas de los \textbf{Modelos Digitales de Elevación} (DEM) permiten calcular la altitud, pendiente, orientación y rugosidad del terreno, factores que influyen significativamente en la propagación del fuego. Los estudios europeos emplean comúnmente el \textbf{Copernicus EU-DEM} \cite{eudem2021} con resolución de 30~m, mientras que en otras regiones se recurre a modelos como el \emph{USGS SRTM} o el \emph{ASTER GDEM}. Estas capas estáticas se reproyectan y agregan a la resolución espacial del cubo de datos (normalmente 1~km).
+
+\paragraph{Factores humanos y socioeconómicos.}
+La integración de variables antrópicas es una tendencia creciente en la literatura reciente, especialmente en regiones donde la mayoría de incendios tienen origen humano. Algunos estudios incluyen la \textbf{densidad de población} (obtenida de \textbf{WorldPop} o \textbf{Global Human Settlement Layer}), la \textbf{densidad de carreteras} y la \textbf{proximidad a infraestructuras}, derivadas de \textbf{OpenStreetMap} \cite{osm2023}. Otros, como \cite{lizlopez2023}, añaden indicadores de abandono rural, superficie agrícola activa o actividad económica local. En el ámbito europeo, estos factores se combinan con variables climáticas y de vegetación para construir modelos híbridos que explican mejor la distribución espacial del riesgo.
+
+En resumen, los trabajos más recientes coinciden en que el rendimiento de los modelos predictivos depende directamente de la integración multifuente de datos. Los \textbf{reanálisis climáticos}, los \textbf{índices satelitales de vegetación}, las \textbf{capas topográficas de alta resolución} y los \textbf{factores humanos} forman la base común de los conjuntos de datos utilizados para la predicción del riesgo de incendio forestal.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Métodos de validación}
+\label{sct:metodos_validacion}
+
+Una vez definidos los conjuntos de datos y las variables, resulta esencial determinar cómo evaluar correctamente la capacidad predictiva de los modelos. En los problemas espaciotemporales como la predicción del riesgo de incendios forestales, la elección del método de validación es crítica, ya que influye directamente en la fiabilidad de los resultados y en la posibilidad de generalizar el modelo a nuevos escenarios.
+
+El método más habitual en aprendizaje automático consiste en dividir el conjunto de datos de forma aleatoria en subconjuntos de entrenamiento, validación y prueba. Sin embargo, este enfoque puede ser inapropiado en contextos espacio--temporales, ya que distintos registros de un mismo incendio podrían aparecer simultáneamente en entrenamiento y prueba. Por ejemplo, un incendio de 500~ha puede generar varias celdas o instancias de ``fuego''; si se realiza una partición aleatoria del 20\,\% para test, parte de esas celdas podrían estar en entrenamiento y parte en prueba, generando una fuga de información (\emph{data leakage}) que sobreestima el rendimiento del modelo.
+
+Para evitar este problema, los trabajos recientes aplican esquemas de \textbf{validación temporal o por series temporales}, donde se respeta la secuencia cronológica de los datos. En los estudios de \cite{kondylatos2022} y \cite{michail2024}, por ejemplo, se entrena el modelo con los años 2009--2018, se valida con 2019 y se prueba con 2020. Este esquema refleja fielmente la situación operativa real: el modelo se entrena con información pasada para predecir condiciones futuras. De forma similar, \cite{lizlopez2023} emplean validación temporal escalonada, entrenando con ventanas progresivamente mayores (2008--2018, 2008--2019, 2008--2020, etc.), con el objetivo de evaluar la estabilidad del modelo en el tiempo.
+
+Otra aproximación propuesta por \cite{kondylatos2022} consiste en una \textbf{validación cruzada adaptada al tiempo}, en la que los datos se dividen en $k$ particiones manteniendo la independencia temporal entre días o eventos. En cada iteración, se amplía el conjunto de entrenamiento incorporando nuevos años y se valida con el siguiente año cronológico, tal y como se muestra en la Figura~\ref{fig:val_tseries}. Este procedimiento, conocido como \textit{Time Series Cross Validation}, permite estimar la capacidad del modelo para adaptarse a la evolución de las condiciones climáticas a lo largo de distintos años.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.6\textwidth]{figuras/d2_validacion_temporal.pdf}
+    \caption{Esquema de validación cruzada progresiva para series temporales, habitual en la predicción de incendios forestales. Cada pliegue entrena con los años anteriores, ajusta el umbral sobre el año siguiente y evalúa sobre el posterior, de modo que el conjunto de prueba queda siempre por delante en el tiempo. Los años mostrados corresponden a la configuración de este trabajo. Elaboración propia.}
+    \label{fig:val_tseries}
+\end{figure}
+
+Además de la validación temporal, algunos autores proponen esquemas complementarios de \textbf{validación espacial} o \textbf{cross--regional}, en los que se reserva una región geográfica completa (por ejemplo, una comunidad autónoma o provincia) para evaluar la generalización espacial del modelo. Este tipo de validación es útil para analizar si el modelo mantiene su rendimiento cuando se aplica en zonas con condiciones ambientales distintas a las del entrenamiento \cite{gnneuropa2024, cilli2022}.
+
+En resumen, los estudios más recientes coinciden en que las estrategias de validación deben preservar la independencia temporal y espacial entre los conjuntos de datos, evitando fugas de información y reflejando un uso operativo real. Por ello, los métodos de validación de series temporales y, en menor medida, los esquemas espaciales, son los más adecuados para evaluar la robustez y transferibilidad de los modelos predictivos de incendios forestales.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Modelos utilizados}
+\label{sct:modelos_utilizados}
+
+Una vez analizados los métodos de estructuración de datos y validación, resulta esencial revisar los enfoques de modelado predictivo empleados en la literatura reciente. En la última década, el campo de la predicción de incendios forestales ha evolucionado desde modelos clásicos de \textit{Machine Learning} hacia arquitecturas profundas y, más recientemente, hacia modelos espaciotemporales y \textit{foundation models} preentrenados.
+
+\paragraph{Modelos clásicos supervisados.}
+Los primeros enfoques utilizaron algoritmos de aprendizaje supervisado tradicionales como la \textbf{Regresión Logística}, \textbf{Árboles de Decisión}, \textbf{Random Forest} (RF) y \textbf{XGBoost}. Estos métodos se aplican sobre conjuntos de datos tabulares donde cada instancia corresponde a una celda espacio-temporal y las variables representan condiciones meteorológicas, topográficas o antrópicas.
+Su éxito radica en su capacidad para manejar datos heterogéneos y ofrecer interpretabilidad mediante la importancia de variables. Por ejemplo, \cite{chinaocc2022} y \cite{centralspain2016} obtienen resultados sólidos a escala regional con RF, mostrando que este algoritmo sigue siendo competitivo frente a modelos más complejos cuando los datos están bien balanceados y las relaciones no lineales son moderadas.
+
+\paragraph{Modelos basados en redes neuronales profundas.}
+El auge del \textit{Deep Learning} permitió introducir arquitecturas capaces de aprender dependencias no lineales entre variables espaciales y temporales. Entre los más utilizados destacan las \textbf{Redes Neuronales Convolucionales} (CNN) para la extracción de contexto espacial, las \textbf{Long Short-Term Memory} (LSTM) para dependencias temporales, y las combinaciones \textbf{ConvLSTM} o \textbf{CNN--BiLSTM}, que integran ambas dimensiones.
+En \cite{kondylatos2022} se demuestra que las ConvLSTM superan a los índices meteorológicos tradicionales y a los modelos basados en árboles al capturar la dinámica diaria de sequedad, viento y vegetación. De igual forma, el trabajo de \cite{cnnbilstm2024} emplea un modelo CNN--BiLSTM para predecir la propagación del fuego con alta precisión espacial, confirmando la utilidad de las arquitecturas híbridas para representar procesos espaciotemporales complejos.
+
+\paragraph{Modelos emergentes y enfoques avanzados.}
+En los últimos años han aparecido modelos más sofisticados capaces de incorporar interacciones globales y física del fuego. Los \textbf{Spatio--Temporal Transformers} (ST--Transformers) emplean mecanismos de autoatención para modelar relaciones de largo alcance en el espacio y en el tiempo, logrando mejoras significativas en tareas de predicción ambiental \cite{becker2026}. Los \textit{foundation models} preentrenados sobre datos climáticos globales representan una nueva generación de modelos que pueden adaptarse mediante \textit{fine-tuning} a problemas regionales como la predicción de incendios.
+En paralelo, las \textbf{Graph Neural Networks} (GNN) se han aplicado para representar la continuidad espacial entre celdas adyacentes mediante grafos de vecindad, mientras que los enfoques \textbf{Physics-Informed Neural Networks} (PINN) integran ecuaciones de propagación (como el modelo de Rothermel) dentro del entrenamiento, mejorando la coherencia física de las predicciones \cite{gnneuropa2024, causalgnn2024, physalign2026}.
+
+Específicamente en propagación a un día, dos trabajos de 2025--2026 acotan qué estrategias funcionan. \cite{wsts2025} comparan un número amplio de estrategias de modelado en condiciones controladas sobre un mismo \emph{benchmark} público y concluyen que \textbf{los modelos con entrada de serie temporal obtienen sistemáticamente la mejor exactitud} frente a los que usan un único día previo, lo que respalda la elección de una ventana temporal en lugar de una instantánea. Por su parte, \cite{modularaudit2026} evalúan tres mecanismos modulares sobre cinco arquitecturas base ---sesgos de atención condicionados por viento y pendiente, corrección de la salida mediante recuperación de episodios históricos similares, y \emph{gating} de doble flujo condicionado al estado del fuego--- promediando tres semillas por configuración. Su planteamiento es relevante por partida doble: por los mecanismos en sí, y porque \textbf{reportan la media de varias semillas en lugar de una única ejecución}, práctica poco extendida en esta literatura y necesaria para distinguir una mejora real del ruido de inicialización.
+
+% NOTA: en tu borrador citabas "ClimaX (Meta, 2023)", "EarthFormer (NVIDIA, 2023)"
+% y "Prithvi (NASA, 2024)" sin \cite y con atribuciones que NO son correctas:
+% ClimaX es de Microsoft (no Meta), Earthformer es de Amazon Research (no NVIDIA)
+% y Prithvi es de NASA + IBM. He generalizado la frase para no afirmar autorias
+% equivocadas. Si quieres nombrarlos, verifica autoria y anyade las citas.
+
+\paragraph{Síntesis comparativa.}
+La tendencia actual muestra una transición progresiva desde los modelos tabulares hacia arquitecturas espaciotemporales y multimodales. Los modelos basados en árboles continúan siendo una referencia por su robustez e interpretabilidad, mientras que las ConvLSTM y CNN--BiLSTM representan el estándar actual en predicción espaciotemporal. Finalmente, los ST--Transformers y PINN emergen como líneas de investigación prometedoras que combinan generalización, escalabilidad y fundamentos físicos, abriendo la puerta a sistemas predictivos globales e integrables con observaciones satelitales en tiempo casi real.
+
+La Figura~\ref{fig:estructura_datos} compara la forma que adoptan los datos según el tipo de algoritmo, que es lo que determina qué contexto puede aprovechar cada familia de modelos.
+
+% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
+% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
+% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
+% salio, es mas seguro rehacerla que dejarla sin atribuir.
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.6\textwidth]{figuras/CNN2.png}
+    \caption{Estructura de los datos empleados en los distintos algoritmos.}
+    \label{fig:estructura_datos}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Esta seccion recoge la parte de tu borrador "Medidas para calcular la
+% efectividad del modelo" que si es estado del arte: QUE metrica usa cada
+% trabajo. Las definiciones formales estan en el Marco Teorico.
+% Tu borrador se quedo cortado en la primera frase de esta seccion; el resto
+% lo he redactado yo. Revisalo.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Métricas empleadas en la literatura}
+\label{sct:metricas_literatura}
+
+En problemas de clasificación binaria extremadamente desbalanceada, con proporciones cercanas a $1{:}10^{5}$, la elección de la métrica de evaluación condiciona por completo la interpretación de los resultados. La literatura reciente ha ido convergiendo en un conjunto de prácticas al respecto.
+
+Existe un consenso amplio en \textbf{descartar la exactitud} como medida de rendimiento, por las razones expuestas en la Sección~\ref{sct:metricas_teoria}. El \textbf{AUROC} continúa siendo la métrica más reportada, por tradición y comparabilidad entre trabajos, pero varios autores advierten de su carácter optimista cuando la prevalencia es muy baja \cite{jain2022, huot2022}. Por ello, los trabajos más cuidadosos acompañan el AUROC del \textbf{AUPRC}, que no depende del recuento de verdaderos negativos y cuya línea base es la prevalencia del propio conjunto evaluado.
+
+En los estudios de peligro diario es habitual reportar además \textbf{sensibilidad} y \textbf{especificidad} a un umbral de operación concreto, con el fin de traducir el rendimiento estadístico a una consecuencia operativa: cuántos incendios se detectan y a costa de cuántas falsas alarmas \cite{kondylatos2022}. Algunos trabajos discretizan la salida en categorías de peligro y evalúan mediante matrices de confusión multiclase \cite{alonso2002}.
+
+En las tareas de propagación, la métrica dominante es el \textbf{IoU} o índice de Jaccard sobre la máscara predicha \cite{khennou2023, cnnbilstm2024}, por analogía con la segmentación semántica en visión por computador. Su uso exige precaución: al calcularse sobre máscaras binarizadas, depende del umbral, y su valor medio puede quedar dominado por muestras sin fuego, tal y como se detalla en la Sección~\ref{sct:metricas_teoria}.
+
+Esa precaución ha dejado de ser una advertencia teórica. Un trabajo reciente \cite{wildfirespreadbench2026} compara cinco arquitecturas discriminativas y una generativa sobre un mismo conjunto de propagación a un día con una tubería de evaluación compartida, y encuentra que \textbf{la ordenación de los modelos cambia según se mida con precisión media (AP) o con métricas dependientes del umbral}. El modelo con mejor AP marcaba entre cuatro y cinco veces el área realmente quemada y quedaba quinto de seis en F1 e IoU; el más volcado al recall marcaba entre dieciséis y veintitrés veces. Los modelos cuyas predicciones resultaban más utilizables tenían valores de AP entre veinticuatro y treinta y siete puntos inferiores. Los autores concluyen que el AP, por sí solo, no distingue entre tres perfiles de predicción —sobrepredicción, equilibrio y subpredicción— que tienen consecuencias operativas opuestas.
+
+La implicación metodológica es que \textbf{ninguna métrica escalar basta} para esta tarea: una comparación honesta exige reportar el área bajo la curva de precisión--exhaustividad junto con el punto de operación efectivamente elegido y el área que ese punto marca. Es la práctica que adopta el Capítulo de Resultados de este trabajo.
+
+Un segundo resultado del mismo trabajo acota lo que cabe esperar de enriquecer la entrada: \textbf{ampliar los canales de entrada de siete a veintitrés modificó el AP en 0,03 de media}. Conviene tenerlo presente al interpretar cualquier ablación de variables en esta tarea.
+
+Finalmente, la \textbf{calibración} de las probabilidades recibe mucha menos atención de la que su relevancia operativa justificaría. La mayoría de los trabajos revisados reportan métricas de discriminación —AUROC, AUPRC— pero no curvas de fiabilidad ni \textit{Brier score}, de modo que sus salidas ordenan correctamente el riesgo sin que su valor numérico sea interpretable como probabilidad. Esta carencia es relevante para cualquier sistema destinado a apoyar decisiones de asignación de recursos.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SECCION NUEVA, redactada por mi. No estaba en tu borrador.
+%
+% La guia del tutor pide de forma explicita "comparandolo con desarrollos o
+% productos parecidos". Tu borrador comparaba estudios academicos entre si, pero
+% no comparaba nada con PIRA ni incluia productos operativos.
+%
+% IMPORTANTE: los tres sistemas espanyoles (Atalaya, Vigia, Torre Vigia) los he
+% caracterizado a partir de sus paginas publicas. VISITALOS y confirma lo que
+% digo de cada uno antes de entregar. Si alguno ha cambiado, ajusta la tabla.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Sistemas comparables y posición de este trabajo}
+\label{sct:comparacion}
+
+Las secciones anteriores han revisado el estado del conocimiento en la predicción de incendios forestales desde el punto de vista metodológico. Esta sección adopta una perspectiva distinta y complementaria: qué sistemas existen hoy con un propósito próximo al de PIRA, en qué se diferencian y qué hueco queda por cubrir.
+
+\subsection{Sistemas operativos institucionales}
+
+El referente europeo es el \textit{European Forest Fire Information System} (EFFIS) \cite{jrc2022}, integrado en el \textit{Global Wildfire Information System} (GWIS) y gestionado por el \textit{Joint Research Centre} de la Comisión Europea. EFFIS publica diariamente mapas de peligro meteorológico para todo el continente, además de mantener el registro oficial de áreas quemadas que se utiliza en este trabajo como verdad de referencia.
+
+Conviene señalar que ese registro no es la única etiqueta disponible para la región. \cite{firespreadmedeu2026} publican \emph{FireSpread\_MedEU}, un conjunto de 320 mapas de área quemada consecutivos correspondientes a 103 incendios del Mediterráneo y Europa entre 2017 y 2023, derivados de imagen óptica \emph{Planet} a unos 3~m de resolución espacial y cadencia mayoritariamente diaria, con refinado manual. Frente a los perímetros diarios de EFFIS empleados aquí, supone una mejora de dos órdenes de magnitud en resolución espacial sobre el mismo ámbito geográfico, a costa de una cobertura de eventos mucho menor. En una línea complementaria, \cite{wildfirecube2026} proponen \emph{WildfireCube}, una tubería que construye tensores $(T, C, H, W)$ de trece canales a 30~m y 3~h separando controles estáticos del paisaje, forzamientos atmosféricos y estado del fuego: la misma organización del dato que adopta este trabajo, a una resolución un orden de magnitud más fina.
+
+Su naturaleza conviene precisarla, porque marca la primera frontera relevante: EFFIS no es un modelo aprendido. Sus mapas de peligro se derivan del sistema canadiense FWI y de sus adaptaciones europeas, es decir, de índices empíricos calculados a partir de variables meteorológicas mediante fórmulas fijas. Esto le confiere dos virtudes considerables —transparencia total y estabilidad entre años— y una limitación igualmente clara: al no incorporar vegetación, topografía ni presión humana, el índice no puede distinguir dos celdas con idéntica meteorología pero combustible o accesibilidad muy distintos.
+
+\subsection{Herramientas públicas de aviso}
+
+En el ámbito español han surgido en los últimos años varias herramientas de acceso público orientadas al aviso ciudadano. Entre ellas, \textit{Vigía} \cite{vigia2025} combina detecciones satelitales de NASA FIRMS con información de EFFIS, cartografía Corine Land Cover y partes oficiales, y emite alertas cuando se detecta fuego en las proximidades de una ubicación elegida por el usuario, acompañándolas de un índice meteorológico de riesgo por provincia. \textit{Torre Vigía} \cite{torrevigia2025} integra detecciones, partes oficiales y meteorología en un mapa de España y Francia, y modela el riesgo de propagación en intervalos de 6 a 12 horas a partir de viento, pendiente y humedad del combustible. Por su parte, \textit{Atalaya} \cite{atalaya2025} plantea una sala de mando que agrega fuentes heterogéneas —satélite, cámaras, prensa, avisos ciudadanos— y estima hacia dónde avanza el frente y qué poblaciones alcanzará.
+
+Estas herramientas comparten una característica que las diferencia de forma nítida del presente trabajo: operan en \textbf{tiempo casi real sobre fuegos ya detectados}. Su valor está en la agregación de fuentes, la latencia y la comunicación al usuario final. Ninguna de ellas publica un modelo entrenado sobre el registro histórico, ni una evaluación frente a líneas base, ni métricas reproducibles sobre un conjunto de prueba independiente. No son, por tanto, competidores directos, sino evidencia de que existe una demanda pública no cubierta en el lado predictivo.
+
+\subsection{Trabajos académicos sobre el territorio español}
+
+Tres trabajos resultan directamente comparables. El primero es \textbf{IberFire} \cite{erzibengoa2025}, el conjunto de datos sobre el que se construye este proyecto: aporta la infraestructura de datos —la rejilla, la armonización multifuente y la cobertura temporal— pero no modelos predictivos ni su evaluación. El segundo es el \textit{Wildfire Assessment Model} (WAM), propuesto en \emph{Spain on Fire} \cite{lizlopez2023}, que aborda el problema como regresión sobre el área afectada y los recursos de extinción necesarios, orientándose por tanto a la evaluación del incendio ya declarado más que a su anticipación, y circunscrito a Castilla y León y Andalucía. El tercero corresponde a los modelos multimodales desarrollados para archipiélagos, que combinan imagen Sentinel-2 con variables meteorológicas en un ámbito geográfico restringido.
+
+En el plano mediterráneo, la referencia metodológica es \emph{Mesogeos} \cite{mesogeos2023} junto con los trabajos de peligro diario que lo acompañan \cite{kondylatos2022}. Su aportación más relevante para este proyecto no es el modelo concreto, sino la práctica del \textit{benchmarking}: publicar el conjunto de datos, las particiones y las líneas base, de modo que cualquier mejora reportada sea verificable por terceros.
+
+\subsection{Síntesis comparativa}
+
+La Tabla~\ref{tab:comparativa} resume las características de los sistemas revisados frente a la propuesta de este trabajo.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \begin{tabular}{|l|l|l|c|c|}
+    \hline
+    \textbf{Sistema} & \textbf{Ámbito} & \textbf{Tarea} & \textbf{Modelo} & \textbf{Líneas} \\
+                     &                 &                & \textbf{aprendido} & \textbf{base} \\
+    \hline
+    EFFIS / GWIS      & Europa / global      & Peligro meteorológico   & No  & --- \\
+    \hline
+    Vigía             & España               & Detección y aviso       & No  & --- \\
+    Torre Vigía       & España y Francia     & Propagación 6--12~h     & No  & No  \\
+    Atalaya           & España               & Avance del frente       & Parcial & No \\
+    \hline
+    Mesogeos          & Mediterráneo         & Ignición                & Sí  & Sí  \\
+    IberFire          & España y Baleares    & --- (conjunto de datos) & ---  & --- \\
+    WAM / Spain on Fire & Cast. y León, Andal. & Área y recursos        & Sí  & No  \\
+    Multimodal insular & Archipiélagos       & Riesgo de ignición      & Sí  & No  \\
+    \hline
+    \textbf{PIRA}     & \textbf{España y Baleares} & \textbf{Ignición y propagación} & \textbf{Sí} & \textbf{Sí} \\
+    \hline
+    \end{tabular}
+    \caption{Comparación de los sistemas y desarrollos más próximos frente a la propuesta de este trabajo. La columna «líneas base» indica si el trabajo publica una referencia mínima explícita que el modelo deba superar.}
+    \label{tab:comparativa}
+\end{table}
+
+\subsection{Hueco identificado y aportación de este trabajo}
+
+De la comparación anterior se desprenden tres carencias que delimitan la aportación de este Trabajo de Fin de Grado.
+
+\textbf{Primera: ignición y propagación se abordan por separado.} Los trabajos revisados resuelven una de las dos tareas, no ambas. Sin embargo, desde el punto de vista operativo son complementarias y comparten la infraestructura de datos: la primera indica dónde vigilar y la segunda, una vez declarado el fuego, hacia dónde. PIRA aborda las dos sobre la misma rejilla y el mismo conjunto de datos.
+
+\textbf{Segunda: la línea base rara vez se publica.} Es la carencia más significativa. Varios de los sistemas revisados reportan métricas sin contrastarlas con la referencia mínima que su propio problema impone. En propagación esto resulta especialmente delicado: si la etiqueta es la huella completa del incendio del día siguiente y el estado actual del fuego forma parte de la entrada, un modelo que se limite a \emph{copiar} el fuego de hoy obtiene una puntuación alta sin haber aprendido nada. Por ello, en este trabajo cada tarea se contrasta con líneas base explícitas —persistencia, dilatación calibrada del perímetro, regresión logística por píxel y umbral sobre el FWI— y ninguna mejora se considera atribuible al modelo hasta que las supera.
+
+\textbf{Tercera: la calibración queda sin tratar.} Como se ha señalado en la Sección~\ref{sct:metricas_literatura}, la práctica dominante reporta capacidad de discriminación pero no de fiabilidad, de modo que las salidas ordenan el riesgo sin ser interpretables como probabilidades. Para un sistema destinado a apoyar decisiones de asignación de recursos, la distinción no es menor.
+
+En conjunto, PIRA no pretende superar a los sistemas institucionales en cobertura ni a las herramientas de aviso en latencia. Su aportación se sitúa en un punto distinto: construir, sobre un conjunto de datos público y reproducible, dos modelos espaciotemporales para ignición y propagación cuya mejora quede demostrada frente a líneas base explícitas y cuyas limitaciones se declaren de forma medida.
