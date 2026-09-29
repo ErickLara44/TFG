@@ -232,9 +232,15 @@ trabajo posterior; hasta entonces sigue sirviendo el v1, que es lo que ya hace. 
 condición de la sección 5 se mantiene viva por la vía del contrato del checkpoint, no por
 la memoria de nadie.
 
-Guardianes que van a saltar, y está bien que salten: `test_features.py`,
-`test_ingesta_cubo.py`, `test_no_duplicate_feature_lists.py`,
-`test_spread_stats_coverage.py`.
+Guardianes que van a saltar, y está bien que salten: **`test_features.py`** (el recuento
+de canales está clavado a 23) y **`test_spread_stats_coverage.py`** (hasta que se
+regeneren las estadísticas).
+
+`test_ingesta_cubo.py` y `test_no_duplicate_feature_lists.py` **no** deberían saltar: el
+aspecto es `Kind.STATIC`, así que `VARIABLES_DINAMICAS` sigue siendo 18, y la otra
+comprobación es de identidad de listas, no de contenido. El plan verifica que efectivamente
+no saltan; si lo hacen, la suposición de que esto no toca la ingesta era falsa y hay que
+parar.
 
 **Aviso de estado del árbol:** `src/api/inference.py` está modificado sin commitear en la
 rama actual (`feat/ingesta-2025-2026`). Al quedar la API fuera de alcance, este plan **no
