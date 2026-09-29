@@ -470,3 +470,77 @@ def test_un_eje_sobrante_con_mas_de_un_valor_no_se_elige_en_silencio(tmp_path):
 
     with pytest.raises(ValueError, match="time"):
         _variable(ds, "NDVI")
+
+
+def test_rellenar_temporal_coge_el_dia_valido_mas_proximo():
+    """Los productos diarios de satelite tienen huecos de pasada; el cubo no.
+
+    Medido contra IberFire.nc en febrero de 2024, dentro de `is_spain`: el cubo
+    tiene SWI_001 y SWI_020 al 98,9% y LST al 99,4%. La cadena producia 73,4%,
+    91,2% y 94,2%. La diferencia es que ASCAT no cubre toda la peninsula cada
+    dia -- SWI_001, con ventana de UN dia, es el mas agujereado -- y el autor
+    del cubo relleno en el tiempo, como ya hace `decadal_a_diario` con NDVI y
+    LAI.
+
+    Sin esto, julio de 2024 ni siquiera se ensambla: SWI_001 se queda en el
+    46,15% y la guarda de variable vacia para el mes entero.
+    """
+    from src.ingesta.clms import rellenar_temporal
+
+    nan = np.nan
+    # Tres celdas en una fila, cinco dias. La celda 0 tiene un hueco en medio,
+    # la 1 empieza sin dato, la 2 no tiene ninguno.
+    pila = np.array([
+        [[10.0, nan, nan]],
+        [[nan,  nan, nan]],
+        [[nan,  5.0, nan]],
+        [[20.0, nan, nan]],
+        [[nan,  nan, nan]],
+    ])
+
+    lleno = rellenar_temporal(pila, maximo_dias=10)
+
+    assert lleno[1, 0, 0] == 10.0, "el hueco toma el dia 0, que esta a 1 y el otro a 2"
+    assert lleno[2, 0, 0] == 20.0, "empate a distancia 1: gana el mas reciente"
+    assert lleno[0, 0, 1] == 5.0, "un hueco al principio se rellena hacia atras"
+    assert lleno[4, 0, 1] == 5.0, "y uno al final hacia delante"
+    assert np.all(np.isnan(lleno[:, 0, 2])), "una celda sin ningun dato sigue vacia"
+
+
+def test_rellenar_temporal_no_cruza_un_hueco_demasiado_largo():
+    """Rellenar sin limite inventa datos: un hueco de tres semanas no es una
+    pasada perdida, es que ahi no hay producto, y taparlo mete en el cubo un
+    valor que nadie midio."""
+    from src.ingesta.clms import rellenar_temporal
+
+    pila = np.full((10, 1, 1), np.nan)
+    pila[0, 0, 0] = 30.0
+
+    lleno = rellenar_temporal(pila, maximo_dias=3)
+
+    assert lleno[3, 0, 0] == 30.0, "a 3 dias todavia se rellena"
+    assert np.isnan(lleno[4, 0, 0]), "a 4 dias ya no"
+
+
+def test_un_dia_sin_fichero_de_swi_se_rellena_con_el_vecino(tmp_path, estaticas,
+                                                            fuentes):
+    """El relleno tiene que llegar a la salida de `proveer_mes`, no quedarse
+    en una funcion suelta. Antes, un dia sin item daba una capa entera de NaN.
+    """
+    from src.ingesta.clms import COLECCION_SWI, proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+    sin_el_dia_3 = dict(fuentes)
+    sin_el_dia_3[COLECCION_SWI] = [
+        i for i in fuentes[COLECCION_SWI]
+        if i["fecha"] != pd.Timestamp("2024-02-03").date()]
+
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+    salida = proveer_mes(2024, 2, estaticas, area_de_paso=area, _dias=dias,
+                         _buscar=_buscador(sin_el_dia_3),
+                         _descargar=_descargador([], area))
+
+    dia_3 = salida["SWI_020"].sel(time="2024-02-03").values
+    assert np.isfinite(dia_3).all(), "el dia sin fichero se quedo vacio"
+    assert float(dia_3[0, 0]) == pytest.approx(20.0)

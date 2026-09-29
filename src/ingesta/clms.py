@@ -11,6 +11,7 @@ un dekad antes y uno despues del mes objetivo para satisfacer ese contrato.
 """
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -216,6 +217,62 @@ def _recortar_a_iberia(ds):
     return recortado
 
 
+# Dias que se pueden cruzar rellenando un hueco de los productos diarios. Con
+# ventana de un dia, ASCAT no cubre toda la peninsula a diario y SWI_001 sale
+# lleno de agujeros de pasada; el cubo publicado no los tiene. Diez dias tapan
+# una racha de pasadas perdidas sin llegar a inventar: un hueco mas largo no es
+# una pasada perdida, es que ahi no hay producto.
+MAXIMO_DIAS_DE_RELLENO = 10
+
+
+def rellenar_temporal(pila, maximo_dias: int = MAXIMO_DIAS_DE_RELLENO):
+    """Rellena cada celda con el valor valido mas proximo EN EL TIEMPO.
+
+    `pila` es (dia, y, x). Es la misma idea que `decadal_a_diario` aplica a
+    NDVI y LAI, aqui para los productos diarios.
+
+    Medido contra IberFire.nc en febrero de 2024, dentro de `is_spain`: el cubo
+    tiene SWI_001 y SWI_020 al 98,9% y LST al 99,4%, y la cadena sin rellenar
+    daba 73,4%, 91,2% y 94,2%. Con esto sube al 98%. Julio ni siquiera se
+    ensamblaba: SWI_001 se quedaba en el 46,15% y la guarda de variable vacia
+    paraba el mes.
+
+    Ojo con lo que NO arregla: rellenar sube la densidad pero deja la
+    correlacion con el cubo practicamente igual (SWI_001 pasa de 0,776 a
+    0,781). El hueco y la discrepancia de valores son dos problemas distintos.
+    """
+    import numpy as np
+
+    pila = np.asarray(pila, dtype=np.float64)
+    hay = np.isfinite(pila)
+    lejos = maximo_dias + 1
+
+    def _arrastrar(valores, validos):
+        """Arrastra el ultimo valor valido hacia delante, contando la distancia."""
+        salida = np.empty_like(valores)
+        distancia = np.empty(valores.shape, dtype=np.int32)
+        ultimo = np.full(valores.shape[1:], np.nan)
+        desde = np.full(valores.shape[1:], lejos, dtype=np.int32)
+        for t in range(valores.shape[0]):
+            desde = np.where(validos[t], 0, np.minimum(desde + 1, lejos))
+            ultimo = np.where(validos[t], valores[t], ultimo)
+            salida[t] = ultimo
+            distancia[t] = desde
+        return salida, distancia
+
+    adelante, d_adelante = _arrastrar(pila, hay)
+    atras, d_atras = _arrastrar(pila[::-1], hay[::-1])
+    atras, d_atras = atras[::-1], d_atras[::-1]
+
+    # Empate a la misma distancia: gana el de ATRAS, o sea el dia mas reciente.
+    # Da igual cual se elija mientras sea siempre el mismo, pero elegirlo a
+    # proposito evita que el resultado dependa del orden de los bucles.
+    gana_atras = d_atras <= d_adelante
+    elegido = np.where(gana_atras, atras, adelante)
+    distancia = np.where(gana_atras, d_atras, d_adelante)
+    return np.where(distancia <= maximo_dias, elegido, np.nan)
+
+
 def area_de_paso_por_defecto() -> Path:
     """Donde aterrizan los crudos de CLMS: el disco EXTERNO, nunca el local.
 
@@ -368,9 +425,16 @@ def proveer_mes(anyo: int, mes: int, estaticas,
         por_fecha = {}
         for fecha, capas in recogido:
             por_fecha.setdefault(pd.Timestamp(fecha), []).append(capas)
-        pila = np.stack([
-            np.nanmean(por_fecha[d], axis=0) if d in por_fecha
-            else np.full(lat_d.shape, np.nan) for d in dias])
+        with warnings.catch_warnings():
+            # "Mean of empty slice": las celdas de mar y las que ASCAT no
+            # cubrio ese dia son NaN por diseno, y nanmean avisa por cada una.
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            pila = np.stack([
+                np.nanmean(por_fecha[d], axis=0) if d in por_fecha
+                else np.full(lat_d.shape, np.nan) for d in dias])
+        # Los productos diarios de satelite tienen huecos de pasada y el cubo
+        # publicado no: ver `rellenar_temporal`.
+        pila = rellenar_temporal(pila)
         return xr.DataArray(pila, dims=("time", "y", "x"),
                             coords={"time": dias, "y": y_d, "x": x_d})
 
