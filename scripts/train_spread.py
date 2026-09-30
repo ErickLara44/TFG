@@ -218,6 +218,9 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hidden", type=int, nargs="+", default=[32, 64])
     ap.add_argument("--paciencia", type=int, default=8)
+    ap.add_argument("--semilla", type=int, default=42,
+                    help="una sola corrida no distingue una mejora del ruido de "
+                         "inicializacion; varias semillas dan la barra de error")
     ap.add_argument("--augmentacion", choices=sorted(AUGMENTACIONES), default="espejo",
                     help="que vistas ve el entrenamiento; ver AUGMENTACIONES")
     ap.add_argument("--tta", action="store_true",
@@ -229,8 +232,8 @@ def main():
     ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
     args = ap.parse_args()
 
-    torch.manual_seed(42)
-    np.random.default_rng(42)
+    torch.manual_seed(args.semilla)
+    np.random.default_rng(args.semilla)
     dispositivo = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     print(f"🚀 propagacion en {dispositivo} | hidden={args.hidden}")
 

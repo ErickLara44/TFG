@@ -106,3 +106,26 @@ def test_el_umbral_ignora_las_celdas_fuera_de_la_mascara():
     u_mascara, _ = umbral_por_f1(y, p, m)
     u_todo, _ = umbral_por_f1(y[:10000], p[:10000], np.ones(10000, dtype=bool))
     assert u_mascara == pytest.approx(u_todo)
+
+
+def test_la_semilla_es_un_parametro_y_gobierna_la_inicializacion():
+    """Sin esto no hay barra de error: una sola corrida no dice si una
+    diferencia es real o ruido de inicializacion."""
+    import torch
+    from src.models.prop import RobustFireSpreadModel
+
+    def pesos(semilla):
+        torch.manual_seed(semilla)
+        m = RobustFireSpreadModel(input_channels=30, hidden_dims=[32, 64])
+        return next(iter(m.state_dict().values())).clone()
+
+    assert torch.equal(pesos(7), pesos(7)), "la misma semilla debe dar los mismos pesos"
+    assert not torch.equal(pesos(7), pesos(8)), "semillas distintas deben diferir"
+
+
+def test_el_entrenador_acepta_semilla():
+    import inspect
+    import train_spread
+    src = inspect.getsource(train_spread.main)
+    assert "--semilla" in src, "el entrenador no expone la semilla"
+    assert "torch.manual_seed(42)" not in src, "la semilla sigue clavada a 42"

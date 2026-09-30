@@ -136,7 +136,8 @@ def get_spread_model():
         "vector viento girado 180 grados, una normalizacion que no coincide en "
         "ninguna variable con la medida del proyecto, y un fire_state "
         "fabricado. Vuelve a habilitarse cuando un modelo bata a su linea base "
-        "(AUPRC 0,1057 en test, outputs/baselines_spread.json). "
+        "(AUPRC 0,1616 en test -- xgboost_rico, la mas fuerte de las cinco "
+        "en outputs/baselines_spread.json). "
         "El detalle esta en docs/auditoria_propagacion.md."
     )
 

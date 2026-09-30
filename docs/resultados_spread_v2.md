@@ -139,7 +139,7 @@ checkpoints:
 - Los parches v2 (3.496 muestras, 30 canales) y `spread_stats.json` regenerado quedan en
   `IBERFIRE_PROCESSED_DIR`. El v1 intacto.
 
-Suite: 452 pasan y 1 xfailed, con el datacubo montado (la puerta del aspecto lo necesita).
+Suite: 459 pasan y 1 xfailed, con el datacubo montado (la puerta del aspecto lo necesita).
 
 Los tres checkpoints quedan registrados por huella en
 [`outputs/checkpoint_sha256_spread.json`](../outputs/checkpoint_sha256_spread.json), ya que
