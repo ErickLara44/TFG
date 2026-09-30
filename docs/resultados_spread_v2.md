@@ -1,6 +1,6 @@
 # Propagación: orientación completa y augmentación diédrica — resultados
 
-Fecha: 2026-09-30
+Fecha: 2026-09-30 (ampliado el mismo día con las semillas y el aislamiento)
 Spec: [`docs/superpowers/specs/2026-09-29-propagacion-aspecto-diedrico-design.md`](superpowers/specs/2026-09-29-propagacion-aspecto-diedrico-design.md)
 Plan: [`docs/superpowers/plans/2026-09-29-propagacion-aspecto-diedrico.md`](superpowers/plans/2026-09-29-propagacion-aspecto-diedrico.md)
 
@@ -9,11 +9,21 @@ Plan: [`docs/superpowers/plans/2026-09-29-propagacion-aspecto-diedrico.md`](supe
 **El criterio de éxito no se alcanza.** Era AUPRC de validación > 0,57068, la del
 checkpoint servido. Ninguna de las dos variantes entrenadas se acerca.
 
-| | rasgos | vistas de entrenamiento | épocas | selección | **AUPRC val** |
+| | rasgos | vistas de entrenamiento | semilla | épocas | **AUPRC val** |
 |---|---|---|---|---|---|
-| v1 (servido) | 23 | espejo x2, permutación **errónea** | 40 | argmax | **0,57068** |
-| v2 | 29 | diédrico x8 | 30 (parada temprana) | SWA 20-30 | **0,43366** |
-| v3 | 29 | espejo x2, permutación correcta | 40 | argmax | **0,44070** |
+| v1 (servido) | 23 | espejo x2, permutación **errónea** | 42 | 40 | **0,57068** |
+| v1 | 23 | espejo x2, permutación **errónea** | 1 | 40 | 0,58571 |
+| v1 | 23 | espejo x2, permutación **errónea** | 2 | 40 | 0,60173 |
+| v1 | 23 | espejo x2, permutación **errónea** | 3 | 40 | 0,59510 |
+| A | 23 | ninguna | 1 | 34 (parada temprana) | 0,55822 |
+| B | 29 | ninguna | 1 | 40 | 0,51087 |
+| v3 | 29 | espejo x2, permutación correcta | 42 | 40 | **0,44070** |
+| v2 | 29 | diédrico x8, SWA 20-30 | 42 | 30 (parada temprana) | **0,43366** |
+
+La configuración de la v1 sobre cuatro semillas: **media 0,58830, σ 0,01346**,
+recorrido [0,57068, 0,60173]. El 0,57068 servido es **el menor de los cuatro**.
+La v3 queda a **11,0 σ** de esa media y la v2 a **11,5 σ**: la degradación no es
+ruido de semilla.
 
 Test **no se ha medido**. El criterio se decide en validación, ninguna variante lo
 pasa, y gastar la medición en un modelo que no se reporta produce un número que luego
@@ -21,6 +31,9 @@ invita a comparar variantes por test — la contaminación que cerró la auditor
 2026-09-23.
 
 El v1 sigue siendo el checkpoint servido. No se ha tocado.
+
+Estos resultados están redactados en la memoria: `docs/memoria/resultados.tex`,
+sección «Qué no mejora el modelo: ablación de la representación de la orientación».
 
 ## Lo que la ablación separa, y lo que no
 
@@ -46,19 +59,27 @@ Descartado también, por medida directa:
   época 30 vale +0,0187 en la v1, y la ventana mal elegida del SWA costó otros 0,0164:
   0,035 de una diferencia de 0,137. La v3 ya corre las 40 épocas y no cambia el cuadro.
 
-Quedan **dos causas candidatas, todavía confundidas entre sí** en la v3:
+Las dos causas candidatas **se separaron** con las corridas A y B, que quitan el
+espejo de las dos ramas:
 
-1. **Los seis canales de orientación añadidos perjudican.** Con 2.141 incendios de
-   entrenamiento y 4.656 celdas positivas, pasar de 3 a 9 canales de orientación puede
-   costar más en dilución de capacidad de lo que aporta en información.
-2. **El fallo del espejo de la v1 era accidentalmente beneficioso.** Permutaba
-   `aspect_4 ↔ aspect_6` cuando la convención medida exige `4 ↔ 5`, así que la mitad
-   espejada de su entrenamiento llevaba la orientación revuelta. Con tres canales escasos,
-   eso es ruido que preserva la etiqueta: un regularizador involuntario. La v3 lo arregló
-   y perdió ese efecto.
+| componente | comparación | efecto |
+|---|---|---|
+| los 6 canales de orientación añadidos | A → B (semilla 1, sin espejo) | **−0,04735** |
+| el espejo de la v1 | A → v1 s1 (semilla 1, 23 rasgos) | **+0,02749** |
+| el espejo "correcto" sobre 29 rasgos | B → v3 (semilla 1 → 42) | **−0,07017** |
 
-El experimento que las separa es entrenar las dos configuraciones de rasgos con
-`--augmentacion ninguna`, que elimina el espejo de las dos ramas. No se ha ejecutado.
+El término dominante es el tercero, y es el contraintuitivo: **corregir el defecto del
+espejo empeora el resultado**.
+
+**Hipótesis que mejor se ajusta.** El espejo horizontal codifica una invariancia que el
+problema no tiene: reflejar intercambia el este con el oeste, y en la Península eso es
+falso —fachada atlántica frente a mediterránea, flujo dominante del oeste, ladera este
+que se seca de mañana frente a ladera oeste que se seca de tarde sobre combustible ya
+calentado—. Con sólo tres canales, todos en el arco sur, el modelo **no puede
+representar** esa asimetría y el espejo es ruido que preserva la etiqueta, o sea un
+regularizador: de ahí el +0,027. Con nueve canales sí puede, y el espejo pasa a
+enseñarle algo falso. Es una hipótesis compatible con lo medido, no una conclusión
+demostrada.
 
 ## Lo que sí se corrigió, y es un hallazgo sobre el modelo servido
 
@@ -91,12 +112,16 @@ convención correcta el espejo de la v1 era inexpresable.
 
 ## Limitación de esta comparación
 
-El 0,57068 de la v1 viene de **una sola corrida con una sola semilla**, entrenada además
-con el código anterior. La diferencia de 0,13 es grande y se repite en dos variantes
-independientes, así que difícilmente es ruido de semilla — pero una línea base de una
-sola corrida es una debilidad de la comparación y conviene decirlo. Repetir la v1 con
-tres semillas daría una barra de error, y sin ella el 0,57068 es un punto, no una
-distribución.
+La barra de error **ya existe** (σ = 0,01346 sobre cuatro semillas) y el veredicto
+resiste. Quedan tres limitaciones, y conviene declararlas:
+
+1. **El −0,07017 cruza semillas**: el 0,51087 es de la semilla 1 y el 0,44070 de la 42.
+   Con σ = 0,01346 frente a una diferencia de 0,070, el signo no está en duda, pero la
+   magnitud arrastra el ruido de una semilla. Cerrarlo son ~12 min de corrida.
+2. **La corrida A paró en la época 34** por parada temprana, mientras que la B completó
+   las 40. A no recibió la cola de recocido entera, que en la v1 vale +0,0187, así que el
+   −0,047 atribuido a los seis canales es si acaso una cota inferior.
+3. **Test sigue sin medirse** para ninguna variante, por la razón del veredicto.
 
 ## Estado del código
 

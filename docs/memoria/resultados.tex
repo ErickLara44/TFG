@@ -261,7 +261,7 @@ Tres observaciones sobre esta tabla.
 
 Las importancias del modelo de 100 variables lo confirman de forma contundente. De la importancia acumulada en sus quince variables más usadas, \textbf{un $0{,}911$ corresponde a geometría del frente de fuego} —distancia al fuego $0{,}724$, celdas ardiendo en la vecindad $3\times3$ $0{,}172$, vecindad $7\times7$ y alineación del viento el resto— mientras que las 95 variables físicas y meteorológicas restantes se reparten $0{,}020$. Un modelo tabular por píxel se reduce, en la práctica, a preguntar «¿a qué distancia está el fuego?», que es exactamente la línea base de dilatación calibrada, que obtiene $0{,}0554$.
 
-\textbf{La tercera es la estabilidad entre conjuntos.} El AUPRC de validación ($0{,}5707$) y el de prueba ($0{,}5547$) difieren en $0{,}016$. El modelo no está sobreajustado al conjunto sobre el que se seleccionó.
+\textbf{La tercera es la estabilidad entre conjuntos.} El AUPRC de validación ($0{,}5707$) y el de prueba ($0{,}5547$) difieren en $0{,}016$. El modelo no está sobreajustado al conjunto sobre el que se seleccionó. Conviene sin embargo leer esa diferencia junto a la variabilidad por inicialización medida en la Sección~\ref{subsec:res_ablacion}: reentrenada con cuatro semillas, esta misma configuración da una desviación típica de $0{,}0135$ en validación, de modo que la caída de $0{,}016$ entre conjuntos es del mismo orden que el ruido de semilla. La conclusión —no hay sobreajuste al conjunto de selección— se sostiene; lo que no puede afirmarse es que esa diferencia mida algo distinto del azar de la inicialización.
 
 
 La Figura~\ref{fig:historial_propagacion} muestra el historial de la corrida. A diferencia de la de ignición, esta se completó, y conviene fijarse en que el AUPRC de validación se estabiliza antes del final.
@@ -324,6 +324,100 @@ La Figura~\ref{fig:alcance} ilustra el hallazgo sobre el alcance del fuego a est
 \end{figure}
 
 La caída es abrupta: un factor de $5{,}3$ entre la celda contigua y la diagonal, y cero a partir de ahí.
+
+\subsection{Qué no mejora el modelo: ablación de la representación de la orientación}
+\label{subsec:res_ablacion}
+
+El AUPRC de $0{,}5547$ y el F1 de $0{,}5787$ de las tablas anteriores son cifras que, leídas al margen de la prevalencia sobre la que se obtienen, parecen modestas. Se ensayó por ello la vía de mejora que el propio conjunto de variables hacía más accesible: \textbf{ampliar la representación de la orientación del terreno} de tres a nueve canales, y \textbf{explotar la simetría del problema} para multiplicar las vistas de entrenamiento. Ninguna de las dos mejoró el modelo; ambas lo empeoraron de forma sustancial. Esta sección documenta la medición, porque un resultado negativo medido con cuidado acota el problema mejor que una hipótesis no ensayada, e identifica de paso un defecto real del \textit{checkpoint} entregado.
+
+\subsubsection*{Primero, la barra de error}
+
+Una ablación con una única ejecución por configuración no puede distinguir una mejora real del ruido de inicialización. Es una carencia extendida en esta literatura, señalada explícitamente por \cite{modularaudit2026}, que promedian tres semillas por configuración precisamente por ese motivo. Antes de comparar nada se reentrenó por tanto la configuración entregada con \textbf{tres semillas adicionales}, en condiciones idénticas a las originales. La Tabla~\ref{tab:spread_ablacion} recoge esas cuatro ejecuciones y las cuatro variantes ensayadas.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \begin{tabular}{|l|c|l|c|c|}
+    \hline
+    & \textbf{Vars.} & \textbf{Vistas de entrenamiento} & \textbf{Semilla} & \textbf{AUPRC val} \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{Configuración entregada, cuatro semillas}} \\
+    \hline
+    v1 (entregado) & 23 & espejo $\times2$, permutación errónea & 42 & 0,5707 \\
+    v1             & 23 & espejo $\times2$, permutación errónea & 1  & 0,5857 \\
+    v1             & 23 & espejo $\times2$, permutación errónea & 2  & 0,6017 \\
+    v1             & 23 & espejo $\times2$, permutación errónea & 3  & 0,5951 \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{Aislamiento: sin augmentación}} \\
+    \hline
+    A              & 23 & ninguna                              & 1  & 0,5582$^{*}$ \\
+    B              & 29 & ninguna                              & 1  & 0,5109 \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{Variantes ensayadas}} \\
+    \hline
+    v3             & 29 & espejo $\times2$, permutación correcta & 42 & 0,4407 \\
+    v2             & 29 & diédrico $\times8$                     & 42 & 0,4337$^{*}$ \\
+    \hline
+    \multicolumn{5}{|l|}{\footnotesize $^{*}$ Parada temprana: A se detuvo en la época 34 y v2 en la 30; el resto} \\
+    \multicolumn{5}{|l|}{\footnotesize completó las 40. La v2 selecciona además por promediado de pesos (SWA).} \\
+    \hline
+    \end{tabular}
+    \caption{Ablación de la representación de la orientación y de la augmentación, sobre el conjunto de validación de propagación. Las cuatro primeras filas son la misma configuración con distinta inicialización y dan la barra de error; las cuatro restantes son las variantes.}
+    \label{tab:spread_ablacion}
+\end{table}
+
+Las cuatro ejecuciones de la configuración entregada dan una media de \textbf{$0{,}5883$} con una desviación típica de \textbf{$0{,}0135$} y un recorrido de $0{,}5707$ a $0{,}6017$. Tres consecuencias.
+
+La primera es que \textbf{el $0{,}5707$ reportado es la menor de las cuatro}. El \textit{checkpoint} entregado no es representativo de su propia configuración: es el peor de cuatro sorteos de la inicialización. Esto no altera ninguna cifra de este capítulo —el $0{,}5547$ de prueba es el de ese \textit{checkpoint} concreto, que es el que se entrega y el que se audita— pero sí matiza su lectura: el valor esperado de la configuración está en torno a $0{,}588$, no a $0{,}571$.
+
+La segunda es que la diferencia entre validación y prueba, $0{,}016$, es del mismo orden que la desviación típica entre semillas, $0{,}0135$. La estabilidad entre conjuntos señalada en la Sección~\ref{subsec:res_propagacion} sigue en pie, pero conviene enunciarla con la precisión que permite la medición: la caída de validación a prueba \textbf{no es distinguible del ruido de inicialización}.
+
+La tercera es que ya existe un criterio para juzgar las variantes. La v3 queda a $11{,}0$ desviaciones típicas por debajo de la media, y la v2 a $11{,}5$. \textbf{La degradación es real}, no un sorteo desafortunado.
+
+\subsubsection*{Qué componente cuesta qué}
+
+Las dos ejecuciones sin augmentación descomponen la caída, al separar el efecto de la representación del efecto del espejo:
+
+\begin{itemize}
+    \item \textbf{Los seis canales de orientación añadidos cuestan $-0{,}047$} (A frente a B: $0{,}5582 \rightarrow 0{,}5109$, misma semilla, sin augmentación en ninguna de las dos).
+    \item \textbf{El espejo de la v1 aporta $+0{,}027$} ($0{,}5582 \rightarrow 0{,}5857$, misma semilla, 23 variables).
+    \item \textbf{El espejo con la permutación correcta, sobre 29 variables, cuesta $-0{,}070$} ($0{,}5109 \rightarrow 0{,}4407$). Es el término dominante, y el único contraintuitivo: corregir un defecto empeora el resultado.
+\end{itemize}
+
+Cuatro explicaciones alternativas se descartaron por medición directa, no por argumento:
+
+\begin{itemize}
+    \item \textbf{No son las estadísticas de normalización.} Los veinte canales compartidos entre el fichero de estadísticas original y el regenerado coinciden con una discrepancia relativa máxima de $9\cdot10^{-6}$, que es ruido de \texttt{float32}.
+    \item \textbf{No son los parches.} Comparadas cuarenta muestras de entrenamiento celda a celda, la diferencia máxima es $0$ en los 23 canales compartidos, y hay $0$ celdas distintas en etiqueta y en máscara. Los parches nuevos son los antiguos más seis canales.
+    \item \textbf{No es el horario de entrenamiento.} La cola de recocido de la tasa de aprendizaje que la v2 se perdió al parar en la época 30 vale $+0{,}0187$, y la ventana mal elegida del promediado de pesos costó otros $0{,}0164$: entre ambas explican $0{,}035$ de una diferencia de $0{,}137$. La v3 corre las 40 épocas completas y no cambia el cuadro.
+    \item \textbf{No es la rotación.} La hipótesis física inicial era que rotar el parche gira los ocho canales de orientación pero no gira la temperatura de superficie, el NDVI ni la humedad del suelo, que viven en la misma celda, produciendo combinaciones imposibles. La explicación es coherente, pero \textbf{no explica los datos}: la v3 no rota nada y obtiene $0{,}4407$, indistinguible del $0{,}4337$ de la v2, que sí rota.
+\end{itemize}
+
+\subsubsection*{La hipótesis que queda: la simetría este--oeste es falsa}
+
+La explicación que mejor se ajusta a la descomposición anterior es que \textbf{el espejo horizontal codifica una invariancia que el problema no tiene}, y que la representación de tres canales impedía al modelo notarlo.
+
+Reflejar un parche en el eje horizontal intercambia el este con el oeste. En la Península eso no es una simetría del fenómeno: la fachada atlántica y la mediterránea tienen regímenes de humedad distintos, el flujo dominante es del oeste, y una ladera orientada al este se seca por la mañana mientras que una orientada al oeste lo hace por la tarde, cuando el combustible acumula ya varias horas de calentamiento. Con sólo tres canales de orientación, todos ellos en el arco sur, el modelo no dispone de la representación necesaria para distinguir el este del oeste: la augmentación por espejo es entonces ruido que preserva la etiqueta, es decir, un regularizador, lo que concuerda con el $+0{,}027$ medido. Con nueve canales el modelo sí puede representar esa asimetría, y el espejo pasa a enseñarle activamente algo falso.
+
+Es una hipótesis compatible con la evidencia disponible, no una conclusión demostrada: sostenerla exigiría un experimento adicional que no se ha ejecutado.
+
+\subsubsection*{Un hallazgo sobre el modelo entregado: la convención del aspecto}
+
+La construcción de los nueve canales obligó a verificar contra el datacubo qué discretización sigue la variable de orientación, en lugar de darla por supuesta. Medida sobre \textbf{1\,092\,960 celdas válidas} contra el gradiente de la elevación, con cuatro hipótesis de discretización, el resultado es inequívoco: \texttt{aspect\_\{i+1\}} es el \textbf{intervalo} $[i\cdot45^\circ, (i+1)\cdot45^\circ)$, con un acierto medio de $0{,}672$, frente a $0{,}287$ de la hipótesis que el código daba por supuesta —sectores centrados en $i\cdot45^\circ$— y frente a un azar de $0{,}125$. El acierto es consistente entre $0{,}59$ y $0{,}73$ en los ocho canales.
+
+De ahí se sigue que las tres variables de orientación del conjunto de propagación, \texttt{aspect\_4}, \texttt{aspect\_5} y \texttt{aspect\_6}, cubren los intervalos $[135^\circ,180^\circ)$, $[180^\circ,225^\circ)$ y $[225^\circ,270^\circ)$: el arco sureste--suroeste, que es el de mayor exposición solar en el hemisferio norte. Y se sigue también que el espejo este--oeste manda el intervalo $i$ al $7-i$, de modo que la permutación correcta es $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_5}$, con $\texttt{aspect\_6} \rightarrow \texttt{aspect\_3}$.
+
+\textbf{El entrenamiento del \textit{checkpoint} entregado permuta $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_6}$ y deja $\texttt{aspect\_5}$ fija.} La mitad espejada de sus muestras lleva, por tanto, la orientación mal asignada, y $\texttt{aspect\_3}$ no forma parte de sus 23 variables, de modo que con la convención correcta el espejo era \emph{inexpresable} en ese conjunto. Es un defecto medido del modelo que se reporta, independiente de que esta ablación haya mejorado el AUPRC o no, y la ironía es que el resultado de la Tabla~\ref{tab:spread_ablacion} sugiere que ese defecto es precisamente lo que le aporta el $+0{,}027$.
+
+\subsubsection*{Limitaciones de esta ablación}
+
+Tres, y conviene declararlas porque acotan lo que la tabla permite afirmar.
+
+La comparación que aísla el espejo correcto sobre 29 variables \textbf{cruza semillas}: el $0{,}5109$ se obtuvo con la semilla 1 y el $0{,}4407$ con la 42. Dado que la desviación típica medida es $0{,}0135$ y la diferencia es de $0{,}070$, el signo del efecto no está en duda, pero su magnitud arrastra el ruido de una semilla. Cerrarlo exige una ejecución adicional que no se ha realizado.
+
+La ejecución A, de 23 variables sin augmentación, \textbf{se detuvo en la época 34} por parada temprana, mientras que la B completó las 40. A no recibió la cola de recocido completa, que en la configuración entregada vale $+0{,}019$, de modo que el $-0{,}047$ atribuido a los seis canales es, si acaso, una cota inferior de la penalización.
+
+Y el conjunto de prueba \textbf{no se ha medido} para ninguna de las variantes. El criterio de éxito se decide en validación, ninguna variante lo supera, y gastar la medición de prueba en un modelo que no se reporta produce un número que después invita a comparar variantes por prueba: exactamente la contaminación que la auditoría del Anexo~\ref{anx:auditoria} cerró.
 
 \subsection{La comparación completa: las dos tareas frente a la misma familia de rivales}
 \label{subsec:res_comparativa}
@@ -633,7 +727,7 @@ De los dos modelos, el de propagación soporta mejor el examen, y por cuatro raz
 
 \textbf{Las líneas base son exigentes y escalonadas.} No se contrasta el modelo únicamente contra el azar, sino contra una dilatación geométrica calibrada, una logística por píxel reforzada con descriptores del frente y dos modelos de árboles con refuerzo de gradiente, el segundo con 100 variables por píxel. La distancia de $3{,}43$ veces se mide sobre la más fuerte de las cinco, no sobre la más débil. Y es la única de las dos tareas en la que la red resiste ese contraste.
 
-\textbf{No hay sobreajuste al conjunto de selección.} La diferencia entre validación ($0{,}5707$) y prueba ($0{,}5547$) es de $0{,}016$.
+\textbf{No hay sobreajuste al conjunto de selección, y el resultado lleva barra de error.} La diferencia entre validación ($0{,}5707$) y prueba ($0{,}5547$) es de $0{,}016$, comparable a la desviación típica de $0{,}0135$ que la configuración exhibe entre semillas (Sección~\ref{subsec:res_ablacion}). Reportar esa desviación es, por sí mismo, una garantía que la mayoría de los trabajos revisados no ofrece: de los incluidos en esta revisión, sólo \cite{modularaudit2026} promedia varias inicializaciones.
 
 A esto se añade la coherencia entre el hallazgo físico y la arquitectura elegida. Que la probabilidad de propagación sea nula más allá de la celda diagonal justifica el sesgo inductivo de una red convolucional, cuyo supuesto implícito es precisamente que la influencia es local. La arquitectura no se eligió por ese motivo —se eligió antes de medirlo— pero la medición la respalda \textit{a posteriori}.
 
@@ -644,6 +738,17 @@ El modelo de propagación entregado no incluye calibración: el campo correspond
 El modelo \textbf{ordena correctamente} el riesgo, y eso es lo que su AUPRC de $0{,}5547$ certifica. Lo que \textbf{no} puede afirmarse es que una salida de $0{,}7$ signifique una probabilidad del 70\,\% de que esa celda arda. Sin curva de fiabilidad ni \textit{Brier score}, el valor numérico es un orden, no una probabilidad.
 
 Para el uso propuesto —priorizar vigilancia— el orden basta. Para cualquier uso que combine la salida con un coste esperado, no. Es la única pieza de la especificación del modelo que queda sin cubrir, y se recoge como tal en las conclusiones.
+
+\subsection{El límite del modelo de propagación no está en la arquitectura}
+\label{subsec:disc_limite}
+
+La ablación de la Sección~\ref{subsec:res_ablacion} tiene una lectura que va más allá de su resultado inmediato. Se ensayaron dos de las palancas que la práctica habitual sugiere primero —enriquecer la representación de una variable física y multiplicar los datos explotando una simetría— y las dos empeoraron el modelo de forma medible. Ninguna de las explicaciones de implementación resistió la comprobación: ni las estadísticas de normalización, ni los parches, ni el horario de entrenamiento, ni la augmentación por rotación.
+
+Ese patrón coincide con lo que se observa en la literatura reciente. \cite{wildfirespreadbench2026}, sobre un \emph{benchmark} de propagación a un día con tubería de evaluación compartida, miden que \textbf{ampliar la entrada de 7 a 23 canales cambia la precisión media en $0{,}03$}. Los canales de entrada no son, en esta tarea, la palanca que determina el rendimiento, y la coincidencia entre esa medición independiente y la de este trabajo es difícil de atribuir al azar.
+
+La restricción activa es más probablemente el \textbf{volumen de supervisión}. El conjunto de entrenamiento de propagación contiene \textbf{2\,141 incendios} y \textbf{4\,656 celdas positivas}: un número de ejemplos que sitúa cualquier ampliación de la representación en el régimen en el que el coste en capacidad supera la información aportada, que es exactamente lo que el $-0{,}047$ de los seis canales adicionales cuantifica. En el mismo sentido apunta que el conjunto sea, según la ablación, sensible a la inicialización en un $\pm 0{,}0135$ sobre una cifra de $0{,}59$.
+
+De ahí que la vía de mejora que este trabajo señala para la propagación no sea arquitectónica sino de datos: más eventos etiquetados, o una resolución temporal que convierta cada incendio en varias muestras en lugar de una. Los conjuntos publicados en 2026 —\emph{FireSpread\_MedEU} \cite{firespreadmedeu2026}, con perímetros diarios a 3~m sobre el mismo ámbito mediterráneo, y \emph{WildfireCube} \cite{wildfirecube2026}, a 30~m y 3~h— son precisamente movimientos en esa dirección, y aparecieron después de fijado el conjunto de este trabajo. Se recogen como línea de continuación en las conclusiones.
 
 \subsection{Amenazas a la validez}
 \label{subsec:disc_amenazas}
@@ -657,6 +762,9 @@ Se resumen aquí, agrupadas, las limitaciones que afectan a la interpretación d
     \item \textbf{El conjunto de prueba de ignición no reproduce la prevalencia de despliegue.} Las métricas dependientes de la proporción de clases no son trasladables. Sección~\ref{subsec:disc_prevalencia}.
     \item \textbf{Los negativos de ignición no representan al dominio.} Pasaron un filtro de condiciones físicas, de modo que la tasa de falsos positivos es una cota superior y la precisión reponderada una cota inferior.
     \item \textbf{El modelo de propagación no está calibrado.} Su salida ordena pero no es una probabilidad literal.
+    \item \textbf{La augmentación por espejo del \textit{checkpoint} de propagación entregado permuta mal la orientación.} Medida la convención del datacubo, el espejo este--oeste exige $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_5}$, y el entrenamiento aplica $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_6}$: la mitad espejada de sus muestras lleva la orientación mal asignada. La ablación indica que el efecto neto es favorable, pero por una razón accidental. Sección~\ref{subsec:res_ablacion}.
+    \item \textbf{El \textit{checkpoint} de propagación entregado es la peor de cuatro semillas.} Su $0{,}5707$ de validación está $0{,}0176$ por debajo de la media de su propia configuración. Las cifras de prueba que se reportan son las de ese \textit{checkpoint} y son correctas, pero subestiman lo que la configuración rinde en promedio. Sección~\ref{subsec:res_ablacion}.
+    \item \textbf{Las variantes de la ablación no se han medido en prueba.} Ninguna supera el criterio en validación, de modo que la comparación entre ellas está acotada a ese conjunto. Sección~\ref{subsec:res_ablacion}.
     \item \textbf{La fuente meteorológica difiere entre entrenamiento e inferencia.} El modelo se entrena con ERA5-Land y se sirve con Open-Meteo, y la transferencia entre ambos productos no se ha cuantificado. Sección~\ref{sec:sistema}.
     \item \textbf{El ámbito excluye Canarias.} El datacubo de partida cubre la España peninsular y las Islas Baleares, de modo que ninguna conclusión se extiende al archipiélago canario.
     \item \textbf{El horizonte de propagación no está declarado por la etiqueta.} EFFIS asigna la huella completa a la fecha de inicio del incendio, de modo que la etiqueta no especifica cuántos días cubre.

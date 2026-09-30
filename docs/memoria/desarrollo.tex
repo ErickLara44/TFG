@@ -260,7 +260,7 @@ Tres diferencias respecto al conjunto de ignición son deliberadas y conviene ju
 
 \textbf{El viento entra en componentes, no en módulo y ángulo.} En propagación interesa la dirección del transporte de calor y brasas, no su magnitud escalar. Las componentes zonal y meridional \texttt{wind\_u} y \texttt{wind\_v} conservan esa información vectorial de forma continua y sin discontinuidad angular, y permiten a las convoluciones aprender anisotropía direccional.
 
-\textbf{Se incorpora la orientación del terreno} (\texttt{aspect\_4}, \texttt{aspect\_5}, \texttt{aspect\_6}), ausente en ignición. La interacción entre la orientación de la ladera y la dirección del viento es determinante para el avance del frente, tal y como se ha expuesto en la Sección~\ref{subsec:terreno}.
+\textbf{Se incorpora la orientación del terreno} (\texttt{aspect\_4}, \texttt{aspect\_5}, \texttt{aspect\_6}), ausente en ignición. La interacción entre la orientación de la ladera y la dirección del viento es determinante para el avance del frente, tal y como se ha expuesto en la Sección~\ref{subsec:terreno}. La variable de orientación del datacubo está discretizada en ocho intervalos de $45^\circ$, y los tres seleccionados cubren $[135^\circ,180^\circ)$, $[180^\circ,225^\circ)$ y $[225^\circ,270^\circ)$: el arco sureste--suroeste, que es el de mayor exposición solar en el hemisferio norte y, por tanto, el de combustible más seco. Esa convención no se dio por supuesta: se verificó contra el gradiente de la elevación sobre el propio datacubo, y el procedimiento y su resultado se detallan en la Sección~\ref{subsec:res_ablacion}.
 
 \textbf{Se emplea la cobertura del suelo vigente} (\texttt{CLC\_current\_*}) en lugar de la de 2018. Un incendio modifica la cobertura del terreno que atraviesa: usar la clasificación vigente en cada fecha evita atribuir combustible a celdas que ya ardieron en años anteriores.
 
@@ -668,6 +668,10 @@ Este hallazgo justifica \emph{a posteriori} la elección de una arquitectura con
 El modelo empleado es \texttt{RobustFireSpreadModel}, una \textbf{ConvLSTM multiescala} que combina celdas ConvLSTM con normalización por grupos y conexiones residuales, un módulo de atención orientado a los bordes del fuego, bloques de convolución direccional, y un decodificador con convoluciones transpuestas que reconstruye la resolución original. El modelo entregado cuenta con \textbf{360\,407 parámetros}.
 
 La función de pérdida es la \textbf{entropía cruzada binaria sobre \textit{logits} con \texttt{pos\_weight}}, ponderada según la prevalencia medida en entrenamiento. La métrica de selección es el \textbf{AUPRC agregado sobre celdas}, y no el IoU a un umbral fijo, por las razones expuestas en la Sección~\ref{sct:metricas_teoria} y confirmadas por la auditoría del Anexo~\ref{anx:auditoria}. El modelo entregado corresponde a la \textbf{época 35}, con un AUPRC de validación de $0{,}5707$.
+
+El entrenamiento emplea una \textbf{augmentación por espejo horizontal}, que duplica el número de vistas por muestra. La transformación no es un volteo sin más: reflejar el parche en el eje este--oeste obliga a invertir el signo de la componente zonal del viento \texttt{wind\_u} y a permutar entre sí los canales de orientación simétricos respecto del eje norte--sur. La restricción a la reflexión, descartando las rotaciones que completarían el grupo diédrico, es deliberada: rotar el parche giraría la orientación del terreno pero no la temperatura de superficie, el NDVI ni la humedad del suelo, que dependen de esa misma orientación por exposición solar.
+
+La verificación de la convención del aspecto realizada con posterioridad reveló que \textbf{la permutación aplicada es incorrecta}: intercambia \texttt{aspect\_4} con \texttt{aspect\_6} cuando la convención medida exige \texttt{aspect\_4} con \texttt{aspect\_5}. El defecto, sus consecuencias y la ablación que lo mide se documentan en la Sección~\ref{subsec:res_ablacion}.
 
 \subsection{Líneas base}
 
