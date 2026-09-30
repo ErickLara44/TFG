@@ -759,3 +759,91 @@ def test_los_dtypes_declarados_son_los_del_cubo_publicado():
             assert ds[nombre].dtype == np.dtype(declarado), (
                 f"{nombre}: el cubo tiene {ds[nombre].dtype}, "
                 f"DTYPE_DEL_CUBO dice {declarado}")
+
+
+def test_el_mes_de_control_reutiliza_el_de_produccion_y_solo_baja_el_lst(
+        tmp_path, monkeypatch):
+    """El mes de control se diferencia del de produccion en UNA variable.
+
+    Bajar las otras diecisiete otra vez son 86 GB de los 157 que cuesta la
+    puerta entera. Y reutilizarlas no es solo mas barato: garantiza que
+    produccion y control difieren EXACTAMENTE en LST, asi que la desviacion
+    que mide la puerta es atribuible al cambio de producto V2->V3 y no a dos
+    descargas hechas en momentos distintos.
+    """
+    import src.config as config
+    import src.ingesta.clms as clms
+    import src.ingesta.era5 as era5
+    import src.ingesta.fwi_ewds as fwi_ewds
+    from scripts import construir_cubo
+    from src.paths import processed_dir
+
+    monkeypatch.setenv("IBERFIRE_PROCESSED_DIR", str(tmp_path / "processed"))
+    procesado = processed_dir()
+
+    y = np.array([0.0, 1000.0])
+    x = np.array([0.0, 1000.0])
+    xr.Dataset(
+        {"AutonomousCommunities": (("y", "x"), np.zeros((2, 2), dtype=np.int64)),
+         "is_spain": (("y", "x"), np.ones((2, 2), dtype=np.float32))},
+        coords={"y": y, "x": x}).to_netcdf(procesado / "datacube_static.nc")
+
+    dias = pd.date_range("2025-01-01", periods=31, freq="D")
+
+    def capa(valor, dtype=np.float32):
+        return xr.DataArray(np.full((len(dias), 2, 2), valor, dtype=dtype),
+                            coords={"time": dias, "y": y, "x": x},
+                            dims=("time", "y", "x"))
+
+    # El mes de produccion ya construido: LST a 7, todo lo demas a 1.
+    produccion = xr.Dataset({v: capa(7.0 if v == "LST" else 1.0,
+                                     np.uint8 if v == "is_holiday" else np.float32)
+                             for v in VARIABLES_DINAMICAS})
+    (procesado / "cubo_nuevo").mkdir(parents=True, exist_ok=True)
+    produccion.to_netcdf(procesado / "cubo_nuevo" / "cubo_202501.nc")
+
+    def no_llamar(*a, **k):
+        raise AssertionError("el mes de control no puede volver a bajar esto")
+
+    monkeypatch.setattr(era5, "proveer_mes", no_llamar, raising=False)
+    monkeypatch.setattr(fwi_ewds, "proveer_mes", no_llamar, raising=False)
+
+    pedido = {}
+
+    def clms_espia(anyo, mes, estaticas, **kw):
+        pedido.update(kw)
+        return {"LST": capa(99.0)}
+
+    monkeypatch.setattr(clms, "proveer_mes", clms_espia, raising=False)
+
+    referencia = xr.Dataset(
+        {v: (("time", "y", "x"),
+             np.zeros((len(dias), 2, 2),
+                      dtype=np.uint8 if v == "is_holiday" else np.float32))
+         for v in VARIABLES_DINAMICAS},
+        coords={"time": dias, "y": y, "x": x})
+    ruta_referencia = tmp_path / "referencia.nc"
+    referencia.to_netcdf(ruta_referencia)
+    monkeypatch.setattr(config, "DATACUBE_PATH", str(ruta_referencia))
+
+    monkeypatch.setattr(era5, "cobertura_disponible",
+                        lambda *a, **k: (datetime.date(1950, 1, 1),
+                                         datetime.date(2026, 9, 19)))
+    import src.ingesta.cdse as cdse
+    monkeypatch.setattr(cdse, "cobertura_real",
+                        lambda *a, **k: (datetime.date(1950, 1, 1),
+                                         datetime.date(2026, 9, 19)))
+    monkeypatch.setattr(construir_cubo, "require_free_space", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv",
+                        ["construir_cubo.py", "--desde", "2025-01",
+                         "--hasta", "2025-01", "--lst-coleccion", "control"])
+
+    assert construir_cubo.main() == 0
+
+    assert tuple(pedido.get("variables", ())) == ("LST",), (
+        f"a CLMS se le pidio {pedido.get('variables')}, no solo el LST")
+
+    salida = xr.open_dataset(procesado / "cubo_nuevo" / "cubo_202501_lst_control.nc")
+    assert float(salida["LST"].isel(time=0, y=0, x=0)) == 99.0, "el LST nuevo"
+    assert float(salida["NDVI"].isel(time=0, y=0, x=0)) == 1.0, (
+        "las otras 17 tienen que venir del fichero de produccion")

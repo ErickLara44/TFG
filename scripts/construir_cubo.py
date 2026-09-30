@@ -290,13 +290,31 @@ def main():
                   f"{len(dias)} dias")
         print(f"   {a}-{m:02d} ...")
 
-        fuentes = {}
-        fuentes.update(proveer_era5(a, m, estaticas, ultimo_dia=ultimo_dia))
-        fuentes.update(proveer_fwi(a, m, estaticas))
-        # coleccion_lst es la coleccion CLMS real (no solo el nombre corto de la CLI): el
-        # dia que proveer_mes exista, la recibe lista para usar, sin traducir de nuevo.
-        fuentes.update(proveer_clms(a, m, estaticas, coleccion_lst=coleccion_lst,
-                                    conservar_crudos=args.conservar_crudos))
+        # coleccion_lst es la coleccion CLMS real (no solo el nombre corto de la
+        # CLI): proveer_mes la recibe lista para usar, sin traducir de nuevo.
+        if args.lst_coleccion == "control":
+            # El mes de control solo cambia el LST: las otras 17 se leen del
+            # fichero de produccion en vez de volver a bajarlas. Ver
+            # `fuentes_de_control`.
+            ruta_produccion = destino / nombre_fichero_mes(
+                a, m, "produccion", ultimo_dia)
+            if not ruta_produccion.exists():
+                raise SystemExit(
+                    f"Falta {ruta_produccion}. El mes de control se construye "
+                    "SOBRE el de produccion, que hay que hacer antes:\n"
+                    f"  ./.venv/bin/python scripts/construir_cubo.py --desde "
+                    f"{a}-{m:02d} --hasta {a}-{m:02d}")
+            solo_lst = proveer_clms(a, m, estaticas, coleccion_lst=coleccion_lst,
+                                    conservar_crudos=args.conservar_crudos,
+                                    variables=("LST",))
+            fuentes = fuentes_de_control(ruta_produccion, solo_lst["LST"])
+        else:
+            fuentes = {}
+            fuentes.update(proveer_era5(a, m, estaticas, ultimo_dia=ultimo_dia))
+            fuentes.update(proveer_fwi(a, m, estaticas))
+            fuentes.update(proveer_clms(a, m, estaticas,
+                                        coleccion_lst=coleccion_lst,
+                                        conservar_crudos=args.conservar_crudos))
         fuentes["is_holiday"] = xr.DataArray(
             construir_is_holiday(dias, comunidades),
             coords={"time": dias, "y": y_destino, "x": x_destino},

@@ -544,3 +544,35 @@ def test_un_dia_sin_fichero_de_swi_se_rellena_con_el_vecino(tmp_path, estaticas,
     dia_3 = salida["SWI_020"].sel(time="2024-02-03").values
     assert np.isfinite(dia_3).all(), "el dia sin fichero se quedo vacio"
     assert float(dia_3[0, 0]) == pytest.approx(20.0)
+
+
+def test_se_puede_pedir_solo_el_lst_sin_tocar_las_demas_colecciones(
+        tmp_path, estaticas, fuentes):
+    """El mes de CONTROL solo cambia el LST: las otras 17 salen del de produccion.
+
+    Sin esto, construir los tres meses de control vuelve a bajar NDVI, LAI y
+    SWI -- 86 GB de los 157 que cuesta la puerta entera -- para cambiar una
+    sola variable.
+    """
+    from src.ingesta.clms import COLECCION_LST_CONTROL, proveer_mes
+
+    area = tmp_path / "paso"
+    area.mkdir()
+    consultadas = []
+    horas = [d.date() for d in pd.date_range("2024-02-01", "2024-02-05", freq="D")]
+    con_control = dict(fuentes)
+    con_control[COLECCION_LST_CONTROL] = _items("c_gls_LST", horas)
+
+    def buscar(coleccion, inicio, fin, **kw):
+        consultadas.append(coleccion)
+        return _buscador(con_control)(coleccion, inicio, fin)
+
+    dias = pd.date_range("2024-02-01", "2024-02-05", freq="D")
+    salida = proveer_mes(2024, 2, estaticas, coleccion_lst=COLECCION_LST_CONTROL,
+                         area_de_paso=area, variables=("LST",), _dias=dias,
+                         _buscar=buscar,
+                         _descargar=_descargador([], area))
+
+    assert set(salida) == {"LST"}, f"devolvio {sorted(salida)}"
+    assert consultadas == [COLECCION_LST_CONTROL], (
+        f"consulto colecciones que no hacian falta: {consultadas}")

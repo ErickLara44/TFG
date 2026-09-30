@@ -288,6 +288,7 @@ def area_de_paso_por_defecto() -> Path:
 def proveer_mes(anyo: int, mes: int, estaticas,
                 coleccion_lst: str = COLECCION_LST_PRODUCCION,
                 area_de_paso=None, conservar_crudos: bool = False,
+                variables=VARIABLES_QUE_PRODUCE,
                 _dias=None, _buscar=None, _descargar=None) -> dict:
     """Las 5 variables de CLMS del mes, sobre la rejilla del cubo.
 
@@ -412,9 +413,20 @@ def proveer_mes(anyo: int, mes: int, estaticas,
         return remallar_con_respaldo(_variable(ds, destino).values,
                                      lat_o, lon_o, lat_d, lon_d, destino)
 
+    # `variables` restringe QUE se baja, no solo que se devuelve: el mes de
+    # CONTROL solo cambia el LST, y pedir las otras diecisiete otra vez son
+    # 86 GB de los 157 que cuesta la puerta entera.
+    pedidas = set(variables)
+    de_mas = pedidas - set(VARIABLES_QUE_PRODUCE)
+    if de_mas:
+        raise ValueError(
+            f"CLMS no produce {sorted(de_mas)}. Produce {VARIABLES_QUE_PRODUCE}.")
+
     margen = datetime.timedelta(days=MARGEN_DECADAL_DIAS)
     salida = {}
     for nombre, coleccion in (("NDVI", COLECCION_NDVI), ("LAI", COLECCION_LAI)):
+        if nombre not in pedidas:
+            continue
         recogido = _traer(coleccion, primero - margen, ultimo + margen,
                           lambda ds, n=nombre: _media(ds, n))
         salida[nombre] = _a_diario_decadal(recogido, nombre)
@@ -438,13 +450,18 @@ def proveer_mes(anyo: int, mes: int, estaticas,
         return xr.DataArray(pila, dims=("time", "y", "x"),
                             coords={"time": dias, "y": y_d, "x": x_d})
 
-    swi = _traer(COLECCION_SWI, primero, ultimo,
-                 lambda ds: (_interp(ds, "SWI_001"), _interp(ds, "SWI_020")))
+    if pedidas & {"SWI_001", "SWI_020"}:
+        swi = _traer(COLECCION_SWI, primero, ultimo,
+                     lambda ds: (_interp(ds, "SWI_001"), _interp(ds, "SWI_020")))
+    else:
+        swi = []
     for i, nombre in enumerate(("SWI_001", "SWI_020")):
-        salida[nombre] = _por_dias([(f, v[i]) for f, v in swi], nombre)
+        if nombre in pedidas:
+            salida[nombre] = _por_dias([(f, v[i]) for f, v in swi], nombre)
 
-    # LST es horario: 24 items por dia. Se promedia por dia DESPUES de
-    # remallar cada paso, no antes, porque cada item es un fichero distinto.
-    lst = _traer(coleccion_lst, primero, ultimo, lambda ds: _interp(ds, "LST"))
-    salida["LST"] = _por_dias(lst, "LST")
+    if "LST" in pedidas:
+        # LST es horario: 24 items por dia. Se promedia por dia DESPUES de
+        # remallar cada paso, no antes, porque cada item es un fichero distinto.
+        lst = _traer(coleccion_lst, primero, ultimo, lambda ds: _interp(ds, "LST"))
+        salida["LST"] = _por_dias(lst, "LST")
     return salida
