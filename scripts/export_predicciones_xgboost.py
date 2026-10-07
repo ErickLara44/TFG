@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from baselines_ignicion import ESPERAS_REINTENTO, VISTAS, vector_completo
 from src import config
 from src.train import indices_existentes
+from export_test_predictions import NOTA_TIME_INDEX
 
 
 def leer_parches(split_dir, indices):
@@ -93,7 +94,7 @@ def main():
     if not idx:
         raise SystemExit(f"No hay parches en {split_dir}")
 
-    X, y, cy, cx, ti, ilegibles = leer_parches(split_dir, idx)
+    X, y, cy, cx, _ti, ilegibles = leer_parches(split_dir, idx)
     tope = max(1, int(0.01 * len(idx)))
     if len(ilegibles) > tope:
         raise SystemExit(
@@ -125,10 +126,10 @@ def main():
 
     import xarray as xr
     with xr.open_dataset(config.DATACUBE_PATH) as cubo:
-        xs, ys, tiempos = cubo.x.values, cubo.y.values, cubo.time.values
+        xs, ys = cubo.x.values, cubo.y.values
     tr = Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
     lon, lat = tr.transform(xs[cx], ys[cy])
-    fechas = [str(tiempos[min(t + 1, len(tiempos) - 1)])[:10] for t in ti]
+    # Ver NOTA_TIME_INDEX: no hay fecha que derivar de time_index.
 
     pred = (probs >= umbral).astype(int)
     salida = {
@@ -150,8 +151,8 @@ def main():
             "lon": np.round(lon, 4).tolist(),
             "prob": np.round(probs, 4).tolist(),
             "real": y.astype(int).tolist(),
-            "fecha": fechas,
         },
+        "sin_fecha": NOTA_TIME_INDEX,
     }
     out = Path(args.salida)
     out.parent.mkdir(parents=True, exist_ok=True)

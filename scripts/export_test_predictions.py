@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Corre el modelo de ignicion sobre el conjunto de test y exporta el resultado.
 
-Produce un JSON con una fila por parche: probabilidad predicha, etiqueta real,
-coordenadas y fecha. Sirve para el mapa y para calcular las metricas que de
-verdad importan -- AUC y precision-exhaustividad -- en lugar de la exactitud,
+Produce un JSON con una fila por parche: probabilidad predicha, etiqueta real y
+coordenadas. NO lleva fecha: ver NOTA_TIME_INDEX. Sirve para el mapa y para
+calcular las metricas que de verdad importan -- AUC y precision-exhaustividad -- en lugar de la exactitud,
 que sobre un conjunto equilibrado al 2:1 tiene el suelo en el 66,7% y no
 distingue entre perder un incendio y dar una falsa alarma.
 
@@ -33,6 +33,13 @@ from src.data.data_ignition_improved import (PrecomputedIgnitionDataset,
 from src.features import IGNITION_FEATURES
 from src.metrics import PREVALENCIA_MEDIDA, precision_a_prevalencia
 from src.train import cargar_checkpoint, cargar_stats, indices_existentes
+
+NOTA_TIME_INDEX = (
+    "Sin fecha: time_index es un indice dentro del trozo MENSUAL con que "
+    "precompute_data.py genero el parche, no una posicion en el eje temporal "
+    "del cubo. El anyo y el mes no se guardan, asi que la fecha absoluta no es "
+    "recuperable desde el parche."
+)
 
 
 def main():
@@ -69,7 +76,7 @@ def main():
 
     dl = DataLoader(ds, batch_size=args.batch_size, shuffle=False,
                     num_workers=args.workers)
-    probs, labels, cy, cx, ti = [], [], [], [], []
+    probs, labels, cy, cx = [], [], [], []
     with torch.no_grad():
         for x, y, meta in tqdm(dl, desc="inferencia"):
             p = torch.sigmoid(model(x.to(dev))["ignition"]).cpu().numpy().ravel()
@@ -77,26 +84,28 @@ def main():
             labels.append(y.numpy().ravel())
             cy.append(meta["cy"].numpy())
             cx.append(meta["cx"].numpy())
-            ti.append(meta["time_index"].numpy())
     probs = np.concatenate(probs)
     labels = np.concatenate(labels)
-    cy, cx, ti = (np.concatenate(a) for a in (cy, cx, ti))
+    cy, cx = (np.concatenate(a) for a in (cy, cx))
 
     if (cy < 0).any() or (cx < 0).any():
         raise SystemExit("Hay parches sin cy/cx. Se generaron con una version "
                          "anterior del precomputo: no se pueden situar en el mapa.")
 
-    # Coordenadas y fechas: el cubo solo se abre para leer los ejes, que son
-    # vectores de unos pocos miles de valores, no la malla completa.
+    # Coordenadas: el cubo solo se abre para leer los ejes, que son vectores de
+    # unos pocos miles de valores, no la malla completa.
     import xarray as xr
     with xr.open_dataset(config.DATACUBE_PATH) as cubo:
         xs, ys = cubo.x.values, cubo.y.values
-        tiempos = cubo.time.values
     tr = Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
     lon, lat = tr.transform(xs[cx], ys[cy])
-    # La etiqueta es el fuego en t+1: la fecha que se pinta es la del suceso,
-    # no la del ultimo dia de contexto.
-    fechas = [str(tiempos[min(t + 1, len(tiempos) - 1)])[:10] for t in ti]
+    # NO se deriva fecha de time_index. Medido el 2026-09-30: los tres splits
+    # comparten el mismo rango de time_index (5 a 34, 30 valores), porque
+    # precompute_data.py lo asigna DENTRO del trozo mensual que esta
+    # procesando (scripts/precompute_data.py:263) y no sobre el eje del cubo.
+    # La version anterior hacia `tiempos[time_index + 1]` y devolvia siempre
+    # diciembre de 2007 para un conjunto de test que es de 2023-2024. El anyo
+    # y el mes no viajan en el parche: la fecha no es recuperable desde aqui.
 
     from sklearn.metrics import (average_precision_score, precision_recall_curve,
                                  roc_auc_score, roc_curve)
@@ -144,8 +153,8 @@ def main():
             "lon": np.round(lon, 4).tolist(),
             "prob": np.round(probs, 4).tolist(),
             "real": labels.astype(int).tolist(),
-            "fecha": fechas,
         },
+        "sin_fecha": NOTA_TIME_INDEX,
     }
     out = Path(args.salida)
     out.parent.mkdir(parents=True, exist_ok=True)
