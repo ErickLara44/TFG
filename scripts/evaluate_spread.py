@@ -95,9 +95,13 @@ def main():
     # Los canales y la normalizacion salen del checkpoint, no del dataset por
     # defecto (v2): el entregado tiene 24 canales y evaluarlo con 30 fallaba.
     rasgos_frente = comprobar_rasgos(ck)
+    # `canales_datos` solo existe si se excluyeron canales (H7): los ficheros y el
+    # espejo ven los de los datos, el modelo y la normalizacion solo `canales`.
+    # Los checkpoints anteriores no la traen y se evaluan como siempre.
     media, desv = tensores_de_normalizacion(stats, rasgos=ck["canales"][:-1])
     datos = MuestrasSpread(Path(args.datos) / args.split, media, desv,
-                           canales=ck["canales"], rasgos_frente=rasgos_frente)
+                           canales=ck.get("canales_datos", ck["canales"]),
+                           rasgos_frente=rasgos_frente, canales_modelo=ck["canales"])
     cargador = DataLoader(datos, batch_size=16, shuffle=False)
 
     disp = torch.device("mps" if torch.backends.mps.is_available() else "cpu")

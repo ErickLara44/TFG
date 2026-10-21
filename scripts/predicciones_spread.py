@@ -93,8 +93,10 @@ def predecir(ruta_ck, dir_split):
     stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
     rasgos_frente = comprobar_rasgos(ck)
     media, desv = tensores_de_normalizacion(stats, rasgos=ck["canales"][:-1])
-    datos = MuestrasSpread(dir_split, media, desv, canales=ck["canales"],
-                           rasgos_frente=rasgos_frente)
+    # Como en evaluate_spread: los datos ven `canales_datos` (H7), el modelo `canales`.
+    datos = MuestrasSpread(dir_split, media, desv,
+                           canales=ck.get("canales_datos", ck["canales"]),
+                           rasgos_frente=rasgos_frente, canales_modelo=ck["canales"])
     cargador = DataLoader(datos, batch_size=16, shuffle=False)
     disp = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     modelo = construir_modelo_propagacion(ck.get("arquitectura", "convlstm"),
