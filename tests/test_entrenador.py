@@ -178,6 +178,7 @@ def test_guardar_checkpoint_conserva_las_claves_exactas(tmp_path):
     claves_esperadas = {
         "model_state_dict", "umbral", "auprc", "epoch", "cuantiles",
         "n_channels", "temporal_context", "hidden_dims", "canales",
+        "arquitectura",
     }
     assert set(checkpoint) == claves_esperadas, set(checkpoint)
     assert set(checkpoint["cuantiles"]) == {"q90", "q99"}, checkpoint["cuantiles"]
@@ -271,7 +272,8 @@ def test_el_mejor_estado_sobrevive_a_un_fallo_antes_del_guardado_final(tmp_path,
         "todo el entrenamiento")
 
     ck = torch.load(parcial, map_location="cpu", weights_only=False)
-    assert set(ck) == {"model_state_dict", "auprc", "epoch", "historial"}, set(ck)
+    assert set(ck) == {"model_state_dict", "auprc", "epoch", "historial",
+                      "arquitectura"}, set(ck)
     # Y que de verdad se reconstruye el modelo, no solo que el fichero exista.
     m = RobustFireIgnitionModel(num_input_channels=N_IGNITION_CHANNELS,
                                 temporal_context=3, hidden_dims=[64, 128])
@@ -342,7 +344,8 @@ def test_finalizar_desde_parcial_produce_un_checkpoint_con_umbral(tmp_path, monk
 
     ck = torch.load(modelos / "ignition_convlstm_v2.pth", weights_only=False)
     assert set(ck) == {"model_state_dict", "umbral", "auprc", "epoch", "cuantiles",
-                       "n_channels", "temporal_context", "hidden_dims", "canales"}
+                       "n_channels", "temporal_context", "hidden_dims", "canales",
+                       "arquitectura"}
     assert np.isfinite(ck["umbral"]), ck["umbral"]
     assert set(ck["cuantiles"]) == {"q90", "q99"}
     assert ck["n_channels"] == N_IGNITION_CHANNELS

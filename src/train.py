@@ -16,6 +16,7 @@ minima estaba en la epoca 3 y el checkpoint guardado fue el de la epoca 20, un
 46% peor, con el F1 plano porque el umbral se movia para sostenerlo.
 """
 import argparse
+import functools
 import json
 import random
 import sys
@@ -39,7 +40,8 @@ from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
                                              semilla_de_worker)
 from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
                           N_IGNITION_CHANNELS)
-from src.models.ignition import RobustFireIgnitionModel
+from src.models.ignition import (ARQUITECTURAS_IGNICION,
+                                 construir_modelo_ignicion)
 
 FICHERO_EXCLUSIONES = "parches_ilegibles.json"
 SEMILLA = 42
@@ -53,7 +55,7 @@ def sembrar(semilla: int = SEMILLA) -> None:
     torch.manual_seed(semilla)
 
 
-def reiniciar_rng_del_worker(worker_id):
+def reiniciar_rng_del_worker(worker_id, semilla: int = SEMILLA):
     """Reasigna el RNG del dataset DENTRO del worker, sin condiciones.
 
     El guardia perezoso de PrecomputedIgnitionDataset no basta: `main()` toca el
@@ -62,9 +64,13 @@ def reiniciar_rng_del_worker(worker_id):
     hereda el flujo del padre. Medido: los cuatro workers emitian la MISMA
     secuencia de augmentaciones. Reasignar aqui es incondicional y no depende de
     en que orden el padre haya tocado nada.
+
+    `semilla` llega desde --semilla: sin ella, dos corridas con semillas
+    distintas compartirian las augmentaciones de los workers y la desviacion
+    entre semillas subestimaria la varianza real.
     """
     info = torch.utils.data.get_worker_info()
-    info.dataset._rng = np.random.default_rng(semilla_de_worker())
+    info.dataset._rng = np.random.default_rng(semilla_de_worker(semilla))
 
 
 def elegir_umbral(y_true, probs):
@@ -92,6 +98,44 @@ def elegir_umbral(y_true, probs):
     return float(thresholds[i]), float(f1[i])
 
 
+def ruta_checkpoint(arquitectura: str, etiqueta: str, base: Path | None = None) -> Path:
+    """Ruta del checkpoint. La arquitectura va en el nombre para que la CNN y la
+    LSTM no pisen el de la ConvLSTM entregada. `base` deja escribir en el disco
+    externo (--modelos-dir): el disco interno no aguanta las corridas."""
+    return (base or config.MODELS_DIR) / f"ignition_{arquitectura}_v2{etiqueta}.pth"
+
+
+def ruta_metricas(arquitectura: str, etiqueta: str) -> Path:
+    """La ConvLSTM conserva su nombre historico (`ignition_metrics_v2*.json`) porque
+    lo leen scripts y memoria; las demas llevan la arquitectura en el nombre."""
+    if arquitectura == "convlstm":
+        return config.OUTPUTS_DIR / f"ignition_metrics_v2{etiqueta}.json"
+    return config.OUTPUTS_DIR / f"ignition_metrics_{arquitectura}{etiqueta}.json"
+
+
+def parar_por_paciencia(auprcs: list[float], paciencia: int | None) -> bool:
+    """True si las `paciencia` ultimas epocas no superan el maximo de las anteriores.
+
+    Se decide sobre el AUPRC de validacion, el mismo criterio que elige el
+    modelo, para no parar por una senyal distinta de la que se guarda. Con
+    menos de `paciencia + 1` epocas no hay "anteriores" con que comparar.
+    """
+    if paciencia is None or len(auprcs) < paciencia + 1:
+        return False
+    return max(auprcs[-paciencia:]) <= max(auprcs[:-paciencia])
+
+
+def comprobar_parcial(parcial: dict, arquitectura: str) -> None:
+    """Un parcial de otra arquitectura no se cierra: cargaria pesos que no casan.
+    Un parcial sin la clave es anterior a las ablaciones, o sea una ConvLSTM."""
+    declarada = parcial.get("arquitectura", "convlstm")
+    if declarada != arquitectura:
+        raise SystemExit(
+            f"El parcial es de la arquitectura '{declarada}' y se pide "
+            f"'{arquitectura}'. Cierralo con --arquitectura {declarada}."
+        )
+
+
 def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
     """El checkpoint lleva su propia arquitectura.
 
@@ -107,8 +151,9 @@ def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
         "cuantiles": {k: float(v) for k, v in cuantiles.items()},
         "n_channels": int(model.num_input_channels),
         "temporal_context": int(model.temporal_context),
-        "hidden_dims": list(model.multi_scale_lstm.hidden_dims),
+        "hidden_dims": list(model.hidden_dims),
         "canales": list(IGNITION_CHANNELS),
+        "arquitectura": model.arquitectura,
     }, path)
 
 
@@ -137,12 +182,17 @@ def cargar_checkpoint(path, device):
             f"El checkpoint declara {ck['n_channels']} canales y el registro "
             f"{N_IGNITION_CHANNELS}. No son el mismo modelo."
         )
-    model = RobustFireIgnitionModel(
-        num_input_channels=ck["n_channels"],
-        temporal_context=ck["temporal_context"],
-        hidden_dims=ck["hidden_dims"],
-    )
-    model.load_state_dict(ck["model_state_dict"])
+    # Sin la clave el checkpoint es anterior a las ablaciones: una ConvLSTM.
+    arquitectura = ck.get("arquitectura", "convlstm")
+    model = construir_modelo_ignicion(
+        arquitectura, ck["n_channels"], ck["temporal_context"], ck["hidden_dims"])
+    try:
+        model.load_state_dict(ck["model_state_dict"])
+    except RuntimeError as e:
+        raise SystemExit(
+            f"{path} declara la arquitectura '{arquitectura}' pero sus pesos no "
+            f"casan con ella (fichero renombrado o parcial de otra corrida):\n{e}"
+        )
     model.to(device).eval()
     return model, ck
 
@@ -274,7 +324,7 @@ def finalizar(model, estado, epoca, historial, val_loader, criterion, device,
               "f1_val": f1, "epoca_elegida": epoca}
     if extra:
         salida.update(extra)
-    with open(config.OUTPUTS_DIR / f"ignition_metrics_v2{etiqueta}.json", "w") as f:
+    with open(ruta_metricas(model.arquitectura, etiqueta), "w") as f:
         json.dump(salida, f, indent=2)
     return umbral, auprc_final, f1
 
@@ -294,9 +344,29 @@ def main():
     ap.add_argument("--historial", default=None,
                     help="JSON con el historial real de la corrida interrumpida "
                          "(el parcial solo guarda hasta su propia epoca).")
+    ap.add_argument("--arquitectura", choices=ARQUITECTURAS_IGNICION,
+                    default="convlstm")
+    ap.add_argument("--semilla", type=int, default=SEMILLA)
+    ap.add_argument("--paciencia", type=int, default=None,
+                    help="Para si las ultimas N epocas no superan el mejor AUPRC "
+                         "anterior. Sin ella se entrenan todas las epocas.")
+    ap.add_argument("--modelos-dir", default=None,
+                    help="Donde escribir el checkpoint (por defecto config.MODELS_DIR).")
+    ap.add_argument("--sobrescribir", action="store_true",
+                    help="Permite escribir sobre un checkpoint que ya existe.")
     args = ap.parse_args()
 
-    sembrar()
+    # Primero de todo, antes de tocar parches ni disco: `models/` no esta en git
+    # y una corrida sin --etiqueta apunta al checkpoint entregado.
+    save_path = ruta_checkpoint(args.arquitectura, args.etiqueta,
+                                base=Path(args.modelos_dir) if args.modelos_dir else None)
+    if save_path.exists() and not args.sobrescribir and not args.finalizar_desde:
+        raise SystemExit(
+            f"{save_path} ya existe. Usa --sobrescribir para pisarlo o --etiqueta "
+            f"para otro nombre."
+        )
+
+    sembrar(args.semilla)
     DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     print(f"🚀 Device: {DEVICE}")
 
@@ -331,7 +401,8 @@ def main():
                               num_workers=nw, persistent_workers=nw > 0,
                               pin_memory=config.TRAINING_CONFIG["pin_memory"],
                               drop_last=True,
-                              worker_init_fn=reiniciar_rng_del_worker)
+                              worker_init_fn=functools.partial(
+                                  reiniciar_rng_del_worker, semilla=args.semilla))
     val_loader = DataLoader(datasets["val"], batch_size=bs, shuffle=False,
                             num_workers=nw, persistent_workers=nw > 0,
                             pin_memory=config.TRAINING_CONFIG["pin_memory"])
@@ -347,9 +418,8 @@ def main():
     if T > t_real:
         raise SystemExit(f"Se piden {T} dias y el parche trae {t_real}.")
 
-    model = RobustFireIgnitionModel(num_input_channels=c_real,
-                                    temporal_context=T,
-                                    hidden_dims=[64, 128]).to(DEVICE)
+    model = construir_modelo_ignicion(args.arquitectura, c_real, T,
+                                      [64, 128]).to(DEVICE)
 
     # Leer la etiqueta obliga a cargar el parche entero: `torch.load` lee el
     # fichero completo, no hay forma de sacar solo el escalar sin un indice de
@@ -379,7 +449,6 @@ def main():
 
     mejor_auprc, mejor_estado, mejor_epoca = -1.0, None, -1
     historial = {"train_loss": [], "val_loss": [], "auprc": [], "lr": []}
-    save_path = config.MODELS_DIR / f"ignition_convlstm_v2{args.etiqueta}.pth"
     # El mejor estado vivia SOLO en RAM y el .pth no se escribia hasta salir del
     # bucle: un fallo en la epoca 14 de 15 tiraba 25 h de computo sin dejar nada
     # en disco. Se persiste cada vez que el AUPRC mejora. No altera el protocolo:
@@ -394,6 +463,7 @@ def main():
         # camino que una corrida completa, para que el criterio no diverja.
         parcial = torch.load(args.finalizar_desde, map_location="cpu",
                              weights_only=False)
+        comprobar_parcial(parcial, args.arquitectura)
         historial = parcial["historial"]
         if args.historial:
             historial = json.loads(Path(args.historial).read_text())
@@ -431,8 +501,14 @@ def main():
                             for k, v in model.state_dict().items()}
             print(f"   💾 mejor AUPRC hasta ahora (epoca {epoch + 1})")
             torch.save({"model_state_dict": mejor_estado, "auprc": mejor_auprc,
-                        "epoch": mejor_epoca, "historial": historial},
+                        "epoch": mejor_epoca, "historial": historial,
+                        "arquitectura": model.arquitectura},
                        ruta_parcial)
+
+        if parar_por_paciencia(historial["auprc"], args.paciencia):
+            print(f"   ⏹️  {args.paciencia} epocas sin mejorar el AUPRC "
+                  f"({mejor_auprc:.4f} en la epoca {mejor_epoca + 1}): se para")
+            break
 
     if mejor_estado is None:
         raise SystemExit("Ninguna epoca produjo un modelo: revisa los datos.")
