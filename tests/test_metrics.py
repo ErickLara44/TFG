@@ -16,7 +16,7 @@ estuviera mal, los numeros de despliegue del TFG serian inventados.
 """
 import pytest
 
-from src.metrics import curva_de_precision, precision_a_prevalencia
+from src.metrics import curva_de_precision, precision_a_prevalencia, resumen_semillas
 
 
 def test_coincide_con_la_medida_directa():
@@ -103,3 +103,94 @@ def test_degenerado_pi_uno_y_tpr_cero():
     """
     with pytest.raises(ValueError, match="no predice positivos"):
         precision_a_prevalencia(0.0, 0.0, 1.0)
+
+
+# --- resumen entre semillas -------------------------------------------------
+
+def test_la_sigma_es_la_publicada():
+    r = resumen_semillas([0.5707, 0.5857, 0.6017, 0.5951])
+    assert r["media"] == pytest.approx(0.5883, abs=1e-4) and r["sigma"] == pytest.approx(0.01346, abs=1e-4) and r["n"] == 4
+
+
+def test_una_semilla_no_tiene_sigma():
+    assert resumen_semillas([0.7438])["sigma"] is None
+
+
+# --- el script que reune los ficheros por semilla ----------------------------
+
+import json
+
+import torch
+
+from scripts import resumen_ablaciones as ra
+from src import config
+
+_MET_IGN = ("auprc", "auroc", "precision", "recall", "f1", "fpr", "tp", "fp", "fn", "tn")
+_MET_PROP = ("auprc", "precision", "recall", "f1", "iou", "tp", "fp", "fn")
+
+
+def _escribe(ruta, d):
+    ruta.write_text(json.dumps(d))
+
+
+def _test_ign(x):
+    return {m: x + i for i, m in enumerate(_MET_IGN)}
+
+
+def _ign_sintetico(out):
+    _escribe(out / "test_results_v2.json", _test_ign(1.0))
+    _escribe(out / "ignition_metrics_v2.json", {"auprc": 0.5})
+    _escribe(out / "test_results_cnn.json", _test_ign(2.0))
+    _escribe(out / "ignition_metrics_cnn.json", {"auprc": 0.6})
+    for s, x in ((42, 3.0), (1, 4.0), (2, 8.0)):
+        _escribe(out / f"test_results_lstm_s{s}.json", _test_ign(x))
+        _escribe(out / f"ignition_metrics_lstm_s{s}.json", {"auprc": x / 10})
+
+
+def test_ignicion_reune_las_semillas(tmp_path):
+    _ign_sintetico(tmp_path)
+    r = ra.resumir_ignicion(tmp_path)
+    assert r["lstm"]["auprc"]["n"] == 3
+    assert r["lstm"]["auprc"]["media"] == pytest.approx(5.0)
+    assert r["lstm"]["auprc_val"]["media"] == pytest.approx(0.5)
+    assert r["lstm"]["semillas"] == [42, 1, 2]
+    assert r["cnn"]["auprc"]["sigma"] is None
+    assert r["convlstm"]["tn"]["media"] == pytest.approx(10.0)
+
+
+def test_ignicion_falla_si_falta_una_semilla(tmp_path):
+    _ign_sintetico(tmp_path)
+    (tmp_path / "test_results_lstm_s2.json").unlink()
+    with pytest.raises(SystemExit) as e:
+        ra.resumir_ignicion(tmp_path)
+    assert "test_results_lstm_s2.json" in str(e.value)
+
+
+def _prop_sintetico(out, modelos, repo):
+    def test_p(x):
+        return {m: x + i for i, m in enumerate(_MET_PROP)}
+    _escribe(out / "resultados_spread_v2.json", test_p(1.0))
+    (repo / "models").mkdir()
+    torch.save({"auprc_val": 0.5}, repo / "models" / "spread_effis_v1.pth")
+    for arq in ("convlstm", "cnn", "lstm"):
+        semillas = (1, 2, 3) if arq == "convlstm" else (42, 1, 2, 3)
+        for s in semillas:
+            _escribe(out / f"resultados_spread_{arq}_s{s}.json", test_p(2.0 + s))
+            torch.save({"auprc_val": 0.1 * s}, modelos / f"spread_{arq}_v1_s{s}.pth")
+
+
+def test_propagacion_reune_las_semillas(tmp_path):
+    out, modelos, repo = tmp_path / "o", tmp_path / "m", tmp_path / "r"
+    out.mkdir(); modelos.mkdir(); repo.mkdir()
+    _prop_sintetico(out, modelos, repo)
+    r = ra.resumir_propagacion(out, modelos, repo)
+    assert r["convlstm"]["semillas"] == [42, 1, 2, 3]
+    assert r["convlstm"]["auprc"]["n"] == 4
+    assert r["cnn"]["iou"]["n"] == 4
+    assert r["convlstm"]["auprc_val"]["valores"][0] == pytest.approx(0.5)
+    # el checkpoint de la puerta no entra
+    assert "puerta" not in json.dumps(r)
+    (modelos / "spread_lstm_v1_s3.pth").unlink()
+    with pytest.raises(SystemExit) as e:
+        ra.resumir_propagacion(out, modelos, repo)
+    assert "spread_lstm_v1_s3.pth" in str(e.value)

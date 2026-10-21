@@ -59,3 +59,17 @@ def precision_a_prevalencia(tpr: float, fpr: float, pi: float) -> float:
 def curva_de_precision(tpr: float, fpr: float, pis) -> list[tuple[float, float]]:
     """[(prevalencia, precision)] para declarar el supuesto en vez de esconderlo."""
     return [(float(p), precision_a_prevalencia(tpr, fpr, float(p))) for p in pis]
+
+
+def resumen_semillas(valores: list[float]) -> dict:
+    """Media y desviacion muestral (ddof=1) de una metrica entre semillas.
+
+    Con un solo valor no hay dispersion que medir: sigma es None, no 0.
+    """
+    if len(valores) == 0:
+        raise ValueError("no hay valores que resumir")
+    v = [float(x) for x in valores]
+    n = len(v)
+    media = sum(v) / n
+    sigma = None if n == 1 else (sum((x - media) ** 2 for x in v) / (n - 1)) ** 0.5
+    return {"media": media, "sigma": sigma, "n": n, "valores": v}
