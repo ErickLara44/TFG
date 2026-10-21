@@ -7,6 +7,7 @@ deja el entrenamiento en memoria. Lo consume src/data/series_ignicion.py.
 Uso: python scripts/extraer_series_ignicion.py [--salida RUTA]
 """
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -78,6 +79,43 @@ def extraer_split(split_dir: Path, fill: torch.Tensor, max_fraccion: float = 0.0
             "parche": np.array(parches, dtype=np.int64), "ilegibles": ilegibles}
 
 
+def _guardar_atomico(ruta: Path, **arrays) -> None:
+    """np.savez a un temporal y os.replace: un corte del disco externo a mitad
+    de escritura no deja un npz truncado con el nombre definitivo."""
+    tmp = ruta.with_name(ruta.name + ".tmp")
+    with open(tmp, "wb") as f:
+        np.savez(f, **arrays)
+    os.replace(tmp, ruta)
+
+
+def ensamblar(salida: Path, patches: Path, fill: torch.Tensor,
+              max_fraccion: float = 0.01) -> None:
+    """Extrae los tres splits y escribe la cache final.
+
+    Cada split se guarda en `<salida>.<split>.npz` en cuanto se extrae: una
+    desconexion del disco o un RuntimeError en test no tiran horas de train y
+    val. En una nueva corrida los splits ya guardados se reutilizan sin leer
+    ni un parche. El fichero final solo aparece con los tres presentes.
+    """
+    splits = ("train", "val", "test")
+    for split in splits:
+        parcial = salida.with_name(f"{salida.stem}.{split}.npz")
+        if parcial.exists():
+            print(f"{split}: ya extraido en {parcial}, se reutiliza")
+            continue
+        r = extraer_split(patches / split, fill, max_fraccion)
+        _guardar_atomico(parcial, x=r["x"], y=r["y"], parche=r["parche"])
+        print(f"{split}: {len(r['y']):,} series, {len(r['ilegibles'])} ilegibles")
+
+    out = {"canales": np.array(IGNITION_CHANNELS)}
+    for split in splits:
+        with np.load(salida.with_name(f"{salida.stem}.{split}.npz")) as f:
+            out[f"{split}_x"], out[f"{split}_y"], out[f"{split}_parche"] = (
+                f["x"], f["y"], f["parche"])
+    _guardar_atomico(salida, **out)
+    print(f"Escrito {salida}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--patches",
@@ -86,13 +124,7 @@ def main():
     args = ap.parse_args()
 
     fill = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())["fill"]
-    out = {"canales": np.array(IGNITION_CHANNELS)}
-    for split in ("train", "val", "test"):
-        r = extraer_split(Path(args.patches) / split, fill)
-        out[f"{split}_x"], out[f"{split}_y"], out[f"{split}_parche"] = r["x"], r["y"], r["parche"]
-        print(f"{split}: {len(r['y']):,} series, {len(r['ilegibles'])} ilegibles")
-    np.savez(args.salida, **out)
-    print(f"Escrito {args.salida}")
+    ensamblar(Path(args.salida), Path(args.patches), fill)
 
 
 if __name__ == "__main__":

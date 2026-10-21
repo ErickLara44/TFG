@@ -156,3 +156,83 @@ def test_una_cache_de_otro_registro_de_canales_se_rechaza(parches, stats, tmp_pa
     ruta = _npz(tmp_path, parches, stats, canales=IGNITION_CHANNELS[:-1])
     with pytest.raises(SystemExit, match="canales"):
         validar_series("lstm", str(ruta))
+
+
+def _raiz_con_tres_splits(tmp_path):
+    g = torch.Generator().manual_seed(1)
+    raiz = tmp_path / "parches"
+    for split in ("train", "val", "test"):
+        (raiz / split).mkdir(parents=True)
+        for n in range(N):
+            torch.save({"x": torch.randn(T, C, 64, 64, generator=g),
+                        "y": torch.tensor([float(n % 2)])},
+                       raiz / split / f"patch_{n}.pt")
+    return raiz
+
+
+def test_un_fallo_en_un_split_no_tira_los_ya_extraidos(tmp_path, stats, monkeypatch):
+    raiz = _raiz_con_tres_splits(tmp_path)
+    salida = tmp_path / "series.npz"
+    original = torch.load
+
+    def val_falla(ruta, *a, **k):
+        if Path(ruta).parent.name == "val":
+            raise OSError("disco desconectado")
+        return original(ruta, *a, **k)
+
+    monkeypatch.setattr(torch, "load", val_falla)
+    with pytest.raises(RuntimeError, match="ilegibles"):
+        ext.ensamblar(salida, raiz, stats["fill"])
+    assert (tmp_path / "series.train.npz").exists()
+    assert not salida.exists()
+    mtime = (tmp_path / "series.train.npz").stat().st_mtime_ns
+
+    lecturas = []
+
+    def cuenta(ruta, *a, **k):
+        lecturas.append(Path(ruta).parent.name)
+        return original(ruta, *a, **k)
+
+    monkeypatch.setattr(torch, "load", cuenta)
+    ext.ensamblar(salida, raiz, stats["fill"])
+
+    assert "train" not in lecturas, "train ya estaba guardado y se volvio a leer"
+    assert (tmp_path / "series.train.npz").stat().st_mtime_ns == mtime
+    with np.load(salida) as f:
+        assert set(f.files) == {"canales", "train_x", "train_y", "train_parche",
+                                "val_x", "val_y", "val_parche",
+                                "test_x", "test_y", "test_parche"}
+        assert f["train_x"].shape == (N, T, C)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_main_con_series_entrena_la_lstm_y_escribe_el_checkpoint(
+        tmp_path, monkeypatch):
+    from src import config, train as mod_train
+
+    g = np.random.default_rng(0)
+    datos = {"canales": np.array(IGNITION_CHANNELS)}
+    for split in ("train", "val"):
+        datos[f"{split}_x"] = g.normal(size=(8, T, C)).astype(np.float32)
+        datos[f"{split}_y"] = np.array([0, 1] * 4, dtype=np.float32)
+        datos[f"{split}_parche"] = np.arange(8, dtype=np.int64)
+    ruta = tmp_path / "series.npz"
+    np.savez(ruta, **datos)
+
+    modelos, salidas = tmp_path / "modelos", tmp_path / "salidas"
+    modelos.mkdir()
+    salidas.mkdir()
+    monkeypatch.setattr(config, "OUTPUTS_DIR", salidas)
+    monkeypatch.setattr(mod_train, "cargar_stats",
+                        lambda: {c: {"mean": 0.0, "std": 1.0}
+                                 for c in IGNITION_CHANNELS})
+    monkeypatch.setattr(sys, "argv", [
+        "src.train", "--arquitectura", "lstm", "--series", str(ruta),
+        "--epochs", "1", "--batch-size", "2", "--workers", "0",
+        "--modelos-dir", str(modelos),
+        "--patches", str(tmp_path / "no_existe")])
+    mod_train.main()
+
+    ck = torch.load(modelos / "ignition_lstm_v2.pth", weights_only=False)
+    assert ck["arquitectura"] == "lstm"
+    assert np.isfinite(ck["umbral"])
