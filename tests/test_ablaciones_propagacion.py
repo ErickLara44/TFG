@@ -219,3 +219,66 @@ def test_tta_con_un_checkpoint_lstm_se_rechaza_al_evaluar():
     ev.comprobar_tta_lstm({"arquitectura": "lstm"}, False)
     ev.comprobar_tta_lstm({"arquitectura": "cnn"}, True)
     ev.comprobar_tta_lstm({}, True)
+
+
+def _dataset_v1(raiz, lado=32):
+    """Parches v1 sinteticos en train/val/test, con fuego en t0 y positivas."""
+    g = torch.Generator().manual_seed(3)
+    c = ts.CANALES_V1
+    for split in ("train", "val", "test"):
+        (raiz / split).mkdir(parents=True)
+        for i in range(4):
+            x = torch.randn(3, len(c), lado, lado, generator=g)
+            x[:, c.index("fire_state")] = 0.0
+            x[:, c.index("fire_state"), 10:14, 10 + i:14 + i] = 1.0
+            y = torch.zeros(1, lado, lado)
+            y[0, 14:17, 10 + i:16 + i] = 1.0
+            m = torch.ones(1, lado, lado)
+            m[0, 10:14, 10 + i:14 + i] = 0.0      # las que ya arden no puntuan
+            torch.save({"x": x, "y": y, "mascara": m, "canales": c},
+                       raiz / split / f"fuego_{i}.pt")
+
+
+@pytest.mark.parametrize("arq", ["cnn", "lstm"])
+def test_de_train_main_a_evaluate_main_pasando_por_el_checkpoint(tmp_path, monkeypatch, arq):
+    import json
+    from src import config
+    from src.features import SPREAD_FEATURES_V1
+    _dataset_v1(tmp_path / "datos")
+    proc, outs = tmp_path / "proc", tmp_path / "outs"
+    proc.mkdir(); outs.mkdir()
+    (proc / "spread_stats.json").write_text(json.dumps(
+        {k: {"mean": 0.0, "std": 1.0} for k in SPREAD_FEATURES_V1}))
+    # lo unico que evaluate_spread lee de las lineas base
+    (outs / "baselines_spread.json").write_text(json.dumps(
+        {k: {"test": 0.1} for k in ("quemar_lo_detectado", "dilatacion_calibrada",
+                                    "logistica_por_pixel")}))
+    monkeypatch.setattr(config, "PROCESSED_DIR", proc)
+    monkeypatch.setattr(config, "OUTPUTS_DIR", outs)
+
+    m = tmp_path / "m.pth"
+    monkeypatch.setattr(sys, "argv", [
+        "train_spread.py", "--arquitectura", arq, "--rasgos", "v1",
+        "--augmentacion", "espejo_v1", "--hidden", "8", "16", "--epocas", "1",
+        "--paciencia", "1", "--datos", str(tmp_path / "datos"), "--salida", str(m),
+        "--historial", str(tmp_path / "h.json")])
+    ts.main()
+
+    ck = torch.load(m, weights_only=False)
+    assert ck["arquitectura"] == arq
+    claves = ("rasgos_frente", "rasgos_media", "rasgos_desv")
+    if arq == "lstm":
+        assert ck["rasgos_frente"] == list(RASGOS_FRENTE)
+        for k in ("rasgos_media", "rasgos_desv"):
+            assert len(ck[k]) == 5 and all(np.isfinite(v) for v in ck[k])
+            assert all(isinstance(v, float) for v in ck[k])
+        assert ck["n_channels"] == 24
+    else:
+        assert not any(k in ck for k in claves)
+
+    r = tmp_path / "r.json"
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_spread.py", "--checkpoint", str(m), "--datos", str(tmp_path / "datos"),
+        "--split", "test", "--out", str(r)])
+    ev.main()
+    assert np.isfinite(json.loads(r.read_text())["auprc"])
