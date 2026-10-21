@@ -1,0 +1,90 @@
+{
+  "cnn_s1": {
+    "val": {
+      "auprc": 0.5238903974545153,
+      "auprc_val_checkpoint": 0.5238903974545153,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_cnn_s1_val.npz",
+      "umbral": 0.9894012473626245
+    }
+  },
+  "cnn_s2": {
+    "val": {
+      "auprc": 0.5340293130655409,
+      "auprc_val_checkpoint": 0.5340293130655409,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_cnn_s2_val.npz",
+      "umbral": 0.9910296832865343
+    }
+  },
+  "cnn_s3": {
+    "val": {
+      "auprc": 0.527079581906635,
+      "auprc_val_checkpoint": 0.527079581906635,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_cnn_s3_val.npz",
+      "umbral": 0.9910954374809906
+    }
+  },
+  "cnn_s42": {
+    "val": {
+      "auprc": 0.5168725904825342,
+      "auprc_val_checkpoint": 0.5168725904825342,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_cnn_s42_val.npz",
+      "umbral": 0.9903133437242723
+    }
+  },
+  "convlstm_s1": {
+    "test": {
+      "auprc": 0.6061768385748347,
+      "auprc_val_checkpoint": 0.5990031884243567,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s1_test.npz",
+      "umbral": 0.9913208345036773
+    },
+    "val": {
+      "auprc": 0.5990031884243567,
+      "auprc_val_checkpoint": 0.5990031884243567,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s1_val.npz",
+      "umbral": 0.9913208345036773
+    }
+  },
+  "convlstm_s2": {
+    "test": {
+      "auprc": 0.6037316786510275,
+      "auprc_val_checkpoint": 0.6045407443183578,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s2_test.npz",
+      "umbral": 0.9901081707115456
+    },
+    "val": {
+      "auprc": 0.6045407443183578,
+      "auprc_val_checkpoint": 0.6045407443183578,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s2_val.npz",
+      "umbral": 0.9901081707115456
+    }
+  },
+  "convlstm_s3": {
+    "test": {
+      "auprc": 0.607244870197822,
+      "auprc_val_checkpoint": 0.6056172291881683,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s3_test.npz",
+      "umbral": 0.9894131400900672
+    },
+    "val": {
+      "auprc": 0.6056172291881683,
+      "auprc_val_checkpoint": 0.6056172291881683,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s3_val.npz",
+      "umbral": 0.9894131400900672
+    }
+  },
+  "convlstm_s42": {
+    "test": {
+      "auprc": 0.5546517302962979,
+      "auprc_val_checkpoint": 0.5706828549081552,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s42_test.npz",
+      "umbral": 0.9903651127716241
+    },
+    "val": {
+      "auprc": 0.5706825176748973,
+      "auprc_val_checkpoint": 0.5706828549081552,
+      "ruta": "/Volumes/Erick /fireeye/data/diagnostico_spread/preds_convlstm_s42_val.npz",
+      "umbral": 0.9903651127716241
+    }
+  }
+}
