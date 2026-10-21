@@ -162,3 +162,15 @@ def test_la_ruta_del_checkpoint_sigue_a_modelos_dir():
 def test_el_checkpoint_entregado_sigue_cargando():
     m, ck = cargar_checkpoint(config.MODELS_DIR / "ignition_convlstm_v2.pth", torch.device("cpu"))
     assert isinstance(m, RobustFireIgnitionModel)
+
+
+def test_finalizar_desde_tampoco_pisa_un_checkpoint_existente(tmp_path, monkeypatch):
+    """Cerrar un parcial con la arquitectura por defecto y sin etiqueta apuntaria
+    al checkpoint entregado: el guard debe saltar antes de leer parches."""
+    from src import train
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    (tmp_path / "ignition_convlstm_v2.pth").write_bytes(b"")
+    monkeypatch.setattr(sys, "argv", ["train.py", "--patches", str(tmp_path / "no_existe"),
+                                      "--finalizar-desde", str(tmp_path / "p.pth")])
+    with pytest.raises(SystemExit, match="--sobrescribir"):
+        train.main()

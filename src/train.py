@@ -360,7 +360,7 @@ def main():
     # y una corrida sin --etiqueta apunta al checkpoint entregado.
     save_path = ruta_checkpoint(args.arquitectura, args.etiqueta,
                                 base=Path(args.modelos_dir) if args.modelos_dir else None)
-    if save_path.exists() and not args.sobrescribir and not args.finalizar_desde:
+    if save_path.exists() and not args.sobrescribir:
         raise SystemExit(
             f"{save_path} ya existe. Usa --sobrescribir para pisarlo o --etiqueta "
             f"para otro nombre."
