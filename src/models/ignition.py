@@ -245,17 +245,8 @@ class RobustFireIgnitionModel(nn.Module):
         self.temporal_attention = TemporalAttention(total_pool_features)
         
         # 6. Extractor de características robustas
-        self.feature_extractor = nn.Sequential(
-            nn.Linear(total_pool_features, 512),
-            nn.BatchNorm1d(512),
-            nn.ReLU(inplace=True),
-            nn.Dropout(dropout),
-            
-            nn.Linear(512, 256),
-            nn.BatchNorm1d(256),
-            nn.ReLU(inplace=True),
-            nn.Dropout(dropout/2),
-        )
+        # Mismo extractor que la CNN y la LSTM (un solo helper: no pueden divergir)
+        self.feature_extractor = _extractor(total_pool_features, dropout)
         
         # 7. Cabeza de prediccion. Habia tres; dos no se entrenaban:
         #    `confidence` contra torch.ones_like (una constante) y `risk_head`
