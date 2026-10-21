@@ -38,6 +38,7 @@ from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
                                              PrecomputedIgnitionDataset,
                                              build_channel_stats_arrays,
                                              semilla_de_worker)
+from src.data.series_ignicion import SeriesCentrales
 from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
                           N_IGNITION_CHANNELS)
 from src.models.ignition import (ARQUITECTURAS_IGNICION,
@@ -232,6 +233,33 @@ def indices_existentes(split_dir, verbose=True):
     return sorted(idx)
 
 
+def validar_series(arquitectura: str, ruta_npz: str | None) -> None:
+    """Rechaza un uso de --series que daria un entrenamiento sin sentido.
+
+    La cache solo trae el pixel central: una CNN o una ConvLSTM entrenadas con
+    ella verian parches de 1x1 y no fallarian, solo serian otro modelo. Y una
+    cache con otro registro de canales alimentaria al modelo columnas que no son
+    las que declara su checkpoint. Se comprueba antes de cargar datos.
+    """
+    if ruta_npz is None:
+        return
+    if arquitectura != "lstm":
+        raise SystemExit(
+            f"--series solo vale con --arquitectura lstm (se pidio '{arquitectura}'): "
+            f"la cache guarda solo el pixel central."
+        )
+    if not Path(ruta_npz).exists():
+        raise SystemExit(f"No existe la cache {ruta_npz}. "
+                         f"Generala con scripts/extraer_series_ignicion.py")
+    with np.load(ruta_npz) as f:
+        canales = [str(c) for c in f["canales"]]
+    if canales != list(IGNITION_CHANNELS):
+        raise SystemExit(
+            f"Los canales de {ruta_npz} ({len(canales)}) no son los del registro "
+            f"actual ({len(IGNITION_CHANNELS)}). Regenera la cache."
+        )
+
+
 def cargar_stats():
     """Estadisticas por canal. Falla si faltan, en vez de seguir sin normalizar."""
     if not DEFAULT_STATS_PATH.exists():
@@ -354,6 +382,9 @@ def main():
                     help="Donde escribir el checkpoint (por defecto config.MODELS_DIR).")
     ap.add_argument("--sobrescribir", action="store_true",
                     help="Permite escribir sobre un checkpoint que ya existe.")
+    ap.add_argument("--series", default=None,
+                    help="Cache de series centrales (extraer_series_ignicion.py). "
+                         "Solo con --arquitectura lstm.")
     args = ap.parse_args()
 
     # Primero de todo, antes de tocar parches ni disco: `models/` no esta en git
@@ -366,18 +397,25 @@ def main():
             f"para otro nombre."
         )
 
+    validar_series(args.arquitectura, args.series)
+
     sembrar(args.semilla)
     DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     print(f"🚀 Device: {DEVICE}")
 
     PATCHES_DIR = Path(args.patches)
-    if not PATCHES_DIR.exists():
+    if not args.series and not PATCHES_DIR.exists():
         raise SystemExit(f"No se encontraron parches en {PATCHES_DIR}")
 
     stats = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())
 
     datasets = {}
     for split in ("train", "val"):
+        if args.series:
+            datasets[split] = SeriesCentrales(args.series, split, stats,
+                                              augment=(split == "train"))
+            print(f"   {split}: {len(datasets[split]):,} series (cache)")
+            continue
         split_dir = PATCHES_DIR / split
         if not split_dir.is_dir():
             raise SystemExit(f"Falta {split_dir}: no se puede entrenar sin {split}")
@@ -421,17 +459,22 @@ def main():
     model = construir_modelo_ignicion(args.arquitectura, c_real, T,
                                       [64, 128]).to(DEVICE)
 
-    # Leer la etiqueta obliga a cargar el parche entero: `torch.load` lee el
-    # fichero completo, no hay forma de sacar solo el escalar sin un indice de
-    # etiquetas aparte, y construir ese indice es trabajo que esta tarea no
-    # pide. 2000 muestras miden un ratio ~2:1 con precision de sobra, y pagar
-    # ese coste de disco una vez al arrancar es mejor que ponderar mal la
-    # perdida durante todo el entrenamiento.
-    ys = []
-    for i in np.linspace(0, len(datasets["train"]) - 1,
-                         min(2000, len(datasets["train"]))).astype(int):
-        ys.append(float(datasets["train"][int(i)][1]))
-    ys = np.array(ys)
+    if args.series:
+        # La cache ya tiene todas las etiquetas en memoria: se mide sobre el
+        # split de train completo, sin el muestreo.
+        ys = datasets["train"].etiquetas()
+    else:
+        # Leer la etiqueta obliga a cargar el parche entero: `torch.load` lee el
+        # fichero completo, no hay forma de sacar solo el escalar sin un indice de
+        # etiquetas aparte, y construir ese indice es trabajo que esta tarea no
+        # pide. 2000 muestras miden un ratio ~2:1 con precision de sobra, y pagar
+        # ese coste de disco una vez al arrancar es mejor que ponderar mal la
+        # perdida durante todo el entrenamiento.
+        ys = []
+        for i in np.linspace(0, len(datasets["train"]) - 1,
+                             min(2000, len(datasets["train"]))).astype(int):
+            ys.append(float(datasets["train"][int(i)][1]))
+        ys = np.array(ys)
     n_pos = max(1, int(ys.sum()))
     pos_weight = float((len(ys) - n_pos) / n_pos)
     print(f"⚖️  neg/pos medido: {pos_weight:.2f}")

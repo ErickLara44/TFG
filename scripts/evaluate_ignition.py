@@ -36,6 +36,9 @@ def main():
     ap.add_argument("--model_path",
                     default=str(config.MODELS_DIR / "ignition_convlstm_v2.pth"))
     ap.add_argument("--batch_size", type=int, default=32)
+    ap.add_argument("--split", choices=("val", "test"), default="test",
+                    help="Que conjunto evaluar. El umbral sigue siendo el del "
+                         "checkpoint, elegido en validacion.")
     ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "test_results_v2.json"))
     args = ap.parse_args()
 
@@ -44,15 +47,15 @@ def main():
     umbral = float(ck["umbral"])
     print(f"📐 Umbral leido del checkpoint (elegido en validacion): {umbral:.4f}")
 
-    test_dir = Path(args.data_dir) / "test"
+    test_dir = Path(args.data_dir) / args.split
     idx = indices_existentes(test_dir)
     if not idx:
-        raise SystemExit(f"No hay parches de test en {test_dir}")
+        raise SystemExit(f"No hay parches de {args.split} en {test_dir}")
 
     stats = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())
     ds = PrecomputedIgnitionDataset(test_dir, indices=idx, stats=stats, augment=False)
     loader = DataLoader(ds, batch_size=args.batch_size, shuffle=False)
-    print(f"📂 {len(idx):,} muestras de test")
+    print(f"📂 {len(idx):,} muestras de {args.split}")
 
     ys, ps = [], []
     with torch.no_grad():
