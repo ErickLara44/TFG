@@ -162,6 +162,8 @@ augmentación) lee el correcto.
 
 - Afecta a la ConvLSTM entregada y, por construcción, a la CNN. **No se corrige aquí**:
   corregirlo exige reentrenar la ConvLSTM (~10 h) y cambiaría el modelo de la tabla.
+  **Decisión del usuario (2026-10-21): la ConvLSTM se deja para después.** Esta spec no
+  la reentrena ni la toca.
 - La LSTM lee de la caché el píxel etiquetado de verdad, así que **no lo sufre**. Es una
   asimetría a su favor y se declara junto a su número.
 - Queda apuntado como trabajo pendiente, con la medida.
