@@ -136,7 +136,7 @@ git commit -m "feat: la CNN y la LSTM de ignicion, como recortes de la ConvLSTM"
   - `guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles)`: firma igual. Escribe además `"arquitectura": model.arquitectura` y toma `hidden_dims` de `model.hidden_dims`.
   - `cargar_checkpoint(path, device)`: firma igual. Construye con `construir_modelo_ignicion(ck.get("arquitectura", "convlstm"), …)`. Si `load_state_dict` falla, lanza `SystemExit` con la arquitectura declarada y el error de claves.
   - `parar_por_paciencia(auprcs: list[float], paciencia: int | None) -> bool`
-  - `ruta_checkpoint(arquitectura: str, etiqueta: str) -> Path`, que da `MODELS_DIR / f"ignition_{arquitectura}_v2{etiqueta}.pth"`.
+  - `ruta_checkpoint(arquitectura: str, etiqueta: str, base: Path | None = None) -> Path`, que da `(base or MODELS_DIR) / f"ignition_{arquitectura}_v2{etiqueta}.pth"`. CLI `--modelos-dir RUTA`, por defecto `config.MODELS_DIR`, se pasa como `base` (Ruling R5: los checkpoints nuevos van al disco externo).
   - `ruta_metricas(arquitectura: str, etiqueta: str) -> Path`: para `convlstm` es `OUTPUTS_DIR / f"ignition_metrics_v2{etiqueta}.json"`; para las demás, `OUTPUTS_DIR / f"ignition_metrics_{arquitectura}{etiqueta}.json"`.
   - `reiniciar_rng_del_worker(worker_id, semilla: int = SEMILLA)`
   - CLI: `--arquitectura {convlstm,cnn,lstm}` (por defecto `convlstm`), `--semilla INT` (por defecto 42), `--paciencia INT` (por defecto ninguna).
@@ -236,7 +236,7 @@ git commit -m "feat: el entrenador de ignicion elige arquitectura, semilla y pac
 **Interfaces:**
 - Consumes: `indices_existentes`, `cargar_stats` (src/train.py); `build_channel_stats_arrays`, `augment_patch`, `PrecomputedIgnitionDataset` (src/data/data_ignition_improved.py); `ESPERAS_REINTENTO` (scripts/baselines_ignicion.py, importado como hace la otra sesión).
 - Produces:
-  - `scripts/extraer_series_ignicion.py`: `extraer_split(split_dir: Path, fill: torch.Tensor, max_fraccion: float = 0.01) -> dict` con las claves `"x"` (N, T, C) float32, `"y"` (N,) float32, `"parche"` (N,) int64 e `"ilegibles"` list[int]. Si los ilegibles superan `max_fraccion` de los intentados, lanza `RuntimeError`. `main()` escribe `data/processed/series_ignicion.npz` con `{split}_x`, `{split}_y` y `{split}_parche` para train, val y test, más `canales` (= `IGNITION_CHANNELS`).
+  - `scripts/extraer_series_ignicion.py`: `extraer_split(split_dir: Path, fill: torch.Tensor, max_fraccion: float = 0.01) -> dict` con las claves `"x"` (N, T, C) float32, `"y"` (N,) float32, `"parche"` (N,) int64 e `"ilegibles"` list[int]. Si los ilegibles superan `max_fraccion` de los intentados, lanza `RuntimeError`. `main()` escribe `config.PROCESSED_DIR / "series_ignicion.npz"` (disco externo, Ruling R5; opcion `--salida` para cambiarlo) con `{split}_x`, `{split}_y` y `{split}_parche` para train, val y test, más `canales` (= `IGNITION_CHANNELS`).
   - `src/data/series_ignicion.py`: `class SeriesCentrales(Dataset)`, con `__init__(self, ruta_npz, split: str, stats: dict, augment: bool)`. `__getitem__` devuelve `(x, y)`, con `x` de forma `(T, C, 1, 1)` y normalizado, e `y` con la misma forma y dtype que da `PrecomputedIgnitionDataset`. Tiene un atributo `_rng` (para `reiniciar_rng_del_worker`) y `etiquetas() -> np.ndarray`.
   - `src/train.py`: `validar_series(arquitectura: str, ruta_npz: str | None) -> None`, que lanza `SystemExit` si hay caché con una arquitectura que no es `lstm`, o si los `canales` del npz no son `IGNITION_CHANNELS`. Con `--series`, train y val salen de `SeriesCentrales`, y `pos_weight` sale de `etiquetas()` del split de train completo, no de 2.000 lecturas.
   - `scripts/evaluate_ignition.py`: `--split {val,test}`, por defecto `test`.
@@ -575,7 +575,7 @@ git commit -m "feat: propagacion entrena y evalua por arquitectura"
 - Produces:
   - `resumen_semillas(valores: list[float]) -> dict`, que devuelve `{"media", "sigma", "n", "valores"}`. `sigma` es la desviación muestral (`ddof=1`); con un solo valor es `None`.
   - `scripts/resumen_ablaciones.py --tarea {ignicion,propagacion}` escribe `outputs/ablaciones_{tarea}.json`, con `{arquitectura: {metrica: resumen_semillas(...)}}`, para las métricas `auprc`, `auroc` (solo ignición), `precision`, `recall`, `f1` y `fpr` o `iou` según la tarea, en test. También escribe `auprc_val`.
-  - Lee los ficheros de las Tasks 9–12: `outputs/test_results_{arq}{etiqueta}.json` y `outputs/ignition_metrics_*.json` (clave `auprc`) en ignición; `outputs/resultados_spread_{arq}_s{semilla}.json` y la clave `auprc_val` de `models/spread_{arq}_v1_s{semilla}.pth` en propagación. La ConvLSTM de propagación con semilla 42 es la entregada, sin reentrenar: test de `outputs/resultados_spread_v2.json` y validación de `models/spread_effis_v1.pth`. El checkpoint de la puerta (`*_puerta.pth`) **no** entra en el resumen.
+  - Lee los ficheros de las Tasks 9–12: `outputs/test_results_{arq}{etiqueta}.json` y `outputs/ignition_metrics_*.json` (clave `auprc`) en ignición; `outputs/resultados_spread_{arq}_s{semilla}.json` y la clave `auprc_val` de `{modelos_dir}/spread_{arq}_v1_s{semilla}.pth` en propagación, con `--modelos-dir` por defecto `config.PROCESSED_DIR / "modelos_ablaciones"` (Ruling R5). La ConvLSTM de propagación con semilla 42 es la entregada, sin reentrenar: test de `outputs/resultados_spread_v2.json` y validación de `models/spread_effis_v1.pth`. El checkpoint de la puerta (`*_puerta.pth`) **no** entra en el resumen.
 
 - [ ] **Step 1: Test que falla**
 
@@ -611,6 +611,8 @@ git commit -m "feat: el resumen de las ablaciones, media y sigma entre semillas"
 
 ### Task 9: [disco] Puerta: reproducir la ConvLSTM v1 desde HEAD
 
+> **Ruling R5 (2026-10-21):** el disco interno se llenó. Los checkpoints nuevos y la caché van al disco externo. Antes de los comandos de las Tasks 9–12: `M="/Volumes/Erick /fireeye/data/modelos_ablaciones"; mkdir -p "$M"`. Los JSON pequeños (`outputs/*.json`) siguen en el repo.
+
 Sin código nuevo. **Si la puerta falla, se para el plan entero y se informa al usuario.**
 
 - [ ] **Step 1: Avisar a las sesiones peer** (Global Constraints) y comprobar que el disco está montado:
@@ -620,7 +622,7 @@ Expected: `2141`
 
 - [ ] **Step 2: Entrenar**
 
-Run: `python scripts/train_spread.py --arquitectura convlstm --rasgos v1 --augmentacion espejo_v1 --hidden 32 64 --epocas 40 --paciencia 8 --semilla 42 --salida models/spread_convlstm_v1_s42_puerta.pth --historial outputs/historial_spread_puerta_s42.json`
+Run: `python scripts/train_spread.py --arquitectura convlstm --rasgos v1 --augmentacion espejo_v1 --hidden 32 64 --epocas 40 --paciencia 8 --semilla 42 --salida "$M/spread_convlstm_v1_s42_puerta.pth" --historial outputs/historial_spread_puerta_s42.json`
 Expected: termina con `🏁 mejor epoca … | AUPRC val X`.
 
 - [ ] **Step 3: Comprobar la puerta**
@@ -646,14 +648,14 @@ Depende de que la Task 9 haya pasado. Son unas 4 h.
 
 Para cada `(arq, s)` en `convlstm × {1,2,3}`, `cnn × {42,1,2,3}` y `lstm × {42,1,2,3}`:
 
-Run: `python scripts/train_spread.py --arquitectura $arq --rasgos v1 --augmentacion espejo_v1 --hidden 32 64 --epocas 40 --paciencia 8 --semilla $s --salida models/spread_${arq}_v1_s$s.pth --historial outputs/historial_spread_${arq}_s$s.json`
+Run: `python scripts/train_spread.py --arquitectura $arq --rasgos v1 --augmentacion espejo_v1 --hidden 32 64 --epocas 40 --paciencia 8 --semilla $s --salida "$M/spread_${arq}_v1_s$s.pth" --historial outputs/historial_spread_${arq}_s$s.json`
 Expected: cada corrida termina con `💾` y su sha256. Si alguna muere porque se cae el disco, se repite esa corrida; las demás no se tocan.
 
 - [ ] **Step 2: Evaluar en test**
 
 Para cada checkpoint del Step 1:
 
-Run: `python scripts/evaluate_spread.py --checkpoint models/spread_${arq}_v1_s$s.pth --out outputs/resultados_spread_${arq}_s$s.json`
+Run: `python scripts/evaluate_spread.py --checkpoint "$M/spread_${arq}_v1_s$s.pth" --out outputs/resultados_spread_${arq}_s$s.json`
 Expected: un JSON con `auprc`, `precision`, `recall`, `f1` e `iou`, y `tta: false`.
 
 - [ ] **Step 3: Resumen**
@@ -675,21 +677,21 @@ git commit -m "feat: CNN, LSTM y ConvLSTM de propagacion, cuatro semillas cada u
 - [ ] **Step 1: Avisar a las sesiones peer y extraer la caché** (~1,9 h)
 
 Run: `python scripts/extraer_series_ignicion.py`
-Expected: un recuento por split con 0 ilegibles, o menos del 1 % y anotados. Se crea `data/processed/series_ignicion.npz`, de ~58 MB.
+Expected: un recuento por split con 0 ilegibles, o menos del 1 % y anotados. Se crea `/Volumes/Erick /fireeye/data/series_ignicion.npz`, de ~58 MB.
 
 - [ ] **Step 2: Entrenar con las semillas 42, 1 y 2**
 
-Run: `python -m src.train --arquitectura lstm --series data/processed/series_ignicion.npz --epochs 15 --paciencia 3 --semilla $s --etiqueta _s$s`
-Expected: `models/ignition_lstm_v2_s$s.pth` y `outputs/ignition_metrics_lstm_s$s.json`.
+Run: `python -m src.train --arquitectura lstm --series "/Volumes/Erick /fireeye/data/series_ignicion.npz" --modelos-dir "$M" --epochs 15 --paciencia 3 --semilla $s --etiqueta _s$s`
+Expected: `$M/ignition_lstm_v2_s$s.pth` y `outputs/ignition_metrics_lstm_s$s.json`.
 
 - [ ] **Step 3: Comprobar la caché contra los parches**
 
-Run: `python scripts/evaluate_ignition.py --model_path models/ignition_lstm_v2_s42.pth --split val --out outputs/val_results_lstm_s42.json`
+Run: `python scripts/evaluate_ignition.py --model_path "$M/ignition_lstm_v2_s42.pth" --split val --out outputs/val_results_lstm_s42.json`
 Expected: su `auprc` coincide con el `auprc` guardado en el checkpoint, con `|Δ| < 1e-6`. Si no coincide, la caché tiene un defecto: se para y se informa.
 
 - [ ] **Step 4: Evaluar en test las tres semillas**
 
-Run: `python scripts/evaluate_ignition.py --model_path models/ignition_lstm_v2_s$s.pth --out outputs/test_results_lstm_s$s.json`
+Run: `python scripts/evaluate_ignition.py --model_path "$M/ignition_lstm_v2_s$s.pth" --out outputs/test_results_lstm_s$s.json`
 Expected: `n: 13059`, `positivos: 4353`.
 
 - [ ] **Step 5: Commit**
@@ -707,12 +709,12 @@ Son 7–10 h. Conviene lanzarla cuando nadie más use el disco.
 
 - [ ] **Step 1: Avisar a las sesiones peer y entrenar**
 
-Run: `python -m src.train --arquitectura cnn --epochs 15 --paciencia 3 --semilla 42`
-Expected: `models/ignition_cnn_v2.pth` y `outputs/ignition_metrics_cnn.json`. Si el disco se cae, se cierra con `python -m src.train --arquitectura cnn --finalizar-desde models/ignition_cnn_v2_parcial.pth` y en el JSON queda `"interrumpida": true`.
+Run: `python -m src.train --arquitectura cnn --modelos-dir "$M" --epochs 15 --paciencia 3 --semilla 42`
+Expected: `$M/ignition_cnn_v2.pth` y `outputs/ignition_metrics_cnn.json`. Si el disco se cae, se cierra con `python -m src.train --arquitectura cnn --modelos-dir "$M" --finalizar-desde "$M/ignition_cnn_v2_parcial.pth"` y en el JSON queda `"interrumpida": true`.
 
 - [ ] **Step 2: Evaluar en test**
 
-Run: `python scripts/evaluate_ignition.py --model_path models/ignition_cnn_v2.pth --out outputs/test_results_cnn.json`
+Run: `python scripts/evaluate_ignition.py --model_path "$M/ignition_cnn_v2.pth" --out outputs/test_results_cnn.json`
 Expected: `n: 13059`.
 
 - [ ] **Step 3: Resumen**
