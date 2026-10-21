@@ -205,6 +205,8 @@ class RobustFireSpreadModel(nn.Module):
         super().__init__()
         self.input_channels = input_channels
         self.hidden_dims = hidden_dims
+        # Atributo plano (no parametro): el state_dict del modelo entregado no cambia.
+        self.arquitectura = "convlstm"
         
         # 1. Encoder multi-escala
         self.multiscale_lstm = MultiScaleFireConvLSTM(
@@ -325,3 +327,123 @@ class RobustFireSpreadModel(nn.Module):
             outputs['multiscale_features'] = multiscale_outputs
         
         return outputs
+
+
+# ========================================
+# ABLACIONES: CNN (sin recurrencia) y LSTM (sin espacio)
+# ========================================
+
+ARQUITECTURAS_PROPAGACION = ("convlstm", "cnn", "lstm")
+
+
+class CodificadorConvMultiescala(nn.Module):
+    """Sustituto convolucional de MultiScaleFireConvLSTM: sin recurrencia.
+
+    Solo mira el ultimo dia, asi que la unica diferencia con la ConvLSTM es la
+    memoria de los dias anteriores. Cada escala copia lo que tiene la celda
+    (conv 3x3 sin sesgo, GroupNorm(4), Dropout2d, atajo residual con proyeccion
+    1x1 si cambia el ancho) y el MaxPool2d entre escalas, para que el resto del
+    modelo reciba tensores de la misma forma.
+    Devuelve [[h_0, ..., h_k]]: una sola lista de escalas, que es el formato
+    [timesteps][escalas] que el padre indexa con multiscale_outputs[-1][-1].
+    """
+    def __init__(self, input_channels, hidden_dims=[32, 64, 128], dropout=0.1):
+        super().__init__()
+        self.hidden_dims = hidden_dims
+        self.num_scales = len(hidden_dims)
+        self.convs = nn.ModuleList()
+        self.normas = nn.ModuleList()
+        self.dropouts = nn.ModuleList()
+        self.proyecciones = nn.ModuleList()
+        c_in = input_channels
+        for h in hidden_dims:
+            self.convs.append(nn.Conv2d(c_in, h, 3, padding=1, bias=False))
+            self.normas.append(nn.GroupNorm(4, h, eps=1e-6))
+            self.dropouts.append(nn.Dropout2d(dropout))
+            self.proyecciones.append(
+                nn.Identity() if c_in == h else nn.Conv2d(c_in, h, 1, bias=False))
+            c_in = h
+        self.downsample = nn.MaxPool2d(2, stride=2)
+
+    def forward(self, x):
+        # x: (B, T, C, H, W); solo cuenta el ultimo dia
+        actual = x[:, -1]
+        escalas = []
+        for i, conv in enumerate(self.convs):
+            if i > 0:
+                actual = self.downsample(actual)
+            h = self.dropouts[i](self.normas[i](conv(actual)))
+            actual = torch.relu(h + self.proyecciones[i](actual))
+            escalas.append(actual)
+        return [escalas]
+
+
+class SpreadCNN(RobustFireSpreadModel):
+    """La ConvLSTM de propagacion sin recurrencia: solo cambia el codificador."""
+    def __init__(self, input_channels, hidden_dims=[32, 64, 128], dropout=0.15):
+        super().__init__(input_channels, hidden_dims, dropout)
+        self.arquitectura = "cnn"
+        # El nombre multiscale_lstm se hereda a proposito: asi el resto del
+        # state_dict coincide clave a clave con el de la ConvLSTM, y solo el
+        # prefijo del codificador difiere.
+        self.multiscale_lstm = CodificadorConvMultiescala(
+            input_channels, hidden_dims, dropout)
+        # Los modulos nuevos nacen con la inicializacion por defecto de torch;
+        # se repite la de Kaiming para que se entrenen en igualdad con el resto.
+        self._initialize_weights()
+
+
+class SpreadLSTM(nn.Module):
+    """La ConvLSTM de propagacion con nucleo 1x1: estrictamente por pixel.
+
+    Una nn.LSTM lee la serie de 3 dias de cada pixel y una cabeza por pixel
+    junta su ultimo estado con los rasgos de geometria del frente del ultimo
+    dia. No hay ninguna convolucion espacial ni normalizacion entre pixeles,
+    de modo que la salida de un pixel solo depende de sus propias entradas.
+    forward devuelve solo spread_probability (un logit): es lo unico que leen
+    el entrenador y el evaluador.
+    """
+    def __init__(self, input_channels, hidden_dims=[32, 64], dropout=0.15, n_rasgos=5):
+        super().__init__()
+        self.arquitectura = "lstm"
+        self.input_channels = input_channels
+        self.hidden_dims = hidden_dims
+        self.n_rasgos = n_rasgos
+        self.lstm1 = nn.LSTM(input_channels, hidden_dims[0], batch_first=True)
+        self.dropout_lstm = nn.Dropout(dropout)
+        self.lstm2 = nn.LSTM(hidden_dims[0], hidden_dims[1], batch_first=True)
+        self.cabeza = nn.Sequential(
+            nn.Linear(hidden_dims[-1] + n_rasgos, hidden_dims[0]),
+            nn.ReLU(inplace=True),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dims[0], 1),
+        )
+
+    def forward(self, x):
+        # x: (B, T, input_channels + n_rasgos, H, W)
+        B, T, _, H, W = x.shape
+        C = self.input_channels
+        # (B, T, C, H, W) -> (B, H, W, T, C) -> (B*H*W, T, C): el pixel pasa a
+        # ser el elemento del lote y el tiempo el eje de la secuencia.
+        serie = x[:, :, :C].permute(0, 3, 4, 1, 2).reshape(B * H * W, T, C)
+        salida, _ = self.lstm1(serie)
+        salida, _ = self.lstm2(self.dropout_lstm(salida))
+        ultimo = salida[:, -1]
+        # Los rasgos del frente se calculan sobre el ultimo dia (t0), asi que
+        # la cabeza solo lee ese instante.
+        rasgos = x[:, -1, C:].permute(0, 2, 3, 1).reshape(B * H * W, self.n_rasgos)
+        logit = self.cabeza(torch.cat([ultimo, rasgos], dim=1))
+        return {"spread_probability": logit.reshape(B, H, W, 1).permute(0, 3, 1, 2)}
+
+
+def construir_modelo_propagacion(arquitectura, input_channels, hidden_dims,
+                                 dropout=0.15, n_rasgos=5):
+    """Fabrica de los tres modelos de propagacion. n_rasgos solo lo usa la LSTM."""
+    if arquitectura == "convlstm":
+        return RobustFireSpreadModel(input_channels, hidden_dims, dropout)
+    if arquitectura == "cnn":
+        return SpreadCNN(input_channels, hidden_dims, dropout)
+    if arquitectura == "lstm":
+        return SpreadLSTM(input_channels, hidden_dims, dropout, n_rasgos)
+    raise ValueError(f"arquitectura de propagacion desconocida: {arquitectura!r}; "
+                     f"validas: {ARQUITECTURAS_PROPAGACION}")
