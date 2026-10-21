@@ -26,8 +26,8 @@ MET_PROPAGACION = ("auprc", "precision", "recall", "f1", "iou", "tp", "fp", "fn"
 
 # arquitectura -> [(semilla, test, validacion)] relativos a outputs/
 SEMILLAS_IGNICION = {
-    "convlstm": [(1, "test_results_v2.json", "ignition_metrics_v2.json")],
-    "cnn": [(1, "test_results_cnn.json", "ignition_metrics_cnn.json")],
+    "convlstm": [(42, "test_results_v2.json", "ignition_metrics_v2.json")],
+    "cnn": [(42, "test_results_cnn.json", "ignition_metrics_cnn.json")],
     "lstm": [
         (s, f"test_results_lstm_s{s}.json", f"ignition_metrics_lstm_s{s}.json")
         for s in (42, 1, 2)
@@ -35,17 +35,27 @@ SEMILLAS_IGNICION = {
 }
 
 
-def _leer_json(ruta: Path) -> dict:
+def _exige_claves(ruta: Path, d: dict, claves) -> None:
+    for k in claves:
+        if k not in d:
+            raise SystemExit(f"falta la clave {k!r} en {ruta}")
+
+
+def _leer_json(ruta: Path, claves=()) -> dict:
     if not ruta.exists():
         raise SystemExit(f"falta el fichero esperado: {ruta}")
-    return json.loads(ruta.read_text())
+    d = json.loads(ruta.read_text())
+    _exige_claves(ruta, d, claves)
+    return d
 
 
 def _leer_auprc_val_pth(ruta: Path) -> float:
     if not ruta.exists():
         raise SystemExit(f"falta el fichero esperado: {ruta}")
     import torch
-    return float(torch.load(ruta, map_location="cpu", weights_only=False)["auprc_val"])
+    ck = torch.load(ruta, map_location="cpu", weights_only=False)
+    _exige_claves(ruta, ck, ("auprc_val",))
+    return float(ck["auprc_val"])
 
 
 def _resumir(corridas: list[tuple[int, dict, float]], metricas) -> dict:
@@ -60,7 +70,8 @@ def resumir_ignicion(outputs_dir: Path) -> dict:
     out = {}
     for arq, corridas in SEMILLAS_IGNICION.items():
         datos = [
-            (s, _leer_json(outputs_dir / test), float(_leer_json(outputs_dir / val)["auprc"]))
+            (s, _leer_json(outputs_dir / test, MET_IGNICION),
+            float(_leer_json(outputs_dir / val, ("auprc",))["auprc"]))
             for s, test, val in corridas
         ]
         out[arq] = _resumir(datos, MET_IGNICION)
@@ -75,7 +86,7 @@ def resumir_propagacion(outputs_dir: Path, modelos_dir: Path, repo_dir: Path) ->
             # semilla 42: el modelo entregado, sin reentrenar
             datos.append((
                 42,
-                _leer_json(outputs_dir / "resultados_spread_v2.json"),
+                _leer_json(outputs_dir / "resultados_spread_v2.json", MET_PROPAGACION),
                 _leer_auprc_val_pth(repo_dir / "models" / "spread_effis_v1.pth"),
             ))
             semillas = (1, 2, 3)
@@ -84,7 +95,7 @@ def resumir_propagacion(outputs_dir: Path, modelos_dir: Path, repo_dir: Path) ->
         for s in semillas:
             datos.append((
                 s,
-                _leer_json(outputs_dir / f"resultados_spread_{arq}_s{s}.json"),
+                _leer_json(outputs_dir / f"resultados_spread_{arq}_s{s}.json", MET_PROPAGACION),
                 _leer_auprc_val_pth(modelos_dir / f"spread_{arq}_v1_s{s}.pth"),
             ))
         out[arq] = _resumir(datos, MET_PROPAGACION)

@@ -154,6 +154,7 @@ def test_ignicion_reune_las_semillas(tmp_path):
     assert r["lstm"]["auprc"]["media"] == pytest.approx(5.0)
     assert r["lstm"]["auprc_val"]["media"] == pytest.approx(0.5)
     assert r["lstm"]["semillas"] == [42, 1, 2]
+    assert r["convlstm"]["semillas"] == [42] and r["cnn"]["semillas"] == [42]
     assert r["cnn"]["auprc"]["sigma"] is None
     assert r["convlstm"]["tn"]["media"] == pytest.approx(10.0)
 
@@ -194,3 +195,23 @@ def test_propagacion_reune_las_semillas(tmp_path):
     with pytest.raises(SystemExit) as e:
         ra.resumir_propagacion(out, modelos, repo)
     assert "spread_lstm_v1_s3.pth" in str(e.value)
+
+
+def test_ignicion_falla_si_falta_una_clave(tmp_path):
+    _ign_sintetico(tmp_path)
+    d = _test_ign(3.0)
+    del d["fpr"]
+    _escribe(tmp_path / "test_results_cnn.json", d)
+    with pytest.raises(SystemExit) as e:
+        ra.resumir_ignicion(tmp_path)
+    assert "test_results_cnn.json" in str(e.value) and "fpr" in str(e.value)
+
+
+def test_propagacion_falla_si_falta_una_clave(tmp_path):
+    out, modelos, repo = tmp_path / "o", tmp_path / "m", tmp_path / "r"
+    out.mkdir(); modelos.mkdir(); repo.mkdir()
+    _prop_sintetico(out, modelos, repo)
+    torch.save({"otra": 1}, modelos / "spread_cnn_v1_s1.pth")
+    with pytest.raises(SystemExit) as e:
+        ra.resumir_propagacion(out, modelos, repo)
+    assert "spread_cnn_v1_s1.pth" in str(e.value) and "auprc_val" in str(e.value)
