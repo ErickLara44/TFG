@@ -6,12 +6,16 @@ modelo a proposito.
 """
 import numpy as np
 import pytest
+from scipy import ndimage
 
+from src.features import SPREAD_FEATURES, SPREAD_FEATURES_V1
 from src.models.spread_baselines import (
+    RASGOS_FRENTE,
     auprc_agrupado,
     calibrar_dilatacion,
     distancia_al_fuego,
     probabilidad_por_distancia,
+    rasgos_por_pixel,
 )
 
 
@@ -68,3 +72,79 @@ def test_el_auprc_solo_puntua_las_celdas_de_la_mascara():
 
     # quedan 3 celdas: (0,0)=1 con p=0,9 | (0,1)=0 con p=0,9 | (1,0)=0 con p=0,1
     assert ap == pytest.approx(0.5, abs=1e-6)
+
+
+def _rasgos_antiguos(x, fuego):
+    """Copia literal de `rasgos` en scripts/baselines_spread.py antes de Task 4.
+
+    Con los indices fijos de la lista de 23 canales del modelo entregado. Es el
+    oraculo: la version por nombre tiene que dar exactamente lo mismo en v1.
+    """
+    SLOPE, CLC_FOREST, CLC_SCRUB, WS_MAX, WIND_U, WIND_V, FWI, NDVI = (
+        1, 5, 6, 14, 15, 16, 18, 19)
+    dist, (iy, ix) = ndimage.distance_transform_edt(~fuego, return_indices=True)
+    h, w = fuego.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    dy, dx = yy - iy, xx - ix
+    norma = np.hypot(dy, dx)
+    norma[norma == 0] = 1.0
+    hoy = x[-1]
+    alin = (hoy[WIND_U] * (dx / norma) + hoy[WIND_V] * (dy / norma))
+    f = fuego.astype(np.float32)
+    v3 = ndimage.uniform_filter(f, size=3, mode="constant") * 9.0
+    v5 = ndimage.uniform_filter(f, size=5, mode="constant") * 25.0
+    v7 = ndimage.uniform_filter(f, size=7, mode="constant") * 49.0
+    return np.stack([
+        dist.astype(np.float32), alin.astype(np.float32),
+        v3.astype(np.float32), v5.astype(np.float32), v7.astype(np.float32),
+        hoy[SLOPE], hoy[FWI], hoy[CLC_FOREST] + hoy[CLC_SCRUB],
+        hoy[NDVI], hoy[WS_MAX],
+    ], axis=-1)
+
+
+def _fuego():
+    fuego = np.zeros((32, 32), bool)
+    fuego[10:13, 14:16] = True
+    return fuego
+
+
+def test_con_la_lista_v1_da_exactamente_lo_mismo_que_antes():
+    canales = list(SPREAD_FEATURES_V1) + ["fire_state"]
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(3, len(canales), 32, 32)).astype(np.float32)
+    fuego = _fuego()
+    np.testing.assert_array_equal(rasgos_por_pixel(x, fuego, canales),
+                                  _rasgos_antiguos(x, fuego))
+
+
+def test_con_la_lista_v2_lee_el_viento_de_verdad():
+    """Con 29 variables el indice 15 es dist_to_waterways_mean, no wind_u."""
+    canales = list(SPREAD_FEATURES) + ["fire_state"]
+    x = np.zeros((3, len(canales), 32, 32), dtype=np.float32)
+    x[-1, canales.index("wind_u")] = 1.0
+    x[-1, canales.index("dist_to_waterways_mean")] = 7.0  # el valor que se colaba
+    r = rasgos_por_pixel(x, _fuego(), canales)
+    alin = r[..., RASGOS_FRENTE.index("alineacion_viento")]
+    assert np.abs(alin).max() > 0
+    # con wind_v = 0 la alineacion es dx/norma, acotada en [-1, 1]: si leyera la
+    # distancia a cauces valdria 7 * dx/norma y pasaria de 1
+    assert np.abs(alin).max() <= 1.0 + 1e-6
+
+
+def test_sin_fuego_en_t0_falla_en_vez_de_inventar_distancias():
+    canales = list(SPREAD_FEATURES) + ["fire_state"]
+    x = np.zeros((3, len(canales), 32, 32), dtype=np.float32)
+    with pytest.raises(ValueError, match="fuego"):
+        rasgos_por_pixel(x, np.zeros((32, 32), bool), canales)
+
+
+def test_un_canal_que_falta_se_nombra():
+    canales = list(SPREAD_FEATURES) + ["fire_state"]
+    x = np.zeros((3, len(canales), 32, 32), dtype=np.float32)
+    with pytest.raises(ValueError, match="wind_u"):
+        rasgos_por_pixel(x, _fuego(), [c for c in canales if c != "wind_u"])
+
+
+def test_la_lista_v1_tiene_las_23_del_modelo_entregado():
+    assert len(SPREAD_FEATURES_V1) == 23
+    assert SPREAD_FEATURES_V1[2:5] == ["aspect_4", "aspect_5", "aspect_6"]

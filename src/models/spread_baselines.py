@@ -69,3 +69,67 @@ def auprc_agrupado(etiquetas: list, probabilidades: list, mascaras: list) -> flo
     if not y.any():
         raise ValueError("ninguna celda evaluable es positiva: el AUPRC no significa nada")
     return float(average_precision_score(y, p))
+
+
+# Nombres de las cinco primeras columnas de `rasgos_por_pixel`: la geometria del
+# frente. No son claves de REGISTRY (no son canales del cubo), por eso viven aqui.
+RASGOS_FRENTE = ("distancia", "alineacion_viento",
+                 "vecinos_3x3", "vecinos_5x5", "vecinos_7x7")
+
+
+def rasgos_por_pixel(x: np.ndarray, fuego: np.ndarray,
+                     canales: list[str]) -> np.ndarray:
+    """Distancia, geometria local del frente, viento y variables del pixel.
+
+    Devuelve (H, W, 10) float32: las 5 de RASGOS_FRENTE y luego slope, FWI,
+    bosque + matorral, NDVI y racha maxima de viento de hoy.
+
+    Los canales se buscan POR NOMBRE en `canales`. Antes iban por indices fijos
+    que solo valian para la lista de 23 variables del modelo entregado; con las
+    29 actuales `WIND_U = 15` leia dist_to_waterways_mean sin avisar. Falta un
+    canal -> ValueError que lo nombra.
+
+    Los tres rasgos de vecindad (cuantas celdas arden en 3x3, 5x5 y 7x7) se
+    anyadieron despues de ver a la ConvLSTM sacarle 5x a una version que solo
+    tenia distancia: sin ellos la logistica no ve la forma del frente, y ganarle
+    a un rival ciego no demuestra nada.
+
+    El signo de la alineacion no se afirma: la logistica ajusta su coeficiente y
+    el que salga es el que dicen los datos.
+
+    Sin fuego en t0 lanza ValueError: `distance_transform_edt` con
+    `return_indices` devolveria distancias finitas sin sentido. Medido el
+    2026-10-21 sobre los datos reales: 0 de 3.496 muestras de propagacion no
+    tienen fuego en t0, asi que esto no cambia ninguna cifra publicada.
+    """
+    if not fuego.any():
+        raise ValueError("la muestra no tiene fuego en t0: la distancia al "
+                         "frente no esta definida")
+    idx = {}
+    for nombre in ("slope_mean", "CLC_current_forest_proportion",
+                   "CLC_current_scrub_proportion", "wind_speed_max",
+                   "wind_u", "wind_v", "FWI", "NDVI"):
+        if nombre not in canales:
+            raise ValueError(f"falta el canal {nombre} en la lista de canales")
+        idx[nombre] = canales.index(nombre)
+
+    dist, (iy, ix) = ndimage.distance_transform_edt(~fuego, return_indices=True)
+    h, w = fuego.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    dy, dx = yy - iy, xx - ix
+    norma = np.hypot(dy, dx)
+    norma[norma == 0] = 1.0
+    hoy = x[-1]
+    alin = (hoy[idx["wind_u"]] * (dx / norma) + hoy[idx["wind_v"]] * (dy / norma))
+    f = fuego.astype(np.float32)
+    v3 = ndimage.uniform_filter(f, size=3, mode="constant") * 9.0
+    v5 = ndimage.uniform_filter(f, size=5, mode="constant") * 25.0
+    v7 = ndimage.uniform_filter(f, size=7, mode="constant") * 49.0
+    return np.stack([
+        dist.astype(np.float32), alin.astype(np.float32),
+        v3.astype(np.float32), v5.astype(np.float32), v7.astype(np.float32),
+        hoy[idx["slope_mean"]], hoy[idx["FWI"]],
+        hoy[idx["CLC_current_forest_proportion"]]
+        + hoy[idx["CLC_current_scrub_proportion"]],
+        hoy[idx["NDVI"]], hoy[idx["wind_speed_max"]],
+    ], axis=-1)

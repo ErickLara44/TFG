@@ -37,20 +37,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src import config
-from src.features import SPREAD_FEATURES
 from src.models.spread_baselines import (
     auprc_agrupado,
     calibrar_dilatacion,
     distancia_al_fuego,
     probabilidad_por_distancia,
+    rasgos_por_pixel,
 )
 # Un solo criterio de umbral en todo el proyecto: el del entrenador.
 from train_spread import umbral_por_f1
 
-# indices dentro de SPREAD_FEATURES + fire_state
-SLOPE, CLC_FOREST, CLC_SCRUB, WS_MAX, WIND_U, WIND_V, FWI, NDVI = 1, 5, 6, 14, 15, 16, 18, 19
-FIRE = -1
-CANALES = list(SPREAD_FEATURES) + ["fire_state"]
+# Los canales vienen con cada muestra (d["canales"]): v1 trae 23 + fire_state y
+# v2 trae 29 + fire_state, asi que no hay indices ni listas fijas aqui.
+FIRE = "fire_state"
 
 
 def arbol(peso):
@@ -77,42 +76,9 @@ def cargar(split: str, base: Path):
         d = torch.load(f, weights_only=False)
         x = d["x"].numpy()
         yield (x,
+               list(d["canales"]),
                d["y"].numpy()[0].astype(bool),
                d["mascara"].numpy()[0].astype(bool))
-
-
-def rasgos(x, fuego):
-    """Distancia, geometria local del frente, viento y variables del pixel.
-
-    Los tres rasgos de vecindad (cuantas celdas arden en 3x3, 5x5 y 7x7) se
-    anyadieron despues de ver a la ConvLSTM sacarle 5x a una version que solo
-    tenia distancia: sin ellos la logistica no ve la forma del frente, y ganarle
-    a un rival ciego no demuestra nada. Con ellos la comparacion es honesta.
-
-    El signo de la alineacion no se afirma: la logistica ajusta su coeficiente y
-    el que salga es el que dicen los datos.
-    """
-    dist, (iy, ix) = ndimage.distance_transform_edt(~fuego, return_indices=True)
-    h, w = fuego.shape
-    yy, xx = np.mgrid[0:h, 0:w]
-    dy, dx = yy - iy, xx - ix
-    norma = np.hypot(dy, dx)
-    norma[norma == 0] = 1.0
-    hoy = x[-1]
-    alin = (hoy[WIND_U] * (dx / norma) + hoy[WIND_V] * (dy / norma))
-    f = fuego.astype(np.float32)
-    v3 = ndimage.uniform_filter(f, size=3, mode="constant") * 9.0
-    v5 = ndimage.uniform_filter(f, size=5, mode="constant") * 25.0
-    v7 = ndimage.uniform_filter(f, size=7, mode="constant") * 49.0
-    return np.stack([
-        dist.astype(np.float32), alin.astype(np.float32),
-        v3.astype(np.float32), v5.astype(np.float32), v7.astype(np.float32),
-        hoy[SLOPE], hoy[FWI], hoy[CLC_FOREST] + hoy[CLC_SCRUB],
-        hoy[NDVI], hoy[WS_MAX],
-    ], axis=-1)
-
-
-N_NOFUEGO = 23  # los 24 canales menos fire_state
 
 
 def nombres_ricos(canales):
@@ -120,11 +86,11 @@ def nombres_ricos(canales):
     nom = [f"{c}_t{t}" for t in (-2, -1, 0) for c in canales]
     nom += ["distancia", "alineacion_viento", "vecinos_3x3", "vecinos_5x5",
             "vecinos_7x7"]
-    nom += [f"{c}_media3x3" for c in canales[:N_NOFUEGO]]
+    nom += [f"{c}_media3x3" for c in canales[:-1]]
     return nom
 
 
-def rasgos_ricos(x, fuego):
+def rasgos_ricos(x, fuego, canales):
     """El mejor tiro posible de un modelo tabular: 100 rasgos por pixel.
 
       72  los 24 canales en los 3 instantes, en el propio pixel
@@ -142,11 +108,11 @@ def rasgos_ricos(x, fuego):
     """
     t, c, h, w = x.shape
     propio = np.transpose(x, (2, 3, 0, 1)).reshape(h, w, t * c)
-    geom = rasgos(x, fuego)[:, :, :5]           # dist, alin, v3, v5, v7
+    geom = rasgos_por_pixel(x, fuego, canales)[:, :, :5]   # dist, alin, v3, v5, v7
     hoy = x[-1]
     medias = np.stack(
         [ndimage.uniform_filter(hoy[k], size=3, mode="nearest")
-         for k in range(N_NOFUEGO)], axis=-1)
+         for k in range(c - 1)], axis=-1)   # todos menos fire_state
     return np.concatenate([propio, geom, medias], axis=-1).astype(np.float32)
 
 
@@ -174,17 +140,24 @@ def recoger(split, base, tasa_neg=None, semilla=42):
     """
     rng = np.random.default_rng(semilla)
     Y, M, D, X, XR, YR = [], [], [], [], [], []
-    for x, y, m in cargar(split, base):
-        fuego = x[-1, FIRE] > 0
+    canales_vistos = None
+    for x, canales, y, m in cargar(split, base):
+        # Una sola lista de canales por split: nombres_ricos la necesita y
+        # mezclar muestras de v1 y v2 daria columnas que no significan lo mismo.
+        if canales_vistos is None:
+            canales_vistos = canales
+        elif canales != canales_vistos:
+            raise ValueError(f"el split {split} mezcla listas de canales distintas")
+        fuego = x[-1, canales.index(FIRE)] > 0
         Y.append(y); M.append(m)
         D.append(distancia_al_fuego(fuego))
-        X.append(rasgos(x, fuego))
-        r, yr = rasgos_ricos(x, fuego)[m], y[m]
+        X.append(rasgos_por_pixel(x, fuego, canales))
+        r, yr = rasgos_ricos(x, fuego, canales)[m], y[m]
         if tasa_neg is not None:
             sel = yr | (rng.random(yr.shape[0]) < tasa_neg)
             r, yr = r[sel], yr[sel]
         XR.append(r); YR.append(yr)
-    return Y, M, D, X, XR, YR
+    return Y, M, D, X, XR, YR, canales_vistos
 
 
 def metricas_en_umbral(Y, P, M, umbral):
@@ -251,7 +224,7 @@ def main():
         res.setdefault("quemar_lo_detectado", {})[s] = auprc_agrupado(Y, ceros, M)
 
     # --- 2. dilatacion calibrada ------------------------------------------
-    Yt, Mt, Dt, Xt, XRt, YRt = datos["train"]
+    Yt, Mt, Dt, Xt, XRt, YRt, canales = datos["train"]
     d_tr = np.concatenate([d[m] for d, m in zip(Dt, Mt)])
     y_tr = np.concatenate([y[m] for y, m in zip(Yt, Mt)])
     tabla = calibrar_dilatacion(d_tr, y_tr)
@@ -328,7 +301,7 @@ def main():
     res["xgboost_rico"]["n_variables"] = int(xr.shape[1])
     res["xgboost_rico"]["n_train"] = int(xr.shape[0])
     res["xgboost_rico"]["tasa_negativos_train"] = args.tasa_neg
-    nom = nombres_ricos(CANALES)
+    nom = nombres_ricos(canales)
     imp = sorted(zip(nom, xrico.feature_importances_.tolist()),
                  key=lambda kv: -kv[1])[:15]
     res["xgboost_rico"]["importancias_top15"] = {k: float(v) for k, v in imp}
