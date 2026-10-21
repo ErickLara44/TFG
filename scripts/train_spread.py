@@ -418,6 +418,12 @@ def main():
     args = ap.parse_args()
     validar_combinacion(args.rasgos, args.augmentacion, tta=args.tta,
                         arquitectura=args.arquitectura)
+    if args.tta and args.excluir_canales:
+        raise SystemExit(
+            "--tta no existe con --excluir-canales: el TTA diedrico rota el lote "
+            "YA seleccionado con indices de los canales completos (aspect_*, "
+            "wind_u/v), asi que con canales quitados rotaria los equivocados y "
+            "congelaria el umbral sin avisar")
     # Antes de mirar parches o disco: --salida vale por defecto el modelo entregado
     # y models/ no esta en git, asi que un --salida olvidado lo destruiria.
     if Path(args.salida).exists() and not args.sobrescribir:

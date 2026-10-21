@@ -293,3 +293,25 @@ def test_un_checkpoint_sin_canales_datos_se_evalua_como_hoy(entorno, monkeypatch
     nuevo = _evaluar(entorno, monkeypatch, ruta)
     viejo = _evaluar(entorno, monkeypatch, antiguo)
     assert viejo["auprc"] == nuevo["auprc"]
+
+
+# ----------------------------------------------- TTA con canales excluidos
+
+def test_tta_con_excluir_canales_se_rechaza_al_entrenar(entorno, monkeypatch):
+    """El TTA rota el lote ya seleccionado con indices de los 30 canales."""
+    monkeypatch.setattr(sys, "argv", [
+        "train_spread.py", "--rasgos", "v2", "--augmentacion", "diedrico", "--tta",
+        "--excluir-canales", "slope_mean", "--datos", str(entorno / "no_existe"),
+        "--salida", str(entorno / "x.pth")])
+    with pytest.raises(SystemExit, match="--tta"):
+        ts.main()
+    assert not (entorno / "x.pth").exists()
+
+
+def test_tta_con_un_checkpoint_de_canales_excluidos_se_rechaza_al_evaluar():
+    ck = {"tta": True, "canales": ["a", "fire_state"], "canales_datos": ["a", "b", "fire_state"]}
+    with pytest.raises(SystemExit, match="--tta"):
+        ev.comprobar_tta(ck, True)
+    # sin exclusiones (o sin la clave) el contrato de siempre sigue igual
+    assert ev.comprobar_tta({"tta": True, "canales": ["a"], "canales_datos": ["a"]}, True)
+    assert ev.comprobar_tta({"tta": False, "canales": ["a"]}, False) is False

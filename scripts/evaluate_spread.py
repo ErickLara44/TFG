@@ -53,6 +53,11 @@ def comprobar_tta_lstm(ck, pedido: bool):
 
 def comprobar_tta(ck, pedido: bool) -> bool:
     """El preprocesado con el que se evalua tiene que ser el que congelo el umbral."""
+    if pedido and ck.get("canales_datos", ck["canales"]) != ck["canales"]:
+        raise SystemExit(
+            "--tta no existe con un checkpoint con canales excluidos: el TTA "
+            "diedrico rota el lote ya seleccionado con indices de los canales "
+            "completos y rotaria los canales equivocados sin avisar")
     if "tta" not in ck:
         if pedido:
             raise RuntimeError(
