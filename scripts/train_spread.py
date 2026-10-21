@@ -26,12 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
 from src.data import aspecto
-from src.features import SPREAD_FEATURES
+from src.features import SPREAD_FEATURES, SPREAD_FEATURES_V1
 from src.models.prop import RobustFireSpreadModel
 from src.models.spread_baselines import auprc_agrupado
 from src.models.spread_checkpoint import guardar_checkpoint
 
 CANALES = list(SPREAD_FEATURES) + ["fire_state"]
+# Los 23 rasgos + fire_state con los que se entreno el modelo entregado (v1).
+CANALES_V1 = list(SPREAD_FEATURES_V1) + ["fire_state"]
 IDX_U, IDX_V = CANALES.index("wind_u"), CANALES.index("wind_v")
 # Los ocho sectores van contiguos: lo clava tests/test_features.py.
 IDX_ASPECTO_0 = CANALES.index("aspect_1")
@@ -49,8 +51,51 @@ IDX_ASPECTO_0 = CANALES.index("aspect_1")
 # donde esta. Es la restriccion que el autor de la v1 escribio a mano, y tenia
 # razon. Lo que la v1 SI tenia mal era la permutacion: intercambiaba
 # aspect_4 <-> aspect_6 y con la convencion de intervalos toca 4 <-> 5.
+#
+# `espejo_v1` reproduce el espejo del modelo entregado, con su permutacion
+# equivocada a sabiendas. Solo existe para las condiciones v1.
+ESPEJO_V1 = 8
 AUGMENTACIONES = {"ninguna": (0,), "espejo": (0, 4),
-                  "diedrico": (0, 1, 2, 3, 4, 5, 6, 7)}
+                  "diedrico": (0, 1, 2, 3, 4, 5, 6, 7),
+                  "espejo_v1": (0, ESPEJO_V1)}
+_VALIDAS = {"v1": {"ninguna", "espejo_v1"}, "v2": {"ninguna", "espejo", "diedrico"}}
+
+
+def canales_de(rasgos):
+    """La lista de canales (rasgos + fire_state) de las condiciones v1 o v2."""
+    if rasgos not in ("v1", "v2"):
+        raise ValueError(f"--rasgos debe ser v1 o v2, no {rasgos!r}")
+    return list(CANALES_V1 if rasgos == "v1" else CANALES)
+
+
+def validar_combinacion(rasgos, augmentacion):
+    """Rechaza las combinaciones que no existen.
+
+    v1 no trae aspect_1, que necesitan `espejo` y `diedrico`; v2 no tiene el
+    espejo v1, que mide otra cosa.
+    """
+    if rasgos not in _VALIDAS or augmentacion not in _VALIDAS[rasgos]:
+        raise SystemExit(
+            f"--augmentacion {augmentacion} no existe con --rasgos {rasgos}: "
+            f"admite {sorted(_VALIDAS.get(rasgos, []))}"
+        )
+
+
+def espejo_v1(x, y, m, canales):
+    """El espejo horizontal del modelo entregado, bit a bit.
+
+    La permutacion aspect_4 <-> aspect_6 es ERRONEA A SABIENDAS: la correcta es
+    4 <-> 5. Se conserva para reproducir las condiciones del v1 (spec §2.1,
+    docs/superpowers/specs/2026-10-21-cnn-lstm-ablaciones-design.md). No usar
+    fuera de ellas. Se aplica ANTES de normalizar, como en el original.
+    """
+    i_u = canales.index("wind_u")
+    i_se, i_sw = canales.index("aspect_4"), canales.index("aspect_6")
+    x = torch.flip(x, [-1]).clone()
+    y, m = torch.flip(y, [-1]), torch.flip(m, [-1])
+    x[:, i_u] = -x[:, i_u]
+    x[:, [i_se, i_sw]] = x[:, [i_sw, i_se]]
+    return x, y, m
 
 
 def transformar_diedrico(x, t, i0_aspecto, i_u, i_v):
@@ -100,16 +145,17 @@ class MuestrasSpread(Dataset):
     ficheros por epoca es pedirle que se caiga a mitad de corrida.
     """
 
-    def __init__(self, directorio, media, desv, transformaciones=(0,)):
+    def __init__(self, directorio, media, desv, transformaciones=(0,), canales=CANALES):
         self.transformaciones = tuple(transformaciones)
         self.media, self.desv = media, desv
+        self.canales = list(canales)
         self.items = []
         for f in sorted(Path(directorio).glob("fuego_*.pt")):
             d = torch.load(f, weights_only=False)
-            if d["canales"] != CANALES:
+            if d["canales"] != canales:
                 raise RuntimeError(
                     f"{f} trae {len(d['canales'])} canales y el entrenador espera "
-                    f"{len(CANALES)}. Los directorios de parches v1 y v2 se parecen: "
+                    f"{len(canales)}. Los directorios de parches v1 y v2 se parecen: "
                     f"comprueba --datos. Recortar o difundir aqui entrenaria un "
                     f"modelo con los canales desalineados y sin un solo aviso."
                 )
@@ -124,19 +170,22 @@ class MuestrasSpread(Dataset):
         n = len(self.items)
         x, y, m = self.items[i % n]
         t = self.transformaciones[i // n]
-        if t:
+        if t == ESPEJO_V1:
+            x, y, m = espejo_v1(x, y, m, self.canales)
+        elif t:
             x = transformar_diedrico(x, t, IDX_ASPECTO_0, IDX_U, IDX_V)
             y, m = transformar_etiqueta(t, y, m)
         return (x - self.media) / self.desv, y, m
 
 
-def tensores_de_normalizacion(stats):
-    faltan = [c for c in SPREAD_FEATURES if c not in stats]
+def tensores_de_normalizacion(stats, rasgos=SPREAD_FEATURES):
+    rasgos = list(rasgos)
+    faltan = [c for c in rasgos if c not in stats]
     if faltan:
         raise KeyError(f"spread_stats.json no cubre {faltan}")
-    media = [stats[c]["mean"] for c in SPREAD_FEATURES] + [0.0]   # fire_state binario
-    desv = [stats[c]["std"] for c in SPREAD_FEATURES] + [1.0]
-    forma = (1, len(CANALES), 1, 1)
+    media = [stats[c]["mean"] for c in rasgos] + [0.0]   # fire_state binario
+    desv = [stats[c]["std"] for c in rasgos] + [1.0]
+    forma = (1, len(rasgos) + 1, 1, 1)
     return (torch.tensor(media, dtype=torch.float32).view(forma),
             torch.tensor(desv, dtype=torch.float32).view(forma))
 
@@ -223,6 +272,8 @@ def main():
                          "inicializacion; varias semillas dan la barra de error")
     ap.add_argument("--augmentacion", choices=sorted(AUGMENTACIONES), default="espejo",
                     help="que vistas ve el entrenamiento; ver AUGMENTACIONES")
+    ap.add_argument("--rasgos", choices=["v1", "v2"], default="v2",
+                    help="v1 = los 23 rasgos del modelo entregado; v2 = los 29 actuales")
     ap.add_argument("--tta", action="store_true",
                     help="congela el umbral promediando las ocho vistas; se guarda "
                          "en el checkpoint y quien lo sirva tiene que aplicarlo")
@@ -231,6 +282,8 @@ def main():
     ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"))
     ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
     args = ap.parse_args()
+    validar_combinacion(args.rasgos, args.augmentacion)
+    canales = canales_de(args.rasgos)
 
     torch.manual_seed(args.semilla)
     np.random.default_rng(args.semilla)
@@ -238,12 +291,13 @@ def main():
     print(f"🚀 propagacion en {dispositivo} | hidden={args.hidden}")
 
     stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
-    media, desv = tensores_de_normalizacion(stats)
+    media, desv = tensores_de_normalizacion(stats, rasgos=canales[:-1])
 
     base = Path(args.datos)
     vistas = AUGMENTACIONES[args.augmentacion]
-    tr = MuestrasSpread(base / "train", media, desv, transformaciones=vistas)
-    va = MuestrasSpread(base / "val", media, desv)
+    tr = MuestrasSpread(base / "train", media, desv, transformaciones=vistas,
+                        canales=canales)
+    va = MuestrasSpread(base / "val", media, desv, canales=canales)
     print(f"📦 train {len(tr)} ({args.augmentacion} x{len(vistas)}) | val {len(va)}")
 
     # pos_weight de la prevalencia MEDIDA, no de un alpha elegido a mano.
@@ -252,7 +306,7 @@ def main():
     peso = (ev - pos) / pos
     print(f"⚖️  {pos} positivas de {ev} evaluables ({pos/ev*100:.3f} %) -> pos_weight={peso:.1f}")
 
-    modelo = RobustFireSpreadModel(input_channels=len(CANALES),
+    modelo = RobustFireSpreadModel(input_channels=len(canales),
                                    hidden_dims=args.hidden, dropout=0.15).to(dispositivo)
     print(f"🧠 {sum(p.numel() for p in modelo.parameters() if p.requires_grad):,} parametros")
 
@@ -336,7 +390,7 @@ def main():
           f"umbral {umbral:.5f} (F1 val {f1:.4f})")
 
     sha = guardar_checkpoint(
-        args.salida, model_state_dict=estado_mejor, canales=CANALES, umbral=umbral,
+        args.salida, model_state_dict=estado_mejor, canales=canales, umbral=umbral,
         temporal_context=3, hidden_dims=args.hidden, radio=16,
         prevalencia_entrenamiento=pos / ev, auprc_val=auprc_val, epoca=mejor_ep,
         calibracion=None, tta=bool(args.tta),

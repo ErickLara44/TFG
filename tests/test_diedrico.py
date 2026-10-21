@@ -150,7 +150,8 @@ def test_funciona_con_y_sin_eje_de_lote(forma):
 # --- El conjunto de transformaciones es elegible, no fijo ---
 
 AUGMENTACIONES = {"ninguna": (0,), "espejo": (0, 4),
-                  "diedrico": (0, 1, 2, 3, 4, 5, 6, 7)}
+                  "diedrico": (0, 1, 2, 3, 4, 5, 6, 7),
+                  "espejo_v1": (0, 8)}   # condiciones v1, ver tests/test_condiciones_v1.py
 
 
 def test_el_catalogo_de_augmentaciones_declara_sus_tamanyos():
