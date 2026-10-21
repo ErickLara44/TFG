@@ -289,6 +289,18 @@ class RobustFireSpreadModel(nn.Module):
                 nn.init.constant_(m.weight, 1)
                 nn.init.constant_(m.bias, 0)
     
+    def _decodificar(self, attended_features, multiscale_outputs):
+        """Tramo decodificador, factorizado para que una subclase lo amplie.
+
+        Es exactamente el bucle que antes vivia en forward: no cambia ni el
+        calculo ni el state_dict. multiscale_outputs llega por si una subclase
+        necesita rasgos de escalas intermedias (convlstm_saltos).
+        """
+        decoded = attended_features
+        for decoder_layer in self.decoder:
+            decoded = decoder_layer(decoded)
+        return decoded
+
     def forward(self, x, return_attention=False):
         # x: (B, T, C, H, W)
         B, T, C, H, W = x.size()
@@ -306,9 +318,7 @@ class RobustFireSpreadModel(nn.Module):
         attended_features, attention_map = self.fire_attention(directional_features)
         
         # 4. Decoder para reconstruir resolución original
-        decoded = attended_features
-        for decoder_layer in self.decoder:
-            decoded = decoder_layer(decoded)
+        decoded = self._decodificar(attended_features, multiscale_outputs)
         
         # 5. Predicciones múltiples
         # intensity_head no se invoca: no tiene pérdida en ningún script, así que
@@ -333,7 +343,7 @@ class RobustFireSpreadModel(nn.Module):
 # ABLACIONES: CNN (sin recurrencia) y LSTM (sin espacio)
 # ========================================
 
-ARQUITECTURAS_PROPAGACION = ("convlstm", "cnn", "lstm")
+ARQUITECTURAS_PROPAGACION = ("convlstm", "cnn", "lstm", "convlstm_saltos", "cnn_temprana")
 
 
 class CodificadorConvMultiescala(nn.Module):
@@ -393,6 +403,67 @@ class SpreadCNN(RobustFireSpreadModel):
         self._initialize_weights()
 
 
+class SpreadConvLSTMSaltos(RobustFireSpreadModel):
+    """La ConvLSTM de propagacion con una conexion de salto tipo U-Net (H2b).
+
+    El decodificador de la ConvLSTM solo parte de los rasgos de la escala mas
+    gruesa (16x16): para acertar a una celda de 32x32 tiene que reconstruir la
+    posicion exacta desde un mapa con la mitad de resolucion. Aqui se
+    concatenan los rasgos de la escala 0 del ultimo dia (32x32, hidden_dims[0]
+    canales) con la salida del decodificador (misma forma) y una conv 1x1 +
+    ReLU los devuelve a hidden_dims[0] canales; las cabezas no cambian. Con una
+    sola escala no hay nada que saltar, de ahi el ValueError.
+    """
+    def __init__(self, input_channels, hidden_dims=[32, 64, 128], dropout=0.15):
+        if len(hidden_dims) < 2:
+            raise ValueError(
+                "convlstm_saltos necesita al menos 2 escalas en hidden_dims "
+                f"(con una sola no hay salto que hacer); recibido {list(hidden_dims)}")
+        super().__init__(input_channels, hidden_dims, dropout)
+        self.arquitectura = "convlstm_saltos"
+        h0 = hidden_dims[0]
+        self.fusion_salto = nn.Sequential(nn.Conv2d(2 * h0, h0, 1), nn.ReLU(inplace=True))
+        # Modulo nuevo: se repite la inicializacion de Kaiming del resto.
+        self._initialize_weights()
+
+    def _decodificar(self, attended_features, multiscale_outputs):
+        decoded = super()._decodificar(attended_features, multiscale_outputs)
+        salto = multiscale_outputs[-1][0]       # ultimo dia, escala 0
+        return self.fusion_salto(torch.cat([decoded, salto], dim=1))
+
+
+class CodificadorConvTemprano(CodificadorConvMultiescala):
+    """CodificadorConvMultiescala que ve los T dias apilados como canales (H6).
+
+    Separa «ver tres dias» de «la recurrencia»: la CNN de siempre solo mira el
+    ultimo dia, la ConvLSTM mira tres con memoria, y esta mira tres sin ella.
+    (B, T, C, H, W) pasa a (B, 1, T*C, H, W), con los dias en orden t0-2, t0-1,
+    t0 a lo largo del eje de canales, y el resto es el codificador de la CNN.
+    """
+    def __init__(self, input_channels, hidden_dims=[32, 64, 128], dropout=0.1,
+                 temporal_context=3):
+        super().__init__(temporal_context * input_channels, hidden_dims, dropout)
+        self.temporal_context = temporal_context
+
+    def forward(self, x):
+        B, T, C, H, W = x.shape
+        if T != self.temporal_context:
+            raise ValueError(f"cnn_temprana espera {self.temporal_context} dias y "
+                             f"recibe {T}")
+        return super().forward(x.reshape(B, 1, T * C, H, W))
+
+
+class SpreadCNNTemprana(SpreadCNN):
+    """SpreadCNN con fusion temprana: solo cambia el codificador (H6)."""
+    def __init__(self, input_channels, hidden_dims=[32, 64, 128], dropout=0.15,
+                 temporal_context=3):
+        super().__init__(input_channels, hidden_dims, dropout)
+        self.arquitectura = "cnn_temprana"
+        self.multiscale_lstm = CodificadorConvTemprano(
+            input_channels, hidden_dims, dropout, temporal_context)
+        self._initialize_weights()
+
+
 class SpreadLSTM(nn.Module):
     """La ConvLSTM de propagacion con nucleo 1x1: estrictamente por pixel.
 
@@ -438,12 +509,16 @@ class SpreadLSTM(nn.Module):
 
 def construir_modelo_propagacion(arquitectura, input_channels, hidden_dims,
                                  dropout=0.15, n_rasgos=5):
-    """Fabrica de los tres modelos de propagacion. n_rasgos solo lo usa la LSTM."""
+    """Fabrica de los modelos de propagacion. n_rasgos solo lo usa la LSTM."""
     if arquitectura == "convlstm":
         return RobustFireSpreadModel(input_channels, hidden_dims, dropout)
     if arquitectura == "cnn":
         return SpreadCNN(input_channels, hidden_dims, dropout)
     if arquitectura == "lstm":
         return SpreadLSTM(input_channels, hidden_dims, dropout, n_rasgos)
+    if arquitectura == "convlstm_saltos":
+        return SpreadConvLSTMSaltos(input_channels, hidden_dims, dropout)
+    if arquitectura == "cnn_temprana":
+        return SpreadCNNTemprana(input_channels, hidden_dims, dropout)
     raise ValueError(f"arquitectura de propagacion desconocida: {arquitectura!r}; "
                      f"validas: {ARQUITECTURAS_PROPAGACION}")

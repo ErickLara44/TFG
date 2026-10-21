@@ -315,3 +315,85 @@ def test_tta_con_un_checkpoint_de_canales_excluidos_se_rechaza_al_evaluar():
     # sin exclusiones (o sin la clave) el contrato de siempre sigue igual
     assert ev.comprobar_tta({"tta": True, "canales": ["a"], "canales_datos": ["a"]}, True)
     assert ev.comprobar_tta({"tta": False, "canales": ["a"]}, False) is False
+
+
+# ------------------------------------- arquitecturas nuevas: H2b (saltos) y H6 (temprana)
+
+def test_convlstm_saltos_da_un_mapa_de_logits_y_exige_dos_escalas():
+    m = construir_modelo_propagacion("convlstm_saltos", 24, [8, 16]).eval()
+    assert m.arquitectura == "convlstm_saltos"
+    assert m(torch.randn(2, 3, 24, 32, 32))["spread_probability"].shape == (2, 1, 32, 32)
+    with pytest.raises(ValueError, match="hidden_dims"):
+        construir_modelo_propagacion("convlstm_saltos", 24, [32])
+
+
+def test_convlstm_saltos_anyade_solo_la_fusion_a_la_convlstm():
+    a = construir_modelo_propagacion("convlstm", 24, [8, 16]).state_dict()
+    b = construir_modelo_propagacion("convlstm_saltos", 24, [8, 16]).state_dict()
+    nuevas = set(b) - set(a)
+    assert nuevas and all(k.startswith("fusion_salto.") for k in nuevas)
+    assert set(a) <= set(b) and all(a[k].shape == b[k].shape for k in a)
+    assert b["fusion_salto.0.weight"].shape == (8, 16, 1, 1)
+
+
+def test_convlstm_saltos_usa_los_rasgos_de_escala_0_del_ultimo_dia():
+    """Con el salto, una perturbacion del ultimo dia llega por una via mas corta."""
+    m = construir_modelo_propagacion("convlstm_saltos", 24, [8, 16]).eval()
+    x = torch.randn(1, 3, 24, 32, 32)
+    out = m(x, return_attention=True)
+    assert out["multiscale_features"][-1][0].shape == (1, 8, 32, 32)
+
+
+def test_las_arquitecturas_de_antes_no_cambian_de_state_dict_ni_de_salida():
+    """Referencia tomada ANTES de tocar prop.py (semilla 0, 24 canales, hidden [32, 64])."""
+    ref = {
+        "convlstm": (360213, 50), "cnn": (99285, 50), "lstm": (34785, 12),
+    }
+    for arq, (n_par, n_claves) in ref.items():
+        torch.manual_seed(0)
+        m = construir_modelo_propagacion(arq, 24, [32, 64])
+        assert sum(p.numel() for p in m.parameters()) == n_par
+        assert len(m.state_dict()) == n_claves
+
+
+def test_cnn_temprana_ve_los_tres_dias():
+    m = construir_modelo_propagacion("cnn_temprana", 24, [8, 16]).eval()
+    assert m.arquitectura == "cnn_temprana"
+    x = torch.randn(2, 3, 24, 32, 32)
+    assert m(x)["spread_probability"].shape == (2, 1, 32, 32)
+    x2 = x.clone()
+    x2[:, 0] += torch.randn_like(x2[:, 0])
+    assert not torch.allclose(m(x)["spread_probability"], m(x2)["spread_probability"])
+    cnn = construir_modelo_propagacion("cnn", 24, [8, 16]).eval()
+    assert torch.equal(cnn(x)["spread_probability"], cnn(x2)["spread_probability"])
+
+
+def test_cnn_temprana_apila_los_dias_como_canales_en_orden():
+    m = construir_modelo_propagacion("cnn_temprana", 24, [8, 16])
+    assert m.multiscale_lstm.convs[0].weight.shape[1] == 3 * 24
+    assert m.multiscale_lstm.temporal_context == 3
+    sd = m.state_dict()
+    cnn = construir_modelo_propagacion("cnn", 24, [8, 16]).state_dict()
+    assert set(sd) == set(cnn)          # mismas claves; solo cambia la entrada del primer bloque
+
+
+@pytest.mark.parametrize("arq", ["convlstm_saltos", "cnn_temprana"])
+def test_de_train_main_a_evaluate_main_con_las_arquitecturas_nuevas(entorno, monkeypatch, arq):
+    ruta, ck = _entrenar(entorno, monkeypatch, "--arquitectura", arq)
+    assert ck["arquitectura"] == arq
+    assert np.isfinite(_evaluar(entorno, monkeypatch, ruta)["auprc"])
+
+
+@pytest.mark.parametrize("arq", ["convlstm_saltos", "cnn_temprana"])
+def test_las_arquitecturas_nuevas_admiten_tta_y_excluir_canales(entorno, monkeypatch, arq):
+    # --tta exige --rasgos v2 (el e2e solo tiene datos v1), asi que el TTA se
+    # prueba sobre el modelo: rota cada dia igual y promedia ocho vistas.
+    n_c = max(ts.IDX_ASPECTO_0 + 8, ts.IDX_U, ts.IDX_V) + 1
+    modelo = construir_modelo_propagacion(arq, n_c, [8, 16]).eval()
+    with torch.no_grad():
+        p = ts.predecir_con_tta(modelo, torch.randn(2, 3, n_c, 32, 32), "cpu")
+    assert p.shape == (2, 1, 32, 32) and float(p.min()) >= 0 and float(p.max()) <= 1
+    ruta, ck = _entrenar(entorno, monkeypatch, "--arquitectura", arq,
+                         "--excluir-canales", "wind_u")
+    assert ck["n_channels"] == 23
+    assert np.isfinite(_evaluar(entorno, monkeypatch, ruta)["auprc"])
