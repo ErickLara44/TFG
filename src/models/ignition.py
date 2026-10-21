@@ -147,6 +147,58 @@ class TemporalAttention(nn.Module):
 
 
 # ========================================
+# PIEZAS COMUNES A LA CONVLSTM Y A SUS ABLACIONES
+# ========================================
+
+def pool_centrado(feat, radio=4):
+    """(B, C, H, W) -> (B, 6C): centro exacto, vecindad local y regional.
+
+    Es funcion de modulo para que la ConvLSTM y las ablaciones (CNN, LSTM)
+    compartan exactamente el mismo pooling: si cambiase en una, la comparacion
+    dejaria de aislar lo que se quita.
+    """
+    B, C, H, W = feat.shape
+    cy, cx = H // 2, W // 2
+
+    exacto = feat[:, :, cy, cx]
+
+    y0, y1 = max(0, cy - radio), min(H, cy + radio)
+    x0, x1 = max(0, cx - radio), min(W, cx + radio)
+    local = F.adaptive_avg_pool2d(feat[:, :, y0:y1, x0:x1], (2, 2)).flatten(1)
+
+    regional = F.adaptive_avg_pool2d(feat, (1, 1)).flatten(1)
+
+    return torch.cat([exacto, local, regional], dim=1)
+
+
+def _inicializar_pesos(modulo):
+    """Misma inicializacion para la ConvLSTM y sus ablaciones."""
+    for m in modulo.modules():
+        if isinstance(m, nn.Conv2d):
+            nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
+            if m.bias is not None:
+                nn.init.constant_(m.bias, 0)
+        elif isinstance(m, nn.Linear):
+            nn.init.normal_(m.weight, 0, 0.01)
+            nn.init.constant_(m.bias, 0)
+
+
+def _extractor(entrada, dropout):
+    """Extractor de caracteristicas comun: entrada -> 512 -> 256."""
+    return nn.Sequential(
+        nn.Linear(entrada, 512),
+        nn.BatchNorm1d(512),
+        nn.ReLU(inplace=True),
+        nn.Dropout(dropout),
+
+        nn.Linear(512, 256),
+        nn.BatchNorm1d(256),
+        nn.ReLU(inplace=True),
+        nn.Dropout(dropout/2),
+    )
+
+
+# ========================================
 # MODELO PRINCIPAL ROBUSTO
 # ========================================
 
@@ -160,6 +212,8 @@ class RobustFireIgnitionModel(nn.Module):
     """
     def __init__(self, num_input_channels, temporal_context, hidden_dims=[64, 128], dropout=0.2):
         super().__init__()
+        self.arquitectura = "convlstm"
+        self.hidden_dims = list(hidden_dims)
         self.temporal_context = temporal_context
         self.num_input_channels = num_input_channels
         
@@ -213,30 +267,11 @@ class RobustFireIgnitionModel(nn.Module):
         
     def _initialize_weights(self):
         """Inicialización mejorada de pesos"""
-        for m in self.modules():
-            if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
-                if m.bias is not None:
-                    nn.init.constant_(m.bias, 0)
-            elif isinstance(m, nn.Linear):
-                nn.init.normal_(m.weight, 0, 0.01)
-                nn.init.constant_(m.bias, 0)
+        _inicializar_pesos(self)
 
     def pool_centrado(self, feat):
-        """(B, C, H, W) -> (B, 6C): centro exacto, vecindad local y regional."""
-        B, C, H, W = feat.shape
-        cy, cx = H // 2, W // 2
-
-        exacto = feat[:, :, cy, cx]
-
-        r = self.radio_local
-        y0, y1 = max(0, cy - r), min(H, cy + r)
-        x0, x1 = max(0, cx - r), min(W, cx + r)
-        local = F.adaptive_avg_pool2d(feat[:, :, y0:y1, x0:x1], (2, 2)).flatten(1)
-
-        regional = F.adaptive_avg_pool2d(feat, (1, 1)).flatten(1)
-
-        return torch.cat([exacto, local, regional], dim=1)
+        """(B, C, H, W) -> (B, 6C): delega en la funcion de modulo."""
+        return pool_centrado(feat, self.radio_local)
 
     def forward(self, x, return_attention=False):
         # x: (B, T, C, H, W)
@@ -286,6 +321,98 @@ class RobustFireIgnitionModel(nn.Module):
         with torch.no_grad():
             outputs = self.forward(x)
             return torch.sigmoid(outputs['ignition'])
+
+
+# ========================================
+# ABLACIONES: CNN Y LSTM
+# ========================================
+
+class IgnitionCNN(nn.Module):
+    """La ConvLSTM sin recurrencia: solo ve el ultimo dia.
+
+    Un bloque conv por ancho, con AvgPool antes de cada uno salvo el primero,
+    como MultiScaleConvLSTM. Desde la atencion espacial todo es identico a la
+    ConvLSTM. No hay atencion temporal porque no hay eje temporal.
+    """
+    def __init__(self, num_input_channels, temporal_context, hidden_dims=[64, 128], dropout=0.2):
+        super().__init__()
+        self.arquitectura = "cnn"
+        self.hidden_dims = list(hidden_dims)
+        self.temporal_context = temporal_context
+        self.num_input_channels = num_input_channels
+        self.radio_local = 4
+
+        bloques = []
+        entrada = num_input_channels
+        for i, h in enumerate(hidden_dims):
+            if i > 0:
+                bloques.append(nn.AvgPool2d(kernel_size=2, stride=2))
+            bloques += [
+                nn.Conv2d(entrada, h, 3, padding=1, bias=False),
+                nn.GroupNorm(4, h),
+                nn.ReLU(inplace=True),
+                nn.Dropout2d(dropout),
+            ]
+            entrada = h
+        self.conv = nn.Sequential(*bloques)
+
+        self.spatial_attention = SpatialAttention(hidden_dims[-1])
+        self.feature_extractor = _extractor(hidden_dims[-1] * 6, dropout)
+        self.ignition_head = nn.Linear(256, 1)
+        _inicializar_pesos(self)
+
+    def forward(self, x):
+        # x: (B, T, C, H, W); solo el ultimo dia
+        feat = self.conv(x[:, -1])
+        attended, _ = self.spatial_attention(feat)
+        robustos = self.feature_extractor(pool_centrado(attended, self.radio_local))
+        return {'ignition': self.ignition_head(robustos).squeeze(1)}
+
+
+class IgnitionLSTM(nn.Module):
+    """La ConvLSTM con nucleo 1x1: solo ve el pixel etiquetado, dia a dia.
+
+    Toma la serie del pixel central (B, T, C) y la pasa por dos LSTM. Despues,
+    atencion temporal, extractor y cabeza como la ConvLSTM.
+    """
+    def __init__(self, num_input_channels, temporal_context, hidden_dims=[64, 128], dropout=0.2):
+        super().__init__()
+        self.arquitectura = "lstm"
+        self.hidden_dims = list(hidden_dims)
+        self.temporal_context = temporal_context
+        self.num_input_channels = num_input_channels
+
+        self.lstm1 = nn.LSTM(num_input_channels, hidden_dims[0], batch_first=True)
+        self.dropout = nn.Dropout(dropout)
+        self.lstm2 = nn.LSTM(hidden_dims[0], hidden_dims[1], batch_first=True)
+        self.temporal_attention = TemporalAttention(hidden_dims[-1])
+        self.feature_extractor = _extractor(hidden_dims[-1], dropout)
+        self.ignition_head = nn.Linear(256, 1)
+        _inicializar_pesos(self)
+
+    def forward(self, x):
+        # x: (B, T, C, H, W) -> serie del pixel central (B, T, C)
+        H, W = x.shape[-2:]
+        serie = x[:, :, :, H // 2, W // 2]
+        salida, _ = self.lstm1(serie)
+        salida, _ = self.lstm2(self.dropout(salida))
+        final, _ = self.temporal_attention(salida)
+        robustos = self.feature_extractor(final)
+        return {'ignition': self.ignition_head(robustos).squeeze(1)}
+
+
+ARQUITECTURAS_IGNICION = ("convlstm", "cnn", "lstm")
+
+
+def construir_modelo_ignicion(arquitectura, num_input_channels, temporal_context,
+                              hidden_dims, dropout=0.2):
+    """Fabrica: una arquitectura por nombre, con la misma firma para las tres."""
+    clases = {"convlstm": RobustFireIgnitionModel, "cnn": IgnitionCNN, "lstm": IgnitionLSTM}
+    if arquitectura not in ARQUITECTURAS_IGNICION:
+        raise ValueError(f"arquitectura desconocida: {arquitectura!r}; "
+                         f"las validas son {ARQUITECTURAS_IGNICION}")
+    return clases[arquitectura](num_input_channels, temporal_context,
+                                hidden_dims=hidden_dims, dropout=dropout)
 
 
 def analyze_ignition_shap(model, train_loader, test_loader, device='cpu', output_dir='outputs'):
