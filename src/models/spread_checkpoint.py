@@ -26,7 +26,12 @@ OBLIGATORIAS = ("model_state_dict", "canales", "umbral", "temporal_context",
 # la memoria. Un `tta=False` puesto de oficio seria un valor por defecto
 # plausible, justo lo que este contrato cierra. La clave queda AUSENTE y quien
 # pueda aplicar TTA se niega -- ver `comprobar_tta` en scripts/evaluate_spread.py.
-OBLIGATORIAS_AL_GUARDAR = OBLIGATORIAS + ("tta",)
+#
+# `arquitectura` (convlstm, cnn o lstm) se exige por lo mismo: sin ella el
+# evaluador tendria que adivinar que clase instanciar, y un state_dict de otra
+# arquitectura no carga o, peor, carga parcial. Al cargar tampoco se exige: el v1
+# es anterior y el evaluador lo trata como convlstm.
+OBLIGATORIAS_AL_GUARDAR = OBLIGATORIAS + ("tta", "arquitectura")
 
 
 def _sha256(ruta: Path) -> str:

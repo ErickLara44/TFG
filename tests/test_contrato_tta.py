@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from src.models.spread_checkpoint import cargar_checkpoint, guardar_checkpoint
 
 BASE = dict(model_state_dict={"w": torch.zeros(1)}, canales=["a", "fire_state"],
-            umbral=0.5, temporal_context=3, hidden_dims=[32, 64], radio=16)
+            umbral=0.5, temporal_context=3, hidden_dims=[32, 64], radio=16,
+            arquitectura="convlstm")
 
 
 def test_guardar_exige_declarar_tta():

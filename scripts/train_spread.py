@@ -27,8 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config
 from src.data import aspecto
 from src.features import SPREAD_FEATURES, SPREAD_FEATURES_V1
-from src.models.prop import RobustFireSpreadModel
-from src.models.spread_baselines import auprc_agrupado
+from src.models.prop import ARQUITECTURAS_PROPAGACION, construir_modelo_propagacion
+from src.models.spread_baselines import RASGOS_FRENTE, auprc_agrupado, rasgos_por_pixel
 from src.models.spread_checkpoint import guardar_checkpoint
 
 CANALES = list(SPREAD_FEATURES) + ["fire_state"]
@@ -151,9 +151,13 @@ class MuestrasSpread(Dataset):
     ficheros por epoca es pedirle que se caiga a mitad de corrida.
     """
 
-    def __init__(self, directorio, media, desv, transformaciones=(0,), canales=CANALES):
+    def __init__(self, directorio, media, desv, transformaciones=(0,), canales=CANALES,
+                 rasgos_frente=None):
+        # `rasgos_frente` = (media5, desv5) para la LSTM; no se llama `rasgos`
+        # para no confundirlo con --rasgos v1/v2. None = solo los canales.
         self.transformaciones = tuple(transformaciones)
         self.media, self.desv = media, desv
+        self.rasgos_frente = rasgos_frente
         self.canales = list(canales)
         self.items = []
         for f in sorted(Path(directorio).glob("fuego_*.pt")):
@@ -181,7 +185,34 @@ class MuestrasSpread(Dataset):
         elif t:
             x = transformar_diedrico(x, t, IDX_ASPECTO_0, IDX_U, IDX_V)
             y, m = transformar_etiqueta(t, y, m)
-        return (x - self.media) / self.desv, y, m
+        if self.rasgos_frente is None:
+            return (x - self.media) / self.desv, y, m
+        # Los rasgos del frente se calculan sobre el tensor CRUDO ya transformado
+        # y antes de normalizar: la distancia y los vecinos viven en celdas, y
+        # sobre la vista espejada el frente esta en otro sitio. Calcularlos antes
+        # de la transformacion los dejaria desalineados con los canales.
+        fuego = x[-1, self.canales.index("fire_state")] > 0
+        r = rasgos_por_pixel(x.numpy(), fuego.numpy(), self.canales)[..., :5]
+        mu, sd = self.rasgos_frente
+        r = (torch.from_numpy(np.ascontiguousarray(r)).permute(2, 0, 1) - mu.view(5, 1, 1)) \
+            / sd.view(5, 1, 1)
+        r = r.unsqueeze(0).expand(x.shape[0], -1, -1, -1)
+        return torch.cat([(x - self.media) / self.desv, r], dim=1), y, m
+
+
+def estadisticas_rasgos(items, canales):
+    """Media y desviacion de los 5 rasgos del frente sobre todas las celdas.
+
+    `items` son las muestras de train SIN transformar (`tr.items`): las estadisticas
+    no deben depender de la augmentacion, y las usa tambien el evaluador, que no
+    tiene train a mano, por eso van dentro del checkpoint.
+    """
+    r = np.concatenate([
+        rasgos_por_pixel(x.numpy(), (x[-1, canales.index("fire_state")] > 0).numpy(),
+                         canales)[..., :5].reshape(-1, 5)
+        for x, _, _ in items]).astype(np.float64)
+    return (torch.tensor(r.mean(0), dtype=torch.float32),
+            torch.tensor(r.std(0), dtype=torch.float32))
 
 
 def tensores_de_normalizacion(stats, rasgos=SPREAD_FEATURES):
@@ -285,10 +316,20 @@ def main():
                          "en el checkpoint y quien lo sirva tiene que aplicarlo")
     ap.add_argument("--swa-desde", type=int, default=0,
                     help="epoca a partir de la cual se promedian los pesos (0 = argmax)")
-    ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"))
+    ap.add_argument("--arquitectura", choices=list(ARQUITECTURAS_PROPAGACION),
+                    default="convlstm")
+    ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"),
+                    help="por defecto es el checkpoint ENTREGADO")
+    ap.add_argument("--sobrescribir", action="store_true",
+                    help="permite escribir sobre una --salida que ya existe")
     ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
     args = ap.parse_args()
     validar_combinacion(args.rasgos, args.augmentacion, tta=args.tta)
+    # Antes de mirar parches o disco: --salida vale por defecto el modelo entregado
+    # y models/ no esta en git, asi que un --salida olvidado lo destruiria.
+    if Path(args.salida).exists() and not args.sobrescribir:
+        raise SystemExit(f"{args.salida} ya existe: usa otra --salida o "
+                         f"--sobrescribir para pisarlo")
     canales = canales_de(args.rasgos)
 
     torch.manual_seed(args.semilla)
@@ -301,9 +342,16 @@ def main():
 
     base = Path(args.datos)
     vistas = AUGMENTACIONES[args.augmentacion]
+    rasgos_frente = None
+    if args.arquitectura == "lstm":
+        # Las estadisticas salen de train sin transformar y se pasan a los dos
+        # datasets: val tiene que normalizar con las de train, no con las suyas.
+        crudo = MuestrasSpread(base / "train", media, desv, canales=canales)
+        rasgos_frente = estadisticas_rasgos(crudo.items, canales)
     tr = MuestrasSpread(base / "train", media, desv, transformaciones=vistas,
-                        canales=canales)
-    va = MuestrasSpread(base / "val", media, desv, canales=canales)
+                        canales=canales, rasgos_frente=rasgos_frente)
+    va = MuestrasSpread(base / "val", media, desv, canales=canales,
+                        rasgos_frente=rasgos_frente)
     print(f"📦 train {len(tr)} ({args.augmentacion} x{len(vistas)}) | val {len(va)}")
 
     # pos_weight de la prevalencia MEDIDA, no de un alpha elegido a mano.
@@ -312,8 +360,9 @@ def main():
     peso = (ev - pos) / pos
     print(f"⚖️  {pos} positivas de {ev} evaluables ({pos/ev*100:.3f} %) -> pos_weight={peso:.1f}")
 
-    modelo = RobustFireSpreadModel(input_channels=len(canales),
-                                   hidden_dims=args.hidden, dropout=0.15).to(dispositivo)
+    modelo = construir_modelo_propagacion(args.arquitectura, input_channels=len(canales),
+                                          hidden_dims=args.hidden,
+                                          dropout=0.15).to(dispositivo)
     print(f"🧠 {sum(p.numel() for p in modelo.parameters() if p.requires_grad):,} parametros")
 
     crit = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(peso, device=dispositivo),
@@ -395,11 +444,19 @@ def main():
     print(f"\n🏁 mejor epoca {mejor_ep} | AUPRC val {auprc_val:.5f} | "
           f"umbral {umbral:.5f} (F1 val {f1:.4f})")
 
+    # Solo la LSTM los lleva: sin ellos el evaluador no puede reconstruir sus
+    # 5 canales de entrada, y `canales` sigue siendo la lista de datos (24 en v1).
+    extra = {}
+    if rasgos_frente is not None:
+        extra = dict(rasgos_frente=list(RASGOS_FRENTE),
+                     rasgos_media=[float(v) for v in rasgos_frente[0]],
+                     rasgos_desv=[float(v) for v in rasgos_frente[1]])
     sha = guardar_checkpoint(
         args.salida, model_state_dict=estado_mejor, canales=canales, umbral=umbral,
         temporal_context=3, hidden_dims=args.hidden, radio=16,
         prevalencia_entrenamiento=pos / ev, auprc_val=auprc_val, epoca=mejor_ep,
-        calibracion=None, tta=bool(args.tta),
+        calibracion=None, tta=bool(args.tta), arquitectura=args.arquitectura,
+        **extra,
     )
     print(f"💾 {args.salida}\n   sha256 {sha}")
 

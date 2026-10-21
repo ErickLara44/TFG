@@ -17,13 +17,28 @@ from torch.utils.data import DataLoader
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
-from src.models.prop import RobustFireSpreadModel
+from src.models.prop import construir_modelo_propagacion
 from src.models.spread_baselines import auprc_agrupado
 from src.models.spread_checkpoint import cargar_checkpoint
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from train_spread import (MuestrasSpread, predecir_con_tta,
                           tensores_de_normalizacion)
+
+
+def comprobar_rasgos(ck):
+    """(media5, desv5) de los rasgos del frente si el checkpoint los necesita.
+
+    Una LSTM sin ellos no se puede evaluar: normalizar con otras estadisticas
+    daria scores sin sentido y sin error. Las demas arquitecturas devuelven None.
+    """
+    if ck.get("arquitectura") != "lstm":
+        return None
+    if "rasgos_media" not in ck or "rasgos_desv" not in ck:
+        raise SystemExit("el checkpoint es de la LSTM y no trae rasgos_media / "
+                         "rasgos_desv: no se pueden normalizar los rasgos del frente")
+    return (torch.tensor(ck["rasgos_media"], dtype=torch.float32),
+            torch.tensor(ck["rasgos_desv"], dtype=torch.float32))
 
 
 def comprobar_tta(ck, pedido: bool) -> bool:
@@ -66,13 +81,18 @@ def main():
           f"umbral {umbral:.5f} (leido, no recalculado)")
 
     stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
-    media, desv = tensores_de_normalizacion(stats)
-    datos = MuestrasSpread(Path(args.datos) / args.split, media, desv)
+    # Los canales y la normalizacion salen del checkpoint, no del dataset por
+    # defecto (v2): el entregado tiene 24 canales y evaluarlo con 30 fallaba.
+    rasgos_frente = comprobar_rasgos(ck)
+    media, desv = tensores_de_normalizacion(stats, rasgos=ck["canales"][:-1])
+    datos = MuestrasSpread(Path(args.datos) / args.split, media, desv,
+                           canales=ck["canales"], rasgos_frente=rasgos_frente)
     cargador = DataLoader(datos, batch_size=16, shuffle=False)
 
     disp = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    modelo = RobustFireSpreadModel(input_channels=ck["n_channels"],
-                                   hidden_dims=ck["hidden_dims"]).to(disp)
+    modelo = construir_modelo_propagacion(ck.get("arquitectura", "convlstm"),
+                                          input_channels=ck["n_channels"],
+                                          hidden_dims=ck["hidden_dims"]).to(disp)
     modelo.load_state_dict(ck["model_state_dict"])
     modelo.eval()
 

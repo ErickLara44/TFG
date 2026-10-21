@@ -19,7 +19,10 @@ def _completo(**cambios):
              prevalencia_entrenamiento=0.00227, calibracion=None,
              # Obligatoria al guardar desde el v2: un checkpoint dice si su
              # umbral se congelo promediando las ocho vistas diedricas.
-             tta=False)
+             tta=False,
+             # Obligatoria al guardar desde las ablaciones: el servicio y la
+             # evaluacion construyen el modelo por ella.
+             arquitectura="convlstm")
     d.update(cambios)
     return d
 
