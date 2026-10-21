@@ -68,12 +68,19 @@ def canales_de(rasgos):
     return list(CANALES_V1 if rasgos == "v1" else CANALES)
 
 
-def validar_combinacion(rasgos, augmentacion, tta=False):
+def validar_combinacion(rasgos, augmentacion, tta=False, arquitectura="convlstm"):
     """Rechaza las combinaciones que no existen.
 
     v1 no trae aspect_1, que necesitan `espejo` y `diedrico`; v2 no tiene el
-    espejo v1, que mide otra cosa.
+    espejo v1, que mide otra cosa. La LSTM no admite --tta: el TTA diedrico no
+    transforma los 5 canales de rasgos del frente.
     """
+    if tta and arquitectura == "lstm":
+        raise SystemExit(
+            "--tta no existe con --arquitectura lstm: el TTA diedrico rota las "
+            "entradas de un modelo por pixel sin recalcular los 5 rasgos del "
+            "frente, que quedarian desalineados sin avisar"
+        )
     if rasgos not in _VALIDAS or augmentacion not in _VALIDAS[rasgos]:
         raise SystemExit(
             f"--augmentacion {augmentacion} no existe con --rasgos {rasgos}: "
@@ -324,7 +331,8 @@ def main():
                     help="permite escribir sobre una --salida que ya existe")
     ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
     args = ap.parse_args()
-    validar_combinacion(args.rasgos, args.augmentacion, tta=args.tta)
+    validar_combinacion(args.rasgos, args.augmentacion, tta=args.tta,
+                        arquitectura=args.arquitectura)
     # Antes de mirar parches o disco: --salida vale por defecto el modelo entregado
     # y models/ no esta en git, asi que un --salida olvidado lo destruiria.
     if Path(args.salida).exists() and not args.sobrescribir:

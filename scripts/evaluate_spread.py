@@ -41,6 +41,16 @@ def comprobar_rasgos(ck):
             torch.tensor(ck["rasgos_desv"], dtype=torch.float32))
 
 
+def comprobar_tta_lstm(ck, pedido: bool):
+    """La LSTM no admite --tta: el TTA diedrico no transforma sus 5 rasgos del frente."""
+    if pedido and ck.get("arquitectura") == "lstm":
+        raise SystemExit(
+            "--tta no existe con un checkpoint lstm: el TTA diedrico rota las "
+            "entradas sin recalcular los 5 rasgos del frente, que quedarian "
+            "desalineados sin avisar"
+        )
+
+
 def comprobar_tta(ck, pedido: bool) -> bool:
     """El preprocesado con el que se evalua tiene que ser el que congelo el umbral."""
     if "tta" not in ck:
@@ -74,6 +84,7 @@ def main():
     args = ap.parse_args()
 
     ck = cargar_checkpoint(args.checkpoint)
+    comprobar_tta_lstm(ck, args.tta)
     tta = comprobar_tta(ck, args.tta)
     umbral = ck["umbral"]
     print(f"📄 {args.checkpoint}")
@@ -119,6 +130,7 @@ def main():
     f1 = 2 * prec * rec / (prec + rec) if tp else 0.0
     iou = tp / (tp + fp + fn) if (tp + fp + fn) else float("nan")
 
+    etiqueta = f"{ck.get('arquitectura', 'convlstm')} (este modelo)"
     linea = json.loads((config.OUTPUTS_DIR / "baselines_spread.json").read_text())
     res = {
         "checkpoint": args.checkpoint, "sha256": ck.get("sha256"), "split": args.split,
@@ -136,7 +148,7 @@ def main():
     print(f"{'quemar lo detectado':28s}{res['lineas_base']['quemar_lo_detectado']:10.5f}")
     print(f"{'dilatacion calibrada':28s}{res['lineas_base']['dilatacion_calibrada']:10.5f}")
     print(f"{'logistica por pixel':28s}{res['lineas_base']['logistica_por_pixel']:10.5f}")
-    print(f"{'ConvLSTM (este modelo)':28s}{auprc:10.5f}")
+    print(f"{etiqueta:28s}{auprc:10.5f}")
     print(f"\nal umbral {umbral:.5f}: precision {prec:.4f}  recall {rec:.4f}  "
           f"F1 {f1:.4f}  IoU {iou:.4f}")
     print(f"  TP {tp} | FP {fp} | FN {fn} | TN {tn}")

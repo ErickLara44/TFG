@@ -202,3 +202,20 @@ def test_el_checkpoint_entregado_sigue_construyendose():
                                      hidden_dims=ck["hidden_dims"])
     m.load_state_dict(ck["model_state_dict"])      # strict
     assert ck["canales"] == ts.CANALES_V1
+
+
+def test_tta_con_la_lstm_se_rechaza_al_entrenar():
+    with pytest.raises(SystemExit, match="--tta"):
+        ts.validar_combinacion("v1", "espejo_v1", tta=True, arquitectura="lstm")
+    with pytest.raises(SystemExit, match="--tta"):
+        ts.validar_combinacion("v2", "espejo", tta=True, arquitectura="lstm")
+    ts.validar_combinacion("v2", "espejo", tta=True, arquitectura="cnn")
+    ts.validar_combinacion("v2", "espejo", tta=False, arquitectura="lstm")
+
+
+def test_tta_con_un_checkpoint_lstm_se_rechaza_al_evaluar():
+    with pytest.raises(SystemExit, match="--tta"):
+        ev.comprobar_tta_lstm({"arquitectura": "lstm"}, True)
+    ev.comprobar_tta_lstm({"arquitectura": "lstm"}, False)
+    ev.comprobar_tta_lstm({"arquitectura": "cnn"}, True)
+    ev.comprobar_tta_lstm({}, True)
