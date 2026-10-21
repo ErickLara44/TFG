@@ -68,7 +68,7 @@ def canales_de(rasgos):
     return list(CANALES_V1 if rasgos == "v1" else CANALES)
 
 
-def validar_combinacion(rasgos, augmentacion):
+def validar_combinacion(rasgos, augmentacion, tta=False):
     """Rechaza las combinaciones que no existen.
 
     v1 no trae aspect_1, que necesitan `espejo` y `diedrico`; v2 no tiene el
@@ -78,6 +78,12 @@ def validar_combinacion(rasgos, augmentacion):
         raise SystemExit(
             f"--augmentacion {augmentacion} no existe con --rasgos {rasgos}: "
             f"admite {sorted(_VALIDAS.get(rasgos, []))}"
+        )
+    if tta and rasgos == "v1":
+        raise SystemExit(
+            "--tta no existe con --rasgos v1: el TTA diedrico necesita los 8 "
+            "sectores de orientacion y v1 solo trae aspect_4/5/6; permutaria "
+            "canales equivocados sin avisar"
         )
 
 
@@ -282,7 +288,7 @@ def main():
     ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"))
     ap.add_argument("--historial", default=str(config.OUTPUTS_DIR / "historial_spread.json"))
     args = ap.parse_args()
-    validar_combinacion(args.rasgos, args.augmentacion)
+    validar_combinacion(args.rasgos, args.augmentacion, tta=args.tta)
     canales = canales_de(args.rasgos)
 
     torch.manual_seed(args.semilla)

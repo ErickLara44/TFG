@@ -106,3 +106,9 @@ def test_los_parches_v1_del_disco_traen_la_lista_v1():
         pytest.skip(f"no hay parches v1 en {base}")
     d = torch.load(ficheros[0], weights_only=False)
     assert d["canales"] == CANALES_V1
+
+
+def test_tta_con_rasgos_v1_se_rechaza_y_con_v2_pasa():
+    with pytest.raises(SystemExit, match="tta"):
+        ts.validar_combinacion("v1", "espejo_v1", tta=True)
+    ts.validar_combinacion("v2", "espejo", tta=True)
