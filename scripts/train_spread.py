@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -159,13 +160,26 @@ class MuestrasSpread(Dataset):
     """
 
     def __init__(self, directorio, media, desv, transformaciones=(0,), canales=CANALES,
-                 rasgos_frente=None):
+                 rasgos_frente=None, canales_modelo=None):
+        # `canales` son los canales de los DATOS (los de los .pt): contra ellos se
+        # comprueba cada fichero y sobre ellos actuan el espejo y la rotacion, que
+        # buscan wind_u o aspect_4 por nombre. `canales_modelo` (None = todos) es
+        # lo que ve la red tras transformar (H7, --excluir-canales); `media` y
+        # `desv` son los de ESOS canales. Seleccionar despues de transformar es lo
+        # que impide que quitar un canal rompa la augmentacion.
         # `rasgos_frente` = (media5, desv5) para la LSTM; no se llama `rasgos`
         # para no confundirlo con --rasgos v1/v2. None = solo los canales.
         self.transformaciones = tuple(transformaciones)
         self.media, self.desv = media, desv
         self.rasgos_frente = rasgos_frente
         self.canales = list(canales)
+        self.idx_modelo = None
+        if canales_modelo is not None and list(canales_modelo) != self.canales:
+            ausentes = [c for c in canales_modelo if c not in self.canales]
+            if ausentes:
+                raise ValueError(f"canales_modelo trae {ausentes}, que no estan en los "
+                                 f"canales de los datos")
+            self.idx_modelo = [self.canales.index(c) for c in canales_modelo]
         self.items = []
         for f in sorted(Path(directorio).glob("fuego_*.pt")):
             d = torch.load(f, weights_only=False)
@@ -193,6 +207,8 @@ class MuestrasSpread(Dataset):
             x = transformar_diedrico(x, t, IDX_ASPECTO_0, IDX_U, IDX_V)
             y, m = transformar_etiqueta(t, y, m)
         if self.rasgos_frente is None:
+            if self.idx_modelo is not None:
+                x = x[:, self.idx_modelo]
             return (x - self.media) / self.desv, y, m
         # Los rasgos del frente se calculan sobre el tensor CRUDO ya transformado
         # y antes de normalizar: la distancia y los vecinos viven en celdas, y
@@ -204,6 +220,8 @@ class MuestrasSpread(Dataset):
         r = (torch.from_numpy(np.ascontiguousarray(r)).permute(2, 0, 1) - mu.view(5, 1, 1)) \
             / sd.view(5, 1, 1)
         r = r.unsqueeze(0).expand(x.shape[0], -1, -1, -1)
+        if self.idx_modelo is not None:
+            x = x[:, self.idx_modelo]
         return torch.cat([(x - self.media) / self.desv, r], dim=1), y, m
 
 
@@ -220,6 +238,61 @@ def estadisticas_rasgos(items, canales):
         for x, _, _ in items]).astype(np.float64)
     return (torch.tensor(r.mean(0), dtype=torch.float32),
             torch.tensor(r.std(0), dtype=torch.float32))
+
+
+def canales_del_modelo(canales_datos, excluir, arquitectura):
+    """Los canales que ve la red: los de los datos menos los excluidos (H7).
+
+    `fire_state` no se puede quitar: es la unica pista de DONDE arde, sin ella
+    la tarea deja de ser propagacion. La LSTM tampoco admite exclusiones: sus
+    rasgos del frente se calculan por nombre de canal sobre el tensor completo.
+    Un nombre mal escrito se rechaza nombrandolo; ignorarlo entrenaria la
+    referencia creyendo que se mide una exclusion.
+    """
+    if not excluir:
+        return list(canales_datos)
+    if arquitectura == "lstm":
+        raise SystemExit("--excluir-canales no existe con --arquitectura lstm: sus "
+                         "rasgos del frente se calculan por nombre de canal")
+    if "fire_state" in excluir:
+        raise SystemExit("--excluir-canales no admite fire_state: sin el no hay "
+                         "propagacion que predecir")
+    desconocidos = [c for c in excluir if c not in canales_datos]
+    if desconocidos:
+        raise SystemExit(f"--excluir-canales: {desconocidos} no esta(n) en los canales "
+                         f"de los datos {list(canales_datos)}")
+    return [c for c in canales_datos if c not in set(excluir)]
+
+
+def submuestra_train(n, fraccion, semilla):
+    """Indices (ordenados) del subconjunto de train para --fraccion-train (H8).
+
+    Permuta con `default_rng(semilla)` y toma las `round(F*n)` primeras: con una
+    misma semilla el 25 % queda dentro del 50 % y este dentro del 75 %, asi que
+    la curva de datos compara conjuntos anidados y no sorteos distintos. Con
+    F=1 devuelve todo SIN permutar, para que el valor por defecto sea la
+    referencia exacta.
+    """
+    if not 0 < fraccion <= 1:
+        raise SystemExit(f"--fraccion-train debe cumplir 0 < F <= 1, no {fraccion}")
+    if fraccion == 1.0:
+        return list(range(n))
+    k = max(1, round(fraccion * n))
+    return sorted(int(i) for i in np.random.default_rng(semilla).permutation(n)[:k])
+
+
+def perdida_focal(logit, y, m, pos_weight, gamma):
+    """BCE con logits por celda (con su pos_weight) por (1 - p_t)^gamma, enmascarada.
+
+    p_t es la probabilidad de la clase verdadera. La normalizacion es la de la
+    BCE de siempre -- por celdas evaluables --, de modo que con gamma=0 coincide
+    con ella y el unico cambio es quitar peso a las celdas ya bien clasificadas.
+    """
+    bce = F.binary_cross_entropy_with_logits(logit, y, pos_weight=pos_weight,
+                                             reduction="none")
+    p = torch.sigmoid(logit)
+    p_t = torch.where(y > 0.5, p, 1 - p)
+    return (bce * (1 - p_t) ** gamma * m).sum() / m.sum().clamp(min=1)
 
 
 def tensores_de_normalizacion(stats, rasgos=SPREAD_FEATURES):
@@ -325,6 +398,18 @@ def main():
                     help="epoca a partir de la cual se promedian los pesos (0 = argmax)")
     ap.add_argument("--arquitectura", choices=list(ARQUITECTURAS_PROPAGACION),
                     default="convlstm")
+    ap.add_argument("--dropout", type=float, default=0.15, help="H4")
+    ap.add_argument("--weight-decay", type=float, default=1e-4, help="H4, va al AdamW")
+    ap.add_argument("--pos-weight", choices=["medido", "raiz"], default="medido",
+                    help="H5: medido = (evaluables - positivas) / positivas; raiz = su raiz")
+    ap.add_argument("--perdida", choices=["bce", "focal"], default="bce", help="H5")
+    ap.add_argument("--gamma", type=float, default=None,
+                    help="exponente de la focal (2.0 si no se da); con --perdida bce es un error")
+    ap.add_argument("--excluir-canales", nargs="+", default=[], metavar="CANAL",
+                    help="H7: quita canales de la ENTRADA del modelo; los datos y el "
+                         "espejo siguen viendo todos")
+    ap.add_argument("--fraccion-train", type=float, default=1.0,
+                    help="H8: fraccion de los incendios de train, 0 < F <= 1")
     ap.add_argument("--salida", default=str(Path("models") / "spread_effis_v1.pth"),
                     help="por defecto es el checkpoint ENTREGADO")
     ap.add_argument("--sobrescribir", action="store_true",
@@ -338,7 +423,13 @@ def main():
     if Path(args.salida).exists() and not args.sobrescribir:
         raise SystemExit(f"{args.salida} ya existe: usa otra --salida o "
                          f"--sobrescribir para pisarlo")
-    canales = canales_de(args.rasgos)
+    if args.perdida == "bce" and args.gamma is not None:
+        raise SystemExit("--gamma solo tiene sentido con --perdida focal")
+    gamma = (2.0 if args.gamma is None else args.gamma) if args.perdida == "focal" else None
+    if not 0 < args.fraccion_train <= 1:
+        raise SystemExit(f"--fraccion-train debe cumplir 0 < F <= 1, no {args.fraccion_train}")
+    canales = canales_de(args.rasgos)            # los de los datos
+    canales_modelo = canales_del_modelo(canales, args.excluir_canales, args.arquitectura)
 
     torch.manual_seed(args.semilla)
     np.random.default_rng(args.semilla)
@@ -346,7 +437,7 @@ def main():
     print(f"🚀 propagacion en {dispositivo} | hidden={args.hidden}")
 
     stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())
-    media, desv = tensores_de_normalizacion(stats, rasgos=canales[:-1])
+    media, desv = tensores_de_normalizacion(stats, rasgos=canales_modelo[:-1])
 
     base = Path(args.datos)
     vistas = AUGMENTACIONES[args.augmentacion]
@@ -355,27 +446,38 @@ def main():
         # Las estadisticas salen de train sin transformar y se pasan a los dos
         # datasets: val tiene que normalizar con las de train, no con las suyas.
         crudo = MuestrasSpread(base / "train", media, desv, canales=canales)
+        crudo.items = [crudo.items[i] for i in
+                       submuestra_train(len(crudo.items), args.fraccion_train, args.semilla)]
         rasgos_frente = estadisticas_rasgos(crudo.items, canales)
     tr = MuestrasSpread(base / "train", media, desv, transformaciones=vistas,
-                        canales=canales, rasgos_frente=rasgos_frente)
+                        canales=canales, rasgos_frente=rasgos_frente,
+                        canales_modelo=canales_modelo)
+    # Antes del espejo y del pos_weight: se sortean incendios, no vistas.
+    tr.items = [tr.items[i] for i in
+                submuestra_train(len(tr.items), args.fraccion_train, args.semilla)]
     va = MuestrasSpread(base / "val", media, desv, canales=canales,
-                        rasgos_frente=rasgos_frente)
+                        rasgos_frente=rasgos_frente, canales_modelo=canales_modelo)
     print(f"📦 train {len(tr)} ({args.augmentacion} x{len(vistas)}) | val {len(va)}")
 
     # pos_weight de la prevalencia MEDIDA, no de un alpha elegido a mano.
     pos = sum(int((y[0].bool() & m[0].bool()).sum()) for _, y, m in tr.items)
     ev = sum(int(m[0].bool().sum()) for _, _, m in tr.items)
     peso = (ev - pos) / pos
-    print(f"⚖️  {pos} positivas de {ev} evaluables ({pos/ev*100:.3f} %) -> pos_weight={peso:.1f}")
+    if args.pos_weight == "raiz":
+        peso = peso ** 0.5
+    print(f"⚖️  {pos} positivas de {ev} evaluables ({pos/ev*100:.3f} %) -> "
+          f"pos_weight={peso:.1f} ({args.pos_weight})")
 
-    modelo = construir_modelo_propagacion(args.arquitectura, input_channels=len(canales),
+    modelo = construir_modelo_propagacion(args.arquitectura,
+                                          input_channels=len(canales_modelo),
                                           hidden_dims=args.hidden,
-                                          dropout=0.15).to(dispositivo)
+                                          dropout=args.dropout).to(dispositivo)
     print(f"🧠 {sum(p.numel() for p in modelo.parameters() if p.requires_grad):,} parametros")
 
     crit = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(peso, device=dispositivo),
                                 reduction="none")
-    opt = torch.optim.AdamW(modelo.parameters(), lr=args.lr, weight_decay=1e-4)
+    peso_t = torch.tensor(peso, device=dispositivo)
+    opt = torch.optim.AdamW(modelo.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epocas, eta_min=1e-6)
 
     c_tr = DataLoader(tr, batch_size=args.batch, shuffle=True, num_workers=0)
@@ -392,7 +494,10 @@ def main():
             logit = modelo(x)["spread_probability"]
             # Solo puntuan las celdas evaluables: las que ya arden y las que
             # llevan un valor rellenado quedan fuera del gradiente.
-            perdida = (crit(logit, y) * m).sum() / m.sum().clamp(min=1)
+            if args.perdida == "focal":
+                perdida = perdida_focal(logit, y, m, peso_t, gamma)
+            else:
+                perdida = (crit(logit, y) * m).sum() / m.sum().clamp(min=1)
             perdida.backward()
             torch.nn.utils.clip_grad_norm_(modelo.parameters(), 1.0)
             opt.step()
@@ -453,17 +558,21 @@ def main():
           f"umbral {umbral:.5f} (F1 val {f1:.4f})")
 
     # Solo la LSTM los lleva: sin ellos el evaluador no puede reconstruir sus
-    # 5 canales de entrada, y `canales` sigue siendo la lista de datos (24 en v1).
+    # 5 canales de entrada, y `canales` (lo que ve el modelo) coincide con la lista de datos (24 en v1).
     extra = {}
     if rasgos_frente is not None:
         extra = dict(rasgos_frente=list(RASGOS_FRENTE),
                      rasgos_media=[float(v) for v in rasgos_frente[0]],
                      rasgos_desv=[float(v) for v in rasgos_frente[1]])
     sha = guardar_checkpoint(
-        args.salida, model_state_dict=estado_mejor, canales=canales, umbral=umbral,
+        args.salida, model_state_dict=estado_mejor, canales=canales_modelo, umbral=umbral,
         temporal_context=3, hidden_dims=args.hidden, radio=16,
         prevalencia_entrenamiento=pos / ev, auprc_val=auprc_val, epoca=mejor_ep,
         calibracion=None, tta=bool(args.tta), arquitectura=args.arquitectura,
+        dropout=args.dropout, weight_decay=args.weight_decay,
+        pos_weight_modo=args.pos_weight, pos_weight=float(peso),
+        perdida=args.perdida, gamma=gamma, fraccion_train=args.fraccion_train,
+        n_train=len(tr.items), canales_datos=canales,
         **extra,
     )
     print(f"💾 {args.salida}\n   sha256 {sha}")
