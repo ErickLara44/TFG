@@ -519,8 +519,11 @@ def firms_sintetico(synthetic_datacube, tmp_path):
     t_firms = tiempos[5:25]
     datos = np.zeros((len(t_firms), synthetic_datacube.sizes["y"],
                       synthetic_datacube.sizes["x"]), dtype=np.float32)
-    for i in range(len(t_firms)):          # el valor marca el indice FIRMS
-        datos[i, 0, 0] = i + 1
+    for i in range(len(t_firms)):
+        # El indice FIRMS se codifica en el ESPACIO: cada dia marca UNA celda
+        # distinta. Con la misma celda todos los dias, leer un dia equivocado
+        # pasaba igual.
+        datos[i, i // 4, i % 4] = 1
     ds = xr.Dataset({"is_fire_firms": (("time", "y", "x"), datos)},
                     coords={"time": t_firms,
                             "y": synthetic_datacube.y, "x": synthetic_datacube.x})
@@ -539,13 +542,24 @@ def test_lector_firms_convierte_por_fecha_no_por_indice(firms_sintetico):
     assert lector.indice(12) == 7
     assert lector.indice(4) is None, "antes del inicio de FIRMS"
     assert lector.indice(30) is None, "despues del fin de FIRMS"
-    # la mascara de t_cubo=12 es la del indice 7 (valor 8 en la celda marcada)
-    assert lector.mascara(12)[0, 0]
-    assert lector.mascara(12).dtype == bool
     assert lector.cubre(12, 3) and lector.cubre(7, 3)
     assert not lector.cubre(6, 3), "t0-2 = 4 cae antes de FIRMS"
     with pytest.raises(ValueError):
         lector.ventana(6, 3, 0, 4, 0, 4)
+
+
+def _celdas(m):
+    return set(zip(*np.nonzero(m)))
+
+
+def test_lector_firms_mascara_marca_la_celda_del_indice_mapeado(firms_sintetico):
+    from src.data.spread_effis import LectorFirms
+
+    ruta, tiempos = firms_sintetico
+    lector = LectorFirms(ruta, tiempos)
+    m = lector.mascara(12)                      # indice FIRMS 7 -> celda (1, 3)
+    assert m.dtype == bool
+    assert _celdas(m) == {(1, 3)}, "ni la del indice 12 (3, 0) ni otra"
 
 
 def test_lector_firms_ventana_tiene_t0_al_final(firms_sintetico):
@@ -553,9 +567,11 @@ def test_lector_firms_ventana_tiene_t0_al_final(firms_sintetico):
 
     ruta, tiempos = firms_sintetico
     lector = LectorFirms(ruta, tiempos)
-    w = lector.ventana(12, 3, 0, 4, 0, 4)
+    w = lector.ventana(12, 3, 0, 4, 0, 4)       # indices FIRMS 5, 6, 7
     assert w.shape == (3, 4, 4) and w.dtype == bool
-    assert w[:, 0, 0].all()
+    assert _celdas(w[0]) == {(1, 1)}, "anteayer = indice 5"
+    assert _celdas(w[1]) == {(1, 2)}, "ayer = indice 6"
+    assert _celdas(w[2]) == {(1, 3)}, "hoy = indice 7, en el ULTIMO paso"
 
 
 def _leer_fuego_ayer_si_hoy_no(y1, x1):
@@ -609,3 +625,62 @@ def test_fuera_del_periodo_firms_se_descarta_y_no_es_sin_deteccion():
     assert muestras == []
     assert descartes["fuera_del_periodo_firms"] == 3
     assert descartes["sin_deteccion"] == 0
+
+
+def test_no_se_mezclan_fuentes_al_reanudar(tmp_path):
+    import json
+    from scripts.prepare_spread_patches import comprobar_reanudacion
+
+    # manifiesto de EFFIS antiguo: sin fuente_estado cuenta como "effis"
+    (tmp_path / "manifiesto.json").write_text(json.dumps({"contexto": 3, "radio": 16}))
+    comprobar_reanudacion(tmp_path, "effis", 3, 16)           # no lanza
+    with pytest.raises(SystemExit, match="fuente_estado"):
+        comprobar_reanudacion(tmp_path, "firms", 3, 16)
+    with pytest.raises(SystemExit, match="radio"):
+        comprobar_reanudacion(tmp_path, "effis", 3, 8)
+    comprobar_reanudacion(tmp_path / "no_existe", "firms", 3, 16)   # sin manifiesto, vale
+
+
+def _args(estado, ruta_firms=None, contexto=3, radio=8):
+    import argparse
+    return argparse.Namespace(estado=estado, firms=str(ruta_firms),
+                              contexto=contexto, radio=radio)
+
+
+def test_preparar_estado_firms_usa_ya_ardio_contexto_y_cuenta_fuera_de_periodo(
+        firms_sintetico, synthetic_datacube):
+    import pandas as pd
+    from scripts.prepare_spread_patches import preparar_estado
+
+    ruta, _ = firms_sintetico                # FIRMS cubre t = 5..24 del cubo
+    filas = []
+    # incendio 1: t=12, su detectada es la celda (1, 3) que FIRMS marca en t=12
+    for y, x in [(1, 3)]:
+        filas.append(dict(fire_id=1, t_idx=12, y_idx=y, x_idx=x, area_ha=1.0, year=2020))
+    # incendio 2: t=6, su contexto empieza en t=4, antes de FIRMS
+    for y, x in [(1, 3)]:
+        filas.append(dict(fire_id=2, t_idx=6, y_idx=y, x_idx=x, area_ha=1.0, year=2020))
+    effis = pd.DataFrame(filas)
+
+    muestras, descartes, kw, fuente = preparar_estado(
+        _args("firms", ruta, radio=1), synthetic_datacube, effis)
+
+    assert fuente == "firms"
+    assert kw["ya_ardio"] == "contexto"
+    assert kw["leer_fuego"].__self__.__class__.__name__ == "LectorFirms"
+    assert descartes["fuera_del_periodo_firms"] == 1
+    assert descartes["sin_deteccion"] == 0
+    assert [m["fire_id"] for m in muestras] == [1]
+
+
+def test_preparar_estado_effis_no_pasa_nada_extra(cubo_con_fuego):
+    import pandas as pd
+    from scripts.prepare_spread_patches import preparar_estado
+
+    effis = pd.DataFrame([dict(fire_id=1, t_idx=12, y_idx=40, x_idx=40,
+                               area_ha=1.0, year=2020)])
+    muestras, descartes, kw, fuente = preparar_estado(
+        _args("effis", radio=8), cubo_con_fuego, effis)
+    assert fuente == "effis" and kw == {}
+    assert descartes["fuera_del_periodo_firms"] == 0
+    assert len(muestras) == 1

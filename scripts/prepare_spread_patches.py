@@ -80,6 +80,55 @@ def mascaras_de_firms(lector, t_necesarios):
             if lector.indice(int(t)) is not None}
 
 
+def comprobar_reanudacion(salida, fuente, contexto, radio):
+    """Aborta si el directorio ya tiene parches de otra fuente o geometria.
+
+    Reanudar por identidad de fire_id mezclaria en un mismo directorio parches
+    EFFIS y FIRMS sin que nada lo delate. Un manifiesto antiguo sin
+    `fuente_estado` es de EFFIS, que era la unica fuente entonces.
+    """
+    f = Path(salida) / "manifiesto.json"
+    if not f.exists():
+        return
+    previo = json.loads(f.read_text())
+    mio = {"fuente_estado": fuente, "contexto": contexto, "radio": radio}
+    antes = {"fuente_estado": previo.get("fuente_estado", "effis"),
+             "contexto": previo.get("contexto"), "radio": previo.get("radio")}
+    difieren = {k: (antes[k], mio[k]) for k in mio if antes[k] != mio[k]}
+    if difieren:
+        raise SystemExit(f"{f} no coincide con esta corrida (antes, ahora): {difieren}. "
+                         f"Usa otra --salida; mezclar fuentes invalida el conjunto.")
+
+
+def preparar_estado(args, ds, effis):
+    """Indice de muestras y opciones de `construir_muestra` segun la fuente.
+
+    Devuelve `(muestras, descartes, kw_muestra, fuente)`. Aparte de `main` para
+    poder probar que el modo firms lleva `ya_ardio="contexto"`: perderlo
+    produciria parches plausibles pero con la etiqueta equivocada.
+    """
+    forma = (ds.sizes["y"], ds.sizes["x"])
+    if args.estado == "firms":
+        # El cubo NO se recorta: t_idx indexa su eje completo. FIRMS se
+        # traduce por fecha dentro del lector.
+        lector = LectorFirms(args.firms, ds.time.values)
+        print(f"📂 firms    : {args.firms}")
+        fuego = mascaras_de_firms(lector, sorted(set(effis.t_idx)))
+        muestras, descartes = construir_indice(
+            effis, lambda t: fuego[t], radio=args.radio, forma=forma,
+            cubre=lambda t0: lector.cubre(t0, args.contexto))
+        kw_muestra = dict(leer_fuego=lector.ventana, ya_ardio="contexto")
+    else:
+        fuego = mascaras_de_fuego(ds, sorted(set(effis.t_idx)))
+        muestras, descartes = construir_indice(effis, lambda t: fuego[t],
+                                               radio=args.radio, forma=forma)
+        kw_muestra = {}
+    # Las mascaras de centrado (~1,3 GB) no hacen falta tras el indice y, si no,
+    # se quedan residentes durante toda la generacion de horas.
+    del fuego
+    return muestras, descartes, kw_muestra, args.estado
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--radio", type=int, default=16, help="media ventana, en celdas")
@@ -107,6 +156,7 @@ def main():
         args.salida = str(config.PROCESSED_DIR / "patches"
                           / ("spread_firms" if args.estado == "firms" else "spread_effis"))
     salida = Path(args.salida)
+    comprobar_reanudacion(salida, args.estado, args.contexto, args.radio)
     print(f"📂 datacubo : {config.DATACUBE_PATH}")
     print(f"📂 salida   : {salida}")
 
@@ -116,22 +166,7 @@ def main():
     canales = list(SPREAD_FEATURES)
 
     print(f"\n🔥 {effis.fire_id.nunique()} incendios en el inventario de EFFIS")
-    forma = (ds.sizes["y"], ds.sizes["x"])
-    if args.estado == "firms":
-        # El cubo NO se recorta: t_idx indexa su eje completo. FIRMS se
-        # traduce por fecha dentro del lector.
-        lector = LectorFirms(args.firms, ds.time.values)
-        print(f"📂 firms    : {args.firms}")
-        fuego = mascaras_de_firms(lector, sorted(set(effis.t_idx)))
-        muestras, descartes = construir_indice(
-            effis, lambda t: fuego[t], radio=args.radio, forma=forma,
-            cubre=lambda t0: lector.cubre(t0, args.contexto))
-        kw_muestra = dict(leer_fuego=lector.ventana, ya_ardio="contexto")
-    else:
-        fuego = mascaras_de_fuego(ds, sorted(set(effis.t_idx)))
-        muestras, descartes = construir_indice(effis, lambda t: fuego[t],
-                                               radio=args.radio, forma=forma)
-        kw_muestra = {}
+    muestras, descartes, kw_muestra, fuente = preparar_estado(args, ds, effis)
     print(f"   utilizables : {len(muestras)}")
     print(f"   descartes   : {descartes}")
 
@@ -194,7 +229,7 @@ def main():
         "fecha": pd.Timestamp.now().isoformat(timespec="seconds"),
         "commit": _commit(),
         "canales": canales + ["fire_state"],
-        "fuente_estado": args.estado,
+        "fuente_estado": fuente,
         "radio": args.radio,
         "contexto": args.contexto,
         "umbral_relleno": args.umbral_relleno,
