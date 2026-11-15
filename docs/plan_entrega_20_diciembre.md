@@ -168,3 +168,15 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
 
 ### Registro
 - 15-11: plan escrito. B1 y B3 en marcha.
+- 15-11: B3 hecho (LSTM de propagación s3: val 0,2006). B4 implementado (`5fa47e6`), sin correr: espera a A2.
+- 15-11: **A1 CONFIRMADA.** `is_fire` del cubo son polígonos de EFFIS rasterizados con la regla del centro de celda, no detecciones. En 60 días de 2021–2024, el 99,8 % de las celdas de los polígonos activos son `is_fire`. Sobre los 1.386 incendios de 2021–2024:
+  - el **99,2 %** de las casillas nuevas de la etiqueta caen en el **borde de rasterización** del polígono de su propio incendio (celdas que toca sin cubrir su centro);
+  - el 99,5 % del interior del polígono ya está en `is_fire` en `t0`.
+
+  La etiqueta de propagación es un artefacto: la ConvLSTM (~0,60), la CNN, la LSTM y las líneas base de propagación miden geometría de rasterización. Guiones en `scripts/exploracion/a1_*.py`.
+- 15-11: **A2 viable con FIRMS.** Estado en `t0` = `is_fire_firms` dentro de la huella. Datos:
+  - 2.014 incendios (train 1.224, val 462, test 328) y 14.817 casillas nuevas;
+  - distancia al fuego detectado: 56 % a 1 celda, 16 % a 2, 16 % a 3–5, 11 % a más de 5;
+  - límite a declarar: parte de las casillas nuevas son omisiones de FIRMS, no avance posterior.
+
+  Guion en `scripts/exploracion/a2_viabilidad_estado_firms.py`. **C2 se cae.** B4 y B7 (propagación) se corren sobre los parches nuevos.
