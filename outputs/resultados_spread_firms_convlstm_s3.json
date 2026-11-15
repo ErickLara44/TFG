@@ -1,0 +1,24 @@
+{
+  "checkpoint": "/Volumes/Erick /fireeye/data/modelos_ablaciones/spread_firms_convlstm_s3.pth",
+  "sha256": "0a2b2f961f16c9fa0de9b033d4be2884e6085708c52cbff8590d23f37a22e30d",
+  "split": "test",
+  "umbral_leido_del_checkpoint": 0.9448470334899153,
+  "tta": false,
+  "celdas_evaluables": 309293,
+  "positivas": 1527,
+  "prevalencia": 0.0049370661476334735,
+  "auprc": 0.27400976842159375,
+  "precision": 0.22217204786633551,
+  "recall": 0.6444007858546169,
+  "f1": 0.3304231027535259,
+  "iou": 0.19790828640386163,
+  "tp": 984,
+  "fp": 3445,
+  "fn": 543,
+  "tn": 304321,
+  "lineas_base": {
+    "quemar_lo_detectado": 0.0049370661476334735,
+    "dilatacion_calibrada": 0.1067317725589659,
+    "logistica_por_pixel": 0.1768643155307746
+  }
+}
