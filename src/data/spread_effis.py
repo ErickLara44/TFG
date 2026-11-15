@@ -69,7 +69,7 @@ def ventana_dentro_del_raster(cy: int, cx: int, radio: int, forma) -> bool:
                 and cy + radio <= alto and cx + radio <= ancho)
 
 
-def construir_indice(effis, fuego_en, radio: int = 16, *, forma):
+def construir_indice(effis, fuego_en, radio: int = 16, *, forma, cubre=None):
     """Convierte el inventario de EFFIS en muestras utilizables.
 
     `fuego_en(t)` devuelve la mascara `is_fire` completa de ese paso de tiempo.
@@ -79,14 +79,25 @@ def construir_indice(effis, fuego_en, radio: int = 16, *, forma):
     Devuelve `(muestras, descartes)`. Los descartes se CUENTAN por motivo: una
     muestra que desaparece sin dejar rastro es una muestra sobre la que nadie
     sabe si se entreno.
+
+    `cubre(t0)` es opcional: con el estado de FIRMS decide si todo el contexto
+    cae dentro de su periodo. Si no, la muestra se descarta con motivo propio y
+    NO como `sin_deteccion`: no es que el satelite no viera nada, es que no
+    habia satelite que mirar.
     """
     muestras = []
-    descartes = {"sin_deteccion": 0, "no_cabe": 0, "fuera_del_raster": 0}
+    descartes = {"sin_deteccion": 0, "no_cabe": 0, "fuera_del_raster": 0,
+                 "fuera_del_periodo_firms": 0}
 
     for fire_id, d in effis.groupby("fire_id", sort=True):
         t = int(d["t_idx"].iloc[0])
         ys = d["y_idx"].to_numpy()
         xs = d["x_idx"].to_numpy()
+
+        # Antes de pedir la mascara: fuera del periodo, fuego_en(t) no existe.
+        if cubre is not None and not cubre(t):
+            descartes["fuera_del_periodo_firms"] += 1
+            continue
         detectadas = fuego_en(t)[ys, xs]
 
         # Se comprueba antes de llamar en vez de atrapar la excepcion: un
@@ -248,15 +259,71 @@ def _clc_del_anyo(datacube, t0: int, var: str) -> str:
     return f"{inventario}_{var[len('CLC_current_'):]}"
 
 
+class LectorFirms:
+    """Lee `is_fire_firms` convirtiendo el eje del cubo al de FIRMS POR FECHA.
+
+    `effis_fire_events.parquet` indexa `t_idx` sobre el eje del cubo entero
+    (desde 2007-12-01) y FIRMS empieza en 2012-01-20. Recortar el cubo, como
+    hace `src.firms.abrir_con_etiqueta`, desplazaria todos los `t_idx`; aqui el
+    cubo no se toca y solo se traduce el indice por la fecha.
+    """
+
+    def __init__(self, ruta_nc, tiempos_cubo, variable: str = "is_fire_firms"):
+        import xarray as xr
+        self._ds = xr.open_dataset(ruta_nc)
+        self._var = variable
+        self._tiempos_cubo = pd.to_datetime(np.asarray(tiempos_cubo)).normalize()
+        t_firms = pd.to_datetime(self._ds.time.values).normalize()
+        self._pos = {f: i for i, f in enumerate(t_firms)}
+
+    def indice(self, t_cubo: int):
+        """Indice en FIRMS de la fecha de `t_cubo`, o None si queda fuera."""
+        return self._pos.get(self._tiempos_cubo[t_cubo])
+
+    def mascara(self, t_cubo: int) -> np.ndarray:
+        i = self.indice(t_cubo)
+        if i is None:
+            raise ValueError(f"t={t_cubo} ({self._tiempos_cubo[t_cubo].date()}) "
+                             f"queda fuera del periodo de FIRMS")
+        return self._ds[self._var].isel(time=i).values > 0
+
+    def cubre(self, t0: int, contexto: int) -> bool:
+        """Todos los dias del contexto estan en FIRMS. Un solo dia fuera basta
+        para descartar: rellenar el que falta seria inventar historia."""
+        if t0 - contexto + 1 < 0:
+            return False
+        return all(self.indice(t) is not None
+                   for t in range(t0 - contexto + 1, t0 + 1))
+
+    def ventana(self, t0: int, contexto: int, y1: int, y2: int, x1: int, x2: int):
+        """(T, h, w) bool con `t0` en el ULTIMO indice, igual que leer_ventana."""
+        if not self.cubre(t0, contexto):
+            raise ValueError(f"el contexto de {contexto} dias que termina en "
+                             f"t={t0} no cabe en el periodo de FIRMS")
+        da = self._ds[self._var]
+        return np.stack([
+            da.isel(time=self.indice(t), y=slice(y1, y2), x=slice(x1, x2)).values > 0
+            for t in range(t0 - contexto + 1, t0 + 1)])
+
+
 def construir_muestra(datacube, muestra: dict, canales: list, stats: dict,
                       contexto: int = 3, radio: int = 16,
-                      umbral_relleno: float = 0.10) -> dict:
+                      umbral_relleno: float = 0.10,
+                      leer_fuego=None, ya_ardio: str = "hoy") -> dict:
     """Ensambla una muestra: entrada, etiqueta y mascara de evaluacion.
+
+    `leer_fuego(t0, contexto, y1, y2, x1, x2)` da el estado del fuego (T, h, w);
+    con None se lee `is_fire` del cubo, que son los poligonos finales de EFFIS.
+    `ya_ardio` es lo que NO cuenta como casilla nueva: "hoy" (solo `t0`, el
+    camino EFFIS) o "contexto" (cualquier dia del contexto: con detecciones de
+    satelite, lo que ardia ayer y hoy ya no se ve sigue sin ser nuevo).
 
     Devuelve `x` (T, C+1, 2r, 2r) con `fire_state` en el ULTIMO canal y `t0` en
     el ULTIMO paso de tiempo, `y` (2r, 2r) con las casillas nuevas, `mascara`
     (2r, 2r) con las celdas puntuables, y cuantas celdas se han rellenado.
     """
+    if ya_ardio not in ("hoy", "contexto"):
+        raise ValueError(f"ya_ardio debe ser 'hoy' o 'contexto', no {ya_ardio!r}")
     t0 = muestra["t_idx"]
     cy, cx = muestra["centro"]
     y1, y2, x1, x2 = cy - radio, cy + radio, cx - radio, cx + radio
@@ -272,7 +339,10 @@ def construir_muestra(datacube, muestra: dict, canales: list, stats: dict,
     comprobar_relleno(rellenadas, x.size, umbral_relleno)
 
     # fire_state: las detecciones REALES de cada dia, no una forma inventada.
-    fuego = leer_ventana(datacube, "is_fire", t0, contexto, y1, y2, x1, x2) > 0
+    if leer_fuego is None:
+        fuego = leer_ventana(datacube, "is_fire", t0, contexto, y1, y2, x1, x2) > 0
+    else:
+        fuego = leer_fuego(t0, contexto, y1, y2, x1, x2)
     x = np.concatenate([x, fuego[:, None].astype(np.float32)], axis=1)
 
     # La huella de ESTE incendio, recortada a la ventana.
@@ -280,11 +350,11 @@ def construir_muestra(datacube, muestra: dict, canales: list, stats: dict,
     huella = np.zeros((2 * radio, 2 * radio), dtype=bool)
     huella[ys - y1, xs - x1] = True
 
-    fuego_hoy = fuego[-1]
+    ardido = fuego[-1] if ya_ardio == "hoy" else fuego.any(axis=0)
     return {
         "x": x,
-        "y": etiqueta_casillas_nuevas(huella, fuego_hoy),
-        "mascara": mascara_de_evaluacion(fuego_hoy, sin_dato=sin_dato),
+        "y": etiqueta_casillas_nuevas(huella, ardido),
+        "mascara": mascara_de_evaluacion(ardido, sin_dato=sin_dato),
         "rellenadas": rellenadas,
         "fire_id": muestra["fire_id"],
         "split": muestra["split"],

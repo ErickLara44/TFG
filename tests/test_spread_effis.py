@@ -131,7 +131,8 @@ def test_el_indice_cuenta_los_descartes_en_vez_de_perderlos():
     assert len(muestras) == 1, "solo el incendio 1 es utilizable"
     assert muestras[0]["fire_id"] == 1
     assert muestras[0]["centro"] == (60, 70)
-    assert descartes == {"sin_deteccion": 1, "no_cabe": 1, "fuera_del_raster": 0}
+    assert descartes == {"sin_deteccion": 1, "no_cabe": 1, "fuera_del_raster": 0,
+                         "fuera_del_periodo_firms": 0}
 
 
 def test_el_indice_lleva_el_split_de_cada_incendio():
@@ -499,3 +500,112 @@ def test_el_resumen_del_manifiesto_sale_del_disco_no_de_la_corrida(tmp_path):
     assert r["ficheros_por_split"] == {"train": 2, "val": 1, "test": 0}
     assert r["celdas_rellenadas"] == 15, "suma lo que hay EN DISCO, no lo de esta corrida"
     assert r["muestras_sin_huecos"] == 1
+
+
+# ---------------------------------------------------------------------------
+# El estado del fuego desde FIRMS (2026-11-15): is_fire del cubo son los
+# poligonos finales de EFFIS rasterizados, asi que la etiqueta era el borde.
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def firms_sintetico(synthetic_datacube, tmp_path):
+    """Un .nc de FIRMS cuyo eje EMPIEZA MAS TARDE que el del cubo (dia 5 del cubo).
+
+    Replica el desajuste real: el cubo arranca en 2007 y FIRMS en 2012, asi que
+    un indice del cubo no vale como indice de FIRMS.
+    """
+    import xarray as xr
+    tiempos = synthetic_datacube.time.values
+    t_firms = tiempos[5:25]
+    datos = np.zeros((len(t_firms), synthetic_datacube.sizes["y"],
+                      synthetic_datacube.sizes["x"]), dtype=np.float32)
+    for i in range(len(t_firms)):          # el valor marca el indice FIRMS
+        datos[i, 0, 0] = i + 1
+    ds = xr.Dataset({"is_fire_firms": (("time", "y", "x"), datos)},
+                    coords={"time": t_firms,
+                            "y": synthetic_datacube.y, "x": synthetic_datacube.x})
+    ruta = tmp_path / "is_fire_firms.nc"
+    ds.to_netcdf(ruta)
+    return ruta, tiempos
+
+
+def test_lector_firms_convierte_por_fecha_no_por_indice(firms_sintetico):
+    from src.data.spread_effis import LectorFirms
+
+    ruta, tiempos = firms_sintetico
+    lector = LectorFirms(ruta, tiempos)
+
+    assert lector.indice(5) == 0, "el primer dia de FIRMS es el 5 del cubo"
+    assert lector.indice(12) == 7
+    assert lector.indice(4) is None, "antes del inicio de FIRMS"
+    assert lector.indice(30) is None, "despues del fin de FIRMS"
+    # la mascara de t_cubo=12 es la del indice 7 (valor 8 en la celda marcada)
+    assert lector.mascara(12)[0, 0]
+    assert lector.mascara(12).dtype == bool
+    assert lector.cubre(12, 3) and lector.cubre(7, 3)
+    assert not lector.cubre(6, 3), "t0-2 = 4 cae antes de FIRMS"
+    with pytest.raises(ValueError):
+        lector.ventana(6, 3, 0, 4, 0, 4)
+
+
+def test_lector_firms_ventana_tiene_t0_al_final(firms_sintetico):
+    from src.data.spread_effis import LectorFirms
+
+    ruta, tiempos = firms_sintetico
+    lector = LectorFirms(ruta, tiempos)
+    w = lector.ventana(12, 3, 0, 4, 0, 4)
+    assert w.shape == (3, 4, 4) and w.dtype == bool
+    assert w[:, 0, 0].all()
+
+
+def _leer_fuego_ayer_si_hoy_no(y1, x1):
+    """Fuego sintetico: (40,40) ardia en t0-1 y no en t0; (41,41) arde hoy."""
+    def leer(t0, contexto, y1_, y2_, x1_, x2_):
+        f = np.zeros((contexto, y2_ - y1_, x2_ - x1_), dtype=bool)
+        f[-2, 40 - y1_, 40 - x1_] = True
+        f[-1, 41 - y1_, 41 - x1_] = True
+        return f
+    return leer
+
+
+def test_ya_ardio_contexto_excluye_lo_que_ardia_ayer(cubo_con_fuego, muestra_sintetica):
+    from src.data.spread_effis import construir_muestra
+
+    canales = ["elevation_mean"]
+    leer = _leer_fuego_ayer_si_hoy_no(33, 33)
+    kw = dict(contexto=3, radio=8, leer_fuego=leer)
+    ctx = construir_muestra(cubo_con_fuego, muestra_sintetica, canales,
+                            _stats_planas(canales), ya_ardio="contexto", **kw)
+    hoy = construir_muestra(cubo_con_fuego, muestra_sintetica, canales,
+                            _stats_planas(canales), ya_ardio="hoy", **kw)
+
+    # ventana empieza en (33, 33): la celda (40, 40) cae en (7, 7)
+    assert not ctx["y"][7, 7] and not ctx["mascara"][7, 7]
+    assert hoy["y"][7, 7] and hoy["mascara"][7, 7], "con 'hoy' ayer no cuenta"
+    # lo que arde hoy queda fuera en ambos
+    assert not ctx["y"][8, 8] and not hoy["y"][8, 8]
+    # fire_state sale del lector, no del is_fire del cubo
+    assert ctx["x"][-1, -1].sum() == 1 and ctx["x"][-2, -1].sum() == 1
+
+
+def test_ya_ardio_invalido_lanza(cubo_con_fuego, muestra_sintetica):
+    from src.data.spread_effis import construir_muestra
+
+    canales = ["elevation_mean"]
+    with pytest.raises(ValueError, match="ya_ardio"):
+        construir_muestra(cubo_con_fuego, muestra_sintetica, canales,
+                          _stats_planas(canales), contexto=3, radio=8,
+                          ya_ardio="ayer")
+
+
+def test_fuera_del_periodo_firms_se_descarta_y_no_es_sin_deteccion():
+    from src.data.spread_effis import construir_indice
+
+    fuego = _fuego_sintetico()
+    muestras, descartes = construir_indice(
+        _effis_sintetico(), lambda t: fuego[t], radio=16, forma=(200, 200),
+        cubre=lambda t0: False,
+    )
+    assert muestras == []
+    assert descartes["fuera_del_periodo_firms"] == 3
+    assert descartes["sin_deteccion"] == 0

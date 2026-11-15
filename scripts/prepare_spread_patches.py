@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config
 from src.features import SPREAD_FEATURES
 from src.data.spread_effis import (
+    LectorFirms,
     construir_indice,
     construir_muestra,
     nombre_de_fichero,
@@ -49,8 +50,8 @@ def _commit() -> str:
         return "desconocido"
 
 
-def mascaras_de_fuego(ds, t_necesarios):
-    """`is_fire` de los pasos que hacen falta, leido por bloques.
+def mascaras_de_fuego(ds, t_necesarios, var="is_fire"):
+    """`var` (por defecto `is_fire`) de los pasos que hacen falta, por bloques.
 
     Leer dia a dia descomprime un bloque de 781 pasos cada vez. Agrupando, el
     inventario entero se lee en segundos en vez de en minutos.
@@ -61,11 +62,22 @@ def mascaras_de_fuego(ds, t_necesarios):
         sel = [t for t in t_necesarios if b0 <= t < b0 + BLOQUE]
         if not sel:
             continue
-        blo = ds["is_fire"].isel(time=slice(b0, min(b0 + BLOQUE, n_t))).values > 0
+        blo = ds[var].isel(time=slice(b0, min(b0 + BLOQUE, n_t))).values > 0
         for t in sel:
             fuego[int(t)] = blo[t - b0]
         del blo
     return fuego
+
+
+def mascaras_de_firms(lector, t_necesarios):
+    """Mascara de FIRMS de cada `t` del cubo que FIRMS cubre, un dia cada vez.
+
+    `is_fire_firms.nc` no esta troceado en bloques de 781 dias, asi que leer un
+    dia suelto no descomprime nada de mas. Se agrupa por t para leer cada dia
+    una sola vez aunque haya varios incendios ese dia.
+    """
+    return {int(t): lector.mascara(int(t)) for t in sorted(set(t_necesarios))
+            if lector.indice(int(t)) is not None}
 
 
 def main():
@@ -79,10 +91,21 @@ def main():
                          "no descarta ninguna muestra legitima. El filtro fino "
                          "se decide al entrenar con `rellenadas`, que va dentro "
                          "de cada .pt")
-    ap.add_argument("--salida", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
+    ap.add_argument("--estado", choices=["effis", "firms"], default="effis",
+                    help="de donde sale el fuego de t0 y del contexto: 'effis' es "
+                         "is_fire del cubo (poligonos finales rasterizados, la "
+                         "etiqueta acaba siendo su borde); 'firms' son las "
+                         "detecciones reales de satelite")
+    ap.add_argument("--firms", default=str(config.PROCESSED_DIR / "is_fire_firms.nc"))
+    ap.add_argument("--salida", default=None,
+                    help="por defecto patches/spread_effis o patches/spread_firms "
+                         "segun --estado: nada se pisa")
     ap.add_argument("--limite", type=int, default=0, help="solo las N primeras (humo)")
     args = ap.parse_args()
 
+    if args.salida is None:
+        args.salida = str(config.PROCESSED_DIR / "patches"
+                          / ("spread_firms" if args.estado == "firms" else "spread_effis"))
     salida = Path(args.salida)
     print(f"📂 datacubo : {config.DATACUBE_PATH}")
     print(f"📂 salida   : {salida}")
@@ -93,9 +116,22 @@ def main():
     canales = list(SPREAD_FEATURES)
 
     print(f"\n🔥 {effis.fire_id.nunique()} incendios en el inventario de EFFIS")
-    fuego = mascaras_de_fuego(ds, sorted(set(effis.t_idx)))
-    muestras, descartes = construir_indice(effis, lambda t: fuego[t], radio=args.radio,
-                                           forma=(ds.sizes["y"], ds.sizes["x"]))
+    forma = (ds.sizes["y"], ds.sizes["x"])
+    if args.estado == "firms":
+        # El cubo NO se recorta: t_idx indexa su eje completo. FIRMS se
+        # traduce por fecha dentro del lector.
+        lector = LectorFirms(args.firms, ds.time.values)
+        print(f"📂 firms    : {args.firms}")
+        fuego = mascaras_de_firms(lector, sorted(set(effis.t_idx)))
+        muestras, descartes = construir_indice(
+            effis, lambda t: fuego[t], radio=args.radio, forma=forma,
+            cubre=lambda t0: lector.cubre(t0, args.contexto))
+        kw_muestra = dict(leer_fuego=lector.ventana, ya_ardio="contexto")
+    else:
+        fuego = mascaras_de_fuego(ds, sorted(set(effis.t_idx)))
+        muestras, descartes = construir_indice(effis, lambda t: fuego[t],
+                                               radio=args.radio, forma=forma)
+        kw_muestra = {}
     print(f"   utilizables : {len(muestras)}")
     print(f"   descartes   : {descartes}")
 
@@ -120,7 +156,7 @@ def main():
         try:
             out = construir_muestra(ds, m, canales, stats,
                                     contexto=args.contexto, radio=args.radio,
-                                    umbral_relleno=args.umbral_relleno)
+                                    umbral_relleno=args.umbral_relleno, **kw_muestra)
         except RuntimeError as e:
             # Unica excepcion que se tolera, y NO en silencio: la muestra queda
             # registrada con su motivo y el manifiesto la declara.
@@ -158,6 +194,7 @@ def main():
         "fecha": pd.Timestamp.now().isoformat(timespec="seconds"),
         "commit": _commit(),
         "canales": canales + ["fire_state"],
+        "fuente_estado": args.estado,
         "radio": args.radio,
         "contexto": args.contexto,
         "umbral_relleno": args.umbral_relleno,
