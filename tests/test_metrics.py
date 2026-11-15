@@ -215,3 +215,46 @@ def test_propagacion_falla_si_falta_una_clave(tmp_path):
     with pytest.raises(SystemExit) as e:
         ra.resumir_propagacion(out, modelos, repo)
     assert "spread_cnn_v1_s1.pth" in str(e.value) and "auprc_val" in str(e.value)
+
+
+# ------------------------------------------- variante firms de propagacion
+def _prop_firms_sintetico(out, modelos):
+    def test_p(x):
+        return {m: x + i for i, m in enumerate(_MET_PROP)}
+    for arq in ("convlstm", "cnn", "lstm"):
+        for s in (42, 1, 2, 3):
+            _escribe(out / f"resultados_spread_firms_{arq}_s{s}.json", test_p(2.0 + s))
+            torch.save({"auprc_val": 0.1 * s}, modelos / f"spread_firms_{arq}_s{s}.pth")
+
+
+def test_propagacion_firms_da_cuatro_semillas_por_arquitectura_sin_modelo_entregado(tmp_path):
+    out, modelos, repo = tmp_path / "o", tmp_path / "m", tmp_path / "r"
+    out.mkdir(); modelos.mkdir(); repo.mkdir()
+    _prop_firms_sintetico(out, modelos)   # sin models/ ni resultados_spread_v2.json
+    r = ra.resumir_propagacion(out, modelos, repo, variante="firms")
+    for arq in ("convlstm", "cnn", "lstm"):
+        assert r[arq]["auprc"]["n"] == 4
+        assert r[arq]["semillas"] == [42, 1, 2, 3]
+
+
+def test_propagacion_firms_nombra_el_fichero_que_falta(tmp_path):
+    out, modelos, repo = tmp_path / "o", tmp_path / "m", tmp_path / "r"
+    out.mkdir(); modelos.mkdir(); repo.mkdir()
+    _prop_firms_sintetico(out, modelos)
+    (out / "resultados_spread_firms_cnn_s2.json").unlink()
+    with pytest.raises(SystemExit) as e:
+        ra.resumir_propagacion(out, modelos, repo, variante="firms")
+    assert "resultados_spread_firms_cnn_s2.json" in str(e.value)
+    _escribe(out / "resultados_spread_firms_cnn_s2.json", {m: 1.0 for m in _MET_PROP})
+    (modelos / "spread_firms_lstm_s3.pth").unlink()
+    with pytest.raises(SystemExit) as e:
+        ra.resumir_propagacion(out, modelos, repo, variante="firms")
+    assert "spread_firms_lstm_s3.pth" in str(e.value)
+
+
+def test_ignicion_con_variante_firms_falla(monkeypatch):
+    import sys
+    monkeypatch.setattr(sys, "argv", ["x", "--tarea", "ignicion", "--variante", "firms"])
+    with pytest.raises(SystemExit) as e:
+        ra.main()
+    assert "ignicion" in str(e.value)

@@ -78,10 +78,25 @@ def resumir_ignicion(outputs_dir: Path) -> dict:
     return out
 
 
-def resumir_propagacion(outputs_dir: Path, modelos_dir: Path, repo_dir: Path) -> dict:
+def resumir_propagacion(outputs_dir: Path, modelos_dir: Path, repo_dir: Path,
+                        variante: str = "effis") -> dict:
+    if variante not in ("effis", "firms"):
+        raise SystemExit(f"variante desconocida: {variante!r}")
     out = {}
     for arq in ("convlstm", "cnn", "lstm"):
         datos = []
+        if variante == "firms":
+            # conjunto nuevo: las cuatro semillas se entrenan, no hay modelo
+            # entregado que reutilizar (el entregado salio de las etiquetas EFFIS)
+            for s in (42, 1, 2, 3):
+                datos.append((
+                    s,
+                    _leer_json(outputs_dir / f"resultados_spread_firms_{arq}_s{s}.json",
+                               MET_PROPAGACION),
+                    _leer_auprc_val_pth(modelos_dir / f"spread_firms_{arq}_s{s}.pth"),
+                ))
+            out[arq] = _resumir(datos, MET_PROPAGACION)
+            continue
         if arq == "convlstm":
             # semilla 42: el modelo entregado, sin reentrenar
             datos.append((
@@ -107,15 +122,20 @@ def main() -> None:
     ap.add_argument("--tarea", required=True, choices=["ignicion", "propagacion"])
     ap.add_argument("--modelos-dir", type=Path,
                     default=config.PROCESSED_DIR / "modelos_ablaciones")
+    ap.add_argument("--variante", choices=["effis", "firms"], default="effis",
+                    help="conjunto de propagacion; firms escribe a un fichero aparte")
     args = ap.parse_args()
 
+    if args.tarea == "ignicion" and args.variante != "effis":
+        raise SystemExit("--variante solo existe para propagacion, no para ignicion")
     if args.tarea == "ignicion":
         resumen = resumir_ignicion(config.OUTPUTS_DIR)
     else:
         resumen = resumir_propagacion(
-            config.OUTPUTS_DIR, args.modelos_dir, config.PROJECT_ROOT)
+            config.OUTPUTS_DIR, args.modelos_dir, config.PROJECT_ROOT, args.variante)
 
-    destino = config.OUTPUTS_DIR / f"ablaciones_{args.tarea}.json"
+    sufijo = "_firms" if args.variante == "firms" else ""
+    destino = config.OUTPUTS_DIR / f"ablaciones_{args.tarea}{sufijo}.json"
     destino.write_text(json.dumps(resumen, indent=2))
     print(f"escrito {destino}")
 

@@ -231,10 +231,31 @@ def evaluar_rico(nombre, modelo, xr, yr, datos, canales, res, tasa_neg):
         print(f"      {k:28s} {v:.4f}")
 
 
+REFERENCIA_EFFIS = config.OUTPUTS_DIR / "resultados_spread_v2.json"
+SALIDA_EFFIS = config.OUTPUTS_DIR / "baselines_spread.json"
+
+
+def resolver_referencia(valor):
+    """Ruta del JSON de la ConvLSTM para la fila final, o None si no hay fila.
+
+    "" la salta a proposito; una ruta que no existe tambien la salta (como antes).
+    """
+    if not valor:
+        return None
+    ruta = Path(valor)
+    return ruta if ruta.exists() else None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--datos", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
-    ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "baselines_spread.json"))
+    ap.add_argument("--out", default=str(SALIDA_EFFIS))
+    ap.add_argument("--referencia", default=None,
+                    help="JSON de la ConvLSTM para la fila de comparacion final. "
+                         "Por defecto el del conjunto EFFIS, y SOLO si --out es "
+                         "el de EFFIS: con otro conjunto esa fila pondria un modelo "
+                         "entrenado en otras etiquetas junto a estas lineas base. "
+                         '"" la salta.')
     ap.add_argument("--tasa-neg", type=float, default=0.20,
                     help="fraccion de negativos de TRAIN que entra en la vista "
                          "rica (todos los positivos entran siempre)")
@@ -367,8 +388,12 @@ def main():
         print(f"{k:26s} {v:12.5f} {t:12.5f}")
     print(f"{'prevalencia (azar)':26s} {res['prevalencia']['val']:12.5f} "
           f"{res['prevalencia']['test']:12.5f}")
-    ref = config.OUTPUTS_DIR / "resultados_spread_v2.json"
-    if ref.exists():
+    if args.referencia is not None:
+        valor_ref = args.referencia
+    else:
+        valor_ref = str(REFERENCIA_EFFIS) if Path(args.out) == SALIDA_EFFIS else ""
+    ref = resolver_referencia(valor_ref)
+    if ref is not None:
         c = json.loads(ref.read_text())
         print("-" * 58)
         print(f"{'CONVLSTM (checkpoint)':26s} {'—':>12s} {c['auprc']:12.5f}")

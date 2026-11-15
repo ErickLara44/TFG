@@ -78,12 +78,22 @@ def comprobar_tta(ck, pedido: bool) -> bool:
 
 
 
+def cargar_baselines(ruta):
+    """Lineas base del MISMO conjunto que se evalua; si faltan, no se inventan."""
+    ruta = Path(ruta)
+    if not ruta.exists():
+        raise SystemExit(f"faltan las lineas base: {ruta}")
+    return json.loads(ruta.read_text())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--checkpoint", default=str(Path("models") / "spread_effis_v1.pth"))
     ap.add_argument("--datos", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
     ap.add_argument("--split", default="test")
     ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "resultados_spread_v2.json"))
+    ap.add_argument("--baselines", default=str(config.OUTPUTS_DIR / "baselines_spread.json"),
+                    help="JSON de lineas base del mismo conjunto que --datos")
     ap.add_argument("--tta", action="store_true",
                     help="promedia las ocho transformaciones diedricas en inferencia")
     args = ap.parse_args()
@@ -140,7 +150,7 @@ def main():
     iou = tp / (tp + fp + fn) if (tp + fp + fn) else float("nan")
 
     etiqueta = f"{ck.get('arquitectura', 'convlstm')} (este modelo)"
-    linea = json.loads((config.OUTPUTS_DIR / "baselines_spread.json").read_text())
+    linea = cargar_baselines(args.baselines)
     res = {
         "checkpoint": args.checkpoint, "sha256": ck.get("sha256"), "split": args.split,
         "umbral_leido_del_checkpoint": umbral, "tta": tta,

@@ -207,3 +207,28 @@ def test_solo_rf_sin_json_previo_falla_nombrando_la_ruta_antes_de_leer_datos(
     with pytest.raises(SystemExit) as e:
         baselines_spread.main()
     assert str(falta) in str(e.value)
+
+
+# ------------------------------------------- conjuntos con nombre (Task 2)
+def test_evaluate_lee_las_lineas_base_de_la_ruta_pasada(tmp_path):
+    from evaluate_spread import cargar_baselines
+    ruta = tmp_path / "baselines_spread_firms.json"
+    ruta.write_text('{"quemar_lo_detectado": {"test": 0.1}}')
+    assert cargar_baselines(ruta)["quemar_lo_detectado"]["test"] == 0.1
+
+
+def test_evaluate_sin_baselines_falla_nombrando_la_ruta(tmp_path):
+    from evaluate_spread import cargar_baselines
+    falta = tmp_path / "baselines_spread_firms.json"
+    with pytest.raises(SystemExit) as e:
+        cargar_baselines(falta)
+    assert str(falta) in str(e.value)
+
+
+def test_la_fila_de_referencia_solo_sale_si_se_pide_y_existe(tmp_path):
+    from baselines_spread import resolver_referencia
+    ref = tmp_path / "r.json"
+    ref.write_text("{}")
+    assert resolver_referencia(str(ref)) == ref
+    assert resolver_referencia("") is None            # saltada a proposito
+    assert resolver_referencia(str(tmp_path / "no.json")) is None  # no existe
