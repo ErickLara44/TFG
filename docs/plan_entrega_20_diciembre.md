@@ -174,6 +174,12 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - el 99,5 % del interior del polígono ya está en `is_fire` en `t0`.
 
   La etiqueta de propagación es un artefacto: la ConvLSTM (~0,60), la CNN, la LSTM y las líneas base de propagación miden geometría de rasterización. Guiones en `scripts/exploracion/a1_*.py`.
+- 15-11: **A1 verificada de forma independiente** por la sesión iberfire-3e, con otra técnica (áreas de intersección con shapely) y también sobre los años de train. Muestra: 247 incendios de 2009–2024.
+  - El 100 % de las casillas nuevas tienen el centro fuera de su polígono, con una cobertura mediana de 0,076: son esquirlas.
+  - El 100 % del interior ya está en `is_fire` en `t0`, y el 0 % en `t0−1`.
+  - En los incendios de 2 días o más, `is_fire` es idéntico en `t0` y `t0+1` (44 de 44).
+
+  Matiz de redacción: `is_fire` no sigue exactamente la regla del centro. Contiene todo el interior y además ~55 % de las celdas de borde, posiblemente porque IberFire rasterizó otra versión de los polígonos. En la memoria se escribe «contiene el interior completo y parte del borde». Guion en `scripts/exploracion/a1_verificacion_independiente_shapely.py`.
 - 15-11: **A2 viable con FIRMS.** Estado en `t0` = `is_fire_firms` dentro de la huella. Datos:
   - 2.014 incendios (train 1.224, val 462, test 328) y 14.817 casillas nuevas;
   - distancia al fuego detectado: 56 % a 1 celda, 16 % a 2, 16 % a 3–5, 11 % a más de 5;
