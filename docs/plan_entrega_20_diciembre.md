@@ -106,6 +106,31 @@ Quién ejecuta cada una:
 | F2 | Borrador completo | E | vie 04-12 |
 | F3 | Aplicar sus correcciones | C + E | 07–13-12 |
 
+### H. ROS y tiempo de llegada desde FIRMS (AL FINAL, si sobra tiempo)
+
+Decidido el 15-11: se aparca hasta tener lo básico funcionando. Si no da tiempo, va a «trabajo futuro» con estos números, que ya justifican que es viable.
+
+Medido el 15-11 sobre los CSV crudos de FIRMS (`data/firms/`, MODIS 2009–2024 y VIIRS 2012–2024, con `acq_time`). Se cruzan con la huella de cada incendio de EFFIS, desde el día anterior hasta 15 días después:
+
+| | |
+|---|---|
+| Incendios con alguna detección en su huella | 2.852 de 3.533 (80,7 %) |
+| Con progresión medible (≥3 celdas en ≥2 pasadas) | **1.113 (31,5 %)**: train 753, val 211, test 149 |
+| Celdas detectadas por incendio | mediana 5, p90 18 |
+| Pasadas distintas | mediana 3, p90 6 |
+| Horas entre la primera y la última celda | mediana 12,9, p90 82 |
+| Celdas con hora de primera detección | 12.350 |
+
+El avance ocurre sobre todo dentro del mismo día, y el cubo diario lo colapsa.
+
+| # | Tarea | Quién | Esfuerzo |
+|---|---|---|---|
+| H1 | Etiquetas de llegada por celda (primera detección de FIRMS), con su distribución de ROS | C | 1 día |
+| H2 | Evaluar contra ellas los modelos que ya existen: ¿la probabilidad de la ConvLSTM ordena las celdas por hora de llegada? Dirección de avance real frente a la predicha. | C | 1 día |
+| H3 | Un modelo específico de ETA | C + M | ~3 días. Trabajo futuro salvo que sobre mucho tiempo. |
+
+Con H1 y H2, los objetivos 2 y 4 de la propuesta pasan a «cumplido en parte, con datos reales». Límites a declarar: la primera detección no es la llegada exacta (nubes, humo, horario de las pasadas); ROS grueso con celdas de 1 km; solo un tercio de los incendios.
+
 ## Calendario
 
 | Semana | Máquina (de noche y en segundo plano) | Trabajo activo |
