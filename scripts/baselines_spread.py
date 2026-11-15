@@ -28,6 +28,7 @@ import numpy as np
 import torch
 import xgboost as xgb
 from scipy import ndimage
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score
 from sklearn.pipeline import make_pipeline
@@ -62,6 +63,17 @@ def arbol(peso):
                              subsample=0.8, colsample_bytree=0.8,
                              scale_pos_weight=peso, eval_metric="aucpr",
                              n_jobs=-1, random_state=42, tree_method="hist")
+
+
+def bosque():
+    """Random Forest con los MISMOS hiperparametros que en baselines_ignicion.py.
+
+    Igual que `arbol()`: la tesis defiende que no se reajustan entre tareas, para
+    que la comparacion mida la tarea y no el ajuste. `class_weight="balanced"` es
+    el equivalente del scale_pos_weight del XGBoost.
+    """
+    return RandomForestClassifier(n_estimators=400, class_weight="balanced",
+                                  n_jobs=-1, random_state=42)
 
 
 def aplanar(Y, P, M):
@@ -193,6 +205,32 @@ def mapas(modelo, XR, M):
     return P
 
 
+def evaluar_rico(nombre, modelo, xr, yr, datos, canales, res, tasa_neg):
+    """Ajusta un modelo sobre la vista rica y lo evalua igual que el resto.
+
+    Un solo camino para XGBoost y Random Forest: si cada uno tuviera su copia, la
+    comparacion podria diferir en el umbral o en la mascara sin que se notara. El
+    umbral sale de VAL con `umbral_por_f1`; val y test se puntuan completos.
+    """
+    modelo.fit(sin_inf(xr), yr)
+    for s in ("val", "test"):
+        Y, M = datos[s][:2]
+        P = mapas(modelo, datos[s][4], M)
+        if s == "val":
+            umbral, f1v = umbral_por_f1(*aplanar(Y, P, M))
+            print(f"   umbral {umbral:.5f} (F1 val {f1v:.4f})")
+        res.setdefault(nombre, {})[s] = metricas_en_umbral(Y, P, M, umbral)
+    res[nombre]["n_variables"] = int(xr.shape[1])
+    res[nombre]["n_train"] = int(xr.shape[0])
+    res[nombre]["tasa_negativos_train"] = tasa_neg
+    imp = sorted(zip(nombres_ricos(canales), modelo.feature_importances_.tolist()),
+                 key=lambda kv: -kv[1])[:15]
+    res[nombre]["importancias_top15"] = {k: float(v) for k, v in imp}
+    print("   rasgos mas usados:")
+    for k, v in imp[:8]:
+        print(f"      {k:28s} {v:.4f}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--datos", default=str(config.PROCESSED_DIR / "patches" / "spread_effis"))
@@ -200,8 +238,15 @@ def main():
     ap.add_argument("--tasa-neg", type=float, default=0.20,
                     help="fraccion de negativos de TRAIN que entra en la vista "
                          "rica (todos los positivos entran siempre)")
+    ap.add_argument("--solo-rf", action="store_true",
+                    help="salta las secciones 1-5 y anyade solo random_forest_rico "
+                         "al JSON de --out, que debe existir")
     args = ap.parse_args()
     base = Path(args.datos)
+    # Se comprueba ANTES de leer datos: el disco externo se desconecta y no tiene
+    # sentido tardar minutos en descubrir que falta el JSON al que anadir.
+    if args.solo_rf and not Path(args.out).exists():
+        raise SystemExit(f"--solo-rf necesita el JSON existente y no esta: {args.out}")
 
     datos = {}
     for s in ("train", "val", "test"):
@@ -212,6 +257,16 @@ def main():
         pos = sum(int((y & m).sum()) for y, m in zip(datos[s][0], datos[s][1]))
         print(f"   {len(datos[s][0])} muestras | {n} celdas evaluables | {pos} positivas "
               f"({pos/n*100:.3f} %)", flush=True)
+
+    if args.solo_rf:
+        xr = np.concatenate(datos["train"][4]); yr = np.concatenate(datos["train"][5])
+        res = json.loads(Path(args.out).read_text())
+        print(f"\n🌲 random_forest_rico sobre {xr.shape[0]} celdas x {xr.shape[1]} rasgos")
+        evaluar_rico("random_forest_rico", bosque(), xr, yr, datos,
+                     datos["train"][6], res, args.tasa_neg)
+        Path(args.out).write_text(json.dumps(res, indent=2))
+        print(f"\n✅ {args.out}")
+        return
 
     res = {}
 
@@ -289,25 +344,11 @@ def main():
           f"| {int(yr.sum())} positivas | scale_pos_weight = {peso_r:.1f}")
     print(f"   (negativos submuestreados al {args.tasa_neg:.0%}; val y test, "
           f"completos)")
-    xrico = arbol(peso_r).fit(sin_inf(xr), yr)
-    for s in ("val", "test"):
-        Y, M = datos[s][:2]
-        P = mapas(xrico, datos[s][4], M)
-        if s == "val":
-            umbral_r, f1r = umbral_por_f1(*aplanar(Y, P, M))
-            print(f"   umbral {umbral_r:.5f} (F1 val {f1r:.4f})")
-        res.setdefault("xgboost_rico", {})[s] = metricas_en_umbral(
-            Y, P, M, umbral_r)
-    res["xgboost_rico"]["n_variables"] = int(xr.shape[1])
-    res["xgboost_rico"]["n_train"] = int(xr.shape[0])
-    res["xgboost_rico"]["tasa_negativos_train"] = args.tasa_neg
-    nom = nombres_ricos(canales)
-    imp = sorted(zip(nom, xrico.feature_importances_.tolist()),
-                 key=lambda kv: -kv[1])[:15]
-    res["xgboost_rico"]["importancias_top15"] = {k: float(v) for k, v in imp}
-    print("   rasgos mas usados:")
-    for k, v in imp[:8]:
-        print(f"      {k:28s} {v:.4f}")
+    evaluar_rico("xgboost_rico", arbol(peso_r), xr, yr, datos, canales, res,
+                 args.tasa_neg)
+    print(f"\n🌲 random_forest_rico sobre {xr.shape[0]} celdas x {xr.shape[1]} rasgos")
+    evaluar_rico("random_forest_rico", bosque(), xr, yr, datos, canales, res,
+                 args.tasa_neg)
 
     for s in ("val", "test"):
         Y, M = datos[s][:2]
@@ -319,7 +360,7 @@ def main():
     print(f"{'linea base':26s} {'AUPRC val':>12s} {'AUPRC test':>12s}")
     print("-" * 58)
     for k in ("quemar_lo_detectado", "dilatacion_calibrada", "logistica_por_pixel",
-              "xgboost_10_rasgos", "xgboost_rico"):
+              "xgboost_10_rasgos", "xgboost_rico", "random_forest_rico"):
         v, t = res[k]["val"], res[k]["test"]
         v = v["auprc"] if isinstance(v, dict) else v
         t = t["auprc"] if isinstance(t, dict) else t
@@ -334,7 +375,8 @@ def main():
         print(f"\n{'modelo':26s} {'AUPRC':>8s} {'prec':>7s} {'recall':>7s} "
               f"{'F1':>7s} {'IoU':>7s}")
         filas = [("CONVLSTM", c)] + [
-            (k, res[k]["test"]) for k in ("xgboost_10_rasgos", "xgboost_rico")]
+            (k, res[k]["test"]) for k in ("xgboost_10_rasgos", "xgboost_rico",
+                         "random_forest_rico")]
         for k, m in filas:
             print(f"{k:26s} {m['auprc']:8.4f} {m['precision']:7.4f} "
                   f"{m['recall']:7.4f} {m['f1']:7.4f} {m['iou']:7.4f}")

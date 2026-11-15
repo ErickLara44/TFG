@@ -4,9 +4,14 @@ Existen porque la auditoria encontro que el modelo servido perdia contra copiar
 el fuego de ayer y nadie lo sabia: no habia con que comparar. Van ANTES del
 modelo a proposito.
 """
+import math
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy import ndimage
+from sklearn.ensemble import RandomForestClassifier
 
 from src.features import SPREAD_FEATURES, SPREAD_FEATURES_V1
 from src.models.spread_baselines import (
@@ -148,3 +153,57 @@ def test_un_canal_que_falta_se_nombra():
 def test_la_lista_v1_tiene_las_23_del_modelo_entregado():
     assert len(SPREAD_FEATURES_V1) == 23
     assert SPREAD_FEATURES_V1[2:5] == ["aspect_4", "aspect_5", "aspect_6"]
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+
+def _datos_sinteticos(n_rasgos=12, semilla=0):
+    """Misma estructura que `recoger`: (Y, M, D, X, XR, YR, canales) por split."""
+    rng = np.random.default_rng(semilla)
+    datos = {}
+    for s in ("train", "val", "test"):
+        Y, M, XR = [], [], []
+        for _ in range(3):
+            m = np.ones((4, 4), dtype=bool)
+            y = rng.random((4, 4)) < 0.3
+            r = rng.normal(size=(16, n_rasgos)).astype(np.float32)
+            r[:, 0] += 2 * y.ravel()          # senal para que haya algo que ordenar
+            Y.append(y); M.append(m); XR.append(r)
+        D = [np.zeros((4, 4)) for _ in Y]
+        datos[s] = (Y, M, D, None, XR, None, None)
+    return datos
+
+
+def test_evaluar_rico_guarda_metricas_e_importancias_de_cualquier_modelo():
+    """Un solo bloque para XGBoost y Random Forest: lo que cambia es el modelo."""
+    from baselines_spread import evaluar_rico
+    n = 12   # 4 * len(canales) + 4 rasgos, los que nombra nombres_ricos
+    datos = _datos_sinteticos(n)
+    canales = ["a", "fire_state"]
+    xr = np.concatenate(datos["train"][4])
+    yr = np.concatenate([y[m] for y, m in zip(datos["train"][0], datos["train"][1])])
+    res = {}
+
+    evaluar_rico("rf_prueba", RandomForestClassifier(n_estimators=5, random_state=0),
+                 xr, yr, datos, canales, res, 0.2)
+
+    r = res["rf_prueba"]
+    for s in ("val", "test"):
+        assert math.isfinite(r[s]["auprc"])
+    assert r["n_variables"] == xr.shape[1]
+    assert r["n_train"] == xr.shape[0]
+    assert r["tasa_negativos_train"] == 0.2
+    assert 0 < len(r["importancias_top15"]) <= 15
+
+
+def test_solo_rf_sin_json_previo_falla_nombrando_la_ruta_antes_de_leer_datos(
+        monkeypatch, tmp_path):
+    """No debe tocar el disco externo para descubrir que falta el JSON."""
+    import baselines_spread
+    falta = tmp_path / "no_existe.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--solo-rf", "--out", str(falta),
+                                      "--datos", str(tmp_path / "sin_disco")])
+    with pytest.raises(SystemExit) as e:
+        baselines_spread.main()
+    assert str(falta) in str(e.value)
