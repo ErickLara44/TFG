@@ -1,0 +1,145 @@
+# Plan hasta la entrega del 20 de diciembre de 2026
+
+Fecha del plan: domingo 15-11-2026. Quedan **5 semanas**. La entrega se fija el **viernes 18-12**, dos días antes del límite, por margen.
+
+Las tres ideas que ordenan el plan:
+
+1. **Primero lo que puede tumbar una sección entera.** La sospecha sobre `is_fire` en propagación se comprueba el lunes 16, antes que nada.
+2. **Congelación de experimentos el domingo 29-11.** A partir de ahí no se entrena nada nuevo: solo se escribe.
+3. **El tutor ve el borrador completo el viernes 4-12.** Hacen falta una semana de correcciones y otra de margen. El 8-12 es festivo.
+
+## Hitos
+
+| Fecha | Hito |
+|---|---|
+| lun 16-11 | Sospecha de `is_fire` comprobada y decidida. Tutor avisado del cambio de planteamiento en propagación. |
+| dom 22-11 | Ablaciones cerradas: CNN y LSTM en las dos tareas, más el RF de propagación. |
+| dom 29-11 | **Congelación de experimentos.** Están todos los números que van a la memoria. |
+| vie 04-12 | **Borrador completo al tutor.** |
+| dom 13-12 | Correcciones del tutor aplicadas. |
+| vie 18-12 | **Entrega.** |
+| dom 20-12 | Límite. |
+
+## Qué pide la propuesta oficial y cómo queda cada punto
+
+Fuente: `~/Erick/Uni/TFG/Propuesta TFG.pdf`. Los objetivos de la memoria (`introduccion.tex`) **no coinciden** con la propuesta. Se reescriben para alinearlos con ella (tarea E1), y en Conclusiones se repasan los objetivos uno por uno (tarea E3).
+
+| Objetivo de la propuesta | Decisión | Tarea |
+|---|---|---|
+| 1. Clasificación binaria de ignición | ✅ hecho | — |
+| 2. Propagación: dirección, ROS y tiempo de llegada | **Dirección:** se cumple. **ROS y ETA:** se justifica con datos (el 73,5 % de los incendios arde un solo día; el frente diario da 150 incendios en train). Requiere que el tutor esté de acuerdo. | B5, F1 |
+| 3. RF y XGBoost frente a CNN, LSTM y ConvLSTM **en ambos subproblemas** | Se cumple. Faltan la CNN y la LSTM de ignición, y el RF de propagación. | B1, B2, B4 |
+| 4. Métricas: AUROC, sensibilidad y especificidad; MAE del ROS, error de ETA y desviación angular | Ignición: ✅. Desviación angular: se cumple. ROS y ETA: igual que en el 2. | B5 |
+| 5. Importancia de variables ambientales y humanas | ✅ SHAP e importancias | — |
+| 6. Flujo reproducible | ✅ | — |
+| (descripción) Validación cruzada de series temporales | **Modelos tabulares:** se cumple. **Redes:** partición única, justificada por coste (~11 h por entrenamiento). | B6 |
+
+Cosas que solo están en los objetivos de la memoria y **se quitan**:
+- los índices `r_hybridk` y `s_hybridk`: no existen en ninguna parte;
+- «ajustar los hiperparámetros»: se reescribe como «hiperparámetros fijos e idénticos», que es lo que ya defiende `desarrollo.tex`;
+- «2016–2024»: el periodo real es 2007–2024;
+- «todo el territorio español»: es la Península más Baleares.
+
+## Tareas
+
+Quién ejecuta cada una:
+- **M**: la máquina; cómputo desatendido.
+- **C**: Claude.
+- **E**: Erick.
+
+### A. La verificación que decide (lunes 16)
+
+| # | Tarea | Quién | Esfuerzo |
+|---|---|---|---|
+| A1 | Comprobar la sospecha del 02-11 (`estado_propagacion.md`): ¿`is_fire` son polígonos finales de EFFIS marcados todos los días del incendio? Pasos: (1) `is_fire` dentro de la huella en `t0`, `t0+1`… en incendios de varios días; (2) qué regla de rasterización sigue cada fuente; (3) origen de `effis_fire_events.parquet`. | C | 2 h |
+| A2 | **Solo si A1 se confirma:** rehacer el estado en `t0` desde `is_fire_firms` (FIRMS). Supone regenerar los parches de propagación y reentrenar ConvLSTM, CNN, LSTM y líneas base. Ocupa la semana 2 entera y desplaza B5 y B6 a la semana 3. | C + M | 4–5 días |
+
+### B. Experimentos (semanas 1 y 2)
+
+**Regla: un solo entrenamiento a la vez en todo el equipo.** El 21-10 la swap llenó el disco interno.
+
+| # | Tarea | Quién | Esfuerzo |
+|---|---|---|---|
+| B1 | LSTM de ignición con 3 semillas, comprobación caché contra parches, y test | M | ~5 h. **En marcha desde el 15-11.** |
+| B2 | CNN de ignición, sola | M | 7–10 h, de noche |
+| B3 | LSTM de propagación, semilla 3 | M | 15 min. En marcha. |
+| B4 | **Random Forest de propagación**: mismos 100 rasgos que el XGBoost rico, con test | C | ~1 h |
+| B5 | **Dirección de avance y desviación angular**, sobre las predicciones de la ConvLSTM que ya existen. Dirección real = desde el fuego de `t0` hacia las casillas nuevas. Línea base: el viento. | C | ~4 h |
+| B6 | **Validación cruzada temporal progresiva** de RF, XGBoost y logística, con ventana creciente por años | C + M | ~1 día |
+| B7 | Resumen media ± σ entre semillas y figura de las ablaciones (Task 13 del plan de ablaciones) | C | ~2 h |
+
+### C. Lo que dejó abierto la sesión de depuración de propagación
+
+| # | Tarea | Quién | Esfuerzo |
+|---|---|---|---|
+| C1 | Llevar `419b119` a `feat/ingesta-2025-2026`: hay 2 tests rotos en `tests/test_contrato_tta.py`. Antes, revisar `01c7e0b`. | C | 30 min |
+| C2 | Hipótesis de mejora: **solo si A1 no se confirma, y solo hasta el 29-11.** Se recortan a las tres primeras del orden R15 (H3 más épocas, H7 sin orientación, H2b con saltos). El resto pasa a «trabajo futuro». | M | ~1 día de máquina |
+| C3 | Cifra final de propagación (Paso 3 del plan de depuración) y `docs/diagnostico_propagacion.md` | C | ~3 h |
+
+### D. Aplicación web (semana 2)
+
+| # | Tarea | Quién | Esfuerzo |
+|---|---|---|---|
+| D1 | Comprobar que backend y frontend arrancan con los modelos entregados. `src/api/inference.py` tiene cambios sin commitear: decidir qué se queda. | C | ~3 h |
+| D2 | Capturas de la interfaz para `desarrollo.tex` (hay un PENDIENTE en la línea ~841) | E + C | 1 h |
+
+### E. Memoria (semana 3, con huecos en las semanas 1 y 2)
+
+**Regla: una sola sesión edita cada `.tex`.** Antes de tocar un capítulo, preguntar a las demás sesiones.
+
+| # | Tarea | Quién | Esfuerzo |
+|---|---|---|---|
+| E1 | Reescribir los objetivos alineados con la propuesta, añadiendo un objetivo explícito de propagación. Quitar `r_hybridk`/`s_hybridk`, el ajuste de hiperparámetros, «2016» y «todo el territorio». | C + E | 2 h |
+| E2 | Resultados: el 2×2 de arquitecturas en las dos tareas, el RF de propagación, la dirección y el ángulo, y la validación cruzada | C | 1 día |
+| E3 | **Capítulo de Conclusiones (no existe).** Debe incluir la tabla de cumplimiento objetivo por objetivo de la propuesta: cumplido, en parte o no, y por qué. | C + E | 1 día |
+| E4 | **Capítulo de Gestión del proyecto (lo pide la plantilla y no existe):** planificación, horas y recursos. Necesita datos de Erick. | E + C | medio día |
+| E5 | Notas pendientes: 10 REVISAR en introducción, 6 en desarrollo, 3 en marco teórico, 2 en estado del arte. Incluye el pie de la figura de validación cruzada del estado del arte (`estado_arte.tex` ~327), que hoy dice que ese esquema es el de este trabajo. | C | medio día |
+| E6 | Citas sin verificar: `hardy2023`, `nguyen2023`, `krause2024`, `abatzoglou2023`, `mcfarland2025`. Además, en `introduccion.tex` el texto dice «Nguyen et al. (2023) y Krause et al. (2024)» pero cita `\cite{becker2026, loan2022}`. Las cifras del MITECO también están por comprobar. | C + E | 2 h |
+| E7 | «Estructura del documento» con los capítulos reales; resumen y abstract; agradecimientos (comprobar en Overleaf qué existe) | E | 2 h |
+| E8 | Declarar el desajuste de la cabeza centrada de ignición (`ignition_pendiente.md`: el 25 % de las augmentaciones deja la etiqueta en el centro). Opción (a): declararlo, sin reentrenar. | C | 1 h |
+
+### F. Tutor
+
+| # | Tarea | Quién | Cuándo |
+|---|---|---|---|
+| F1 | Avisarle de que la propagación se reformuló como «casillas nuevas» y de por qué ROS y ETA no son medibles con estos datos. Mejor ahora que en la defensa. | E | semana 1 |
+| F2 | Borrador completo | E | vie 04-12 |
+| F3 | Aplicar sus correcciones | C + E | 07–13-12 |
+
+## Calendario
+
+| Semana | Máquina (de noche y en segundo plano) | Trabajo activo |
+|---|---|---|
+| **S1** 16–22 nov | B1, B3 (en marcha) → B2 (CNN de ignición, noche del 16 o 17) | **Lunes: A1.** Después B4, B7, C1. E1 y E6 en paralelo. Erick: F1. |
+| **S2** 23–29 nov | B6 y C2, o A2 si A1 se confirmó | B5, D1, D2, C3. **Dom 29: congelación.** |
+| **S3** 30 nov–6 dic | — | E2, E3, E4, E5, E7, E8. **Vie 4: borrador al tutor.** |
+| **S4** 7–13 dic | — | F3. Figuras finales. Repaso de numeración y referencias cruzadas. |
+| **S5** 14–20 dic | — | Margen. PDF final en Overleaf, lectura completa, **entrega vie 18**. |
+
+## Si vamos tarde, qué se cae primero
+
+Del más prescindible al menos:
+
+1. C2: las hipótesis de mejora de propagación. Pasan a «trabajo futuro».
+2. La calibración isotónica de propagación. Lo único de su spec que faltaba; se declara en limitaciones.
+3. B6 en su versión completa: se queda en XGBoost solo.
+4. D1 y D2: la web se describe sin capturas nuevas.
+
+**No se caen nunca:** A1, B1, B2, B4, E1, E3, E5, E6 y F.
+
+## Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| A1 se confirma: la etiqueta de propagación es un artefacto | Reservada la semana 2 entera (A2). C2 se cae. |
+| El disco externo se desconecta durante B2 (7–10 h) | `src/train.py` guarda un parcial por época, y `--finalizar-desde` cierra la corrida. Lanzarla sola y con el portátil enchufado. |
+| La swap llena el disco interno | Un entrenamiento a la vez. Los guiones paran si quedan menos de 3 GB libres. |
+| El tutor tarda en revisar | El borrador sale el 4-12, no el 13. Si se retrasa, S5 es el margen. |
+| Varias sesiones editando la memoria a la vez | Un capítulo, una sesión. Preguntar con `ListAgents` antes. |
+
+## Seguimiento
+
+El estado de cada tarea se anota en este mismo fichero, en una línea al final con fecha. Las ablaciones siguen en `.superpowers/sdd/2026-10-21-cnn-lstm-ablaciones/progress.md`, y la depuración de propagación en `.superpowers/sdd/2026-10-21-depurar-convlstm-propagacion/progress.md`.
+
+### Registro
+- 15-11: plan escrito. B1 y B3 en marcha.
