@@ -223,20 +223,23 @@ def test_get_ignition_tensor_raises_on_out_of_range_date(monkeypatch, tmp_path, 
 
 # --- C2: el cuadrado que se dibuja tiene que ser la celda que se evalua ---
 
-def test_bordes_celda_se_centra_en_el_centro_de_celda(synthetic_datacube):
+def test_bordes_celda_es_la_celda_que_se_evalua(synthetic_datacube):
     """El cuadrado iba centrado en el punto pedido, no en la celda.
 
-    El modelo evalua el parche centrado en `argmin |ds.x - x_3035|`, asi que
-    habia hasta 500 m de desfase en cada eje entre lo que se dibujaba y lo que
-    se predecia. Con la malla EPSG:3035 dibujada encima se ve a simple vista.
+    El modelo evalua el parche de `src.grid.celda_desde_xy` (convencion de
+    BORDE: la celda (fil, col) ocupa [x[col], x[col] + res] x
+    [y[fil] - res, y[fil]]), asi que habia hasta 500 m de desfase en cada eje
+    entre lo que se dibujaba y lo que se predecia. Con la malla EPSG:3035
+    dibujada encima se ve a simple vista.
     """
     from pyproj import Transformer
 
     from src.api.data_fetcher import _bordes_celda
 
     ds = synthetic_datacube
-    centro_x = float(ds.x.values[10])
-    centro_y = float(ds.y.values[10])
+    # Centro de la celda (10, 10) en la convencion de borde.
+    centro_x = float(ds.x.values[10]) + 500.0
+    centro_y = float(ds.y.values[10]) - 500.0
 
     # Un punto descentrado 400 m dentro de esa misma celda.
     bordes = _bordes_celda(ds, centro_x + 400.0, centro_y - 400.0)
@@ -262,11 +265,35 @@ def test_bordes_celda_ignora_lo_que_sobra_del_punto(synthetic_datacube):
     from src.api.data_fetcher import _bordes_celda
 
     ds = synthetic_datacube
-    centro_x = float(ds.x.values[10])
-    centro_y = float(ds.y.values[10])
+    centro_x = float(ds.x.values[10]) + 500.0
+    centro_y = float(ds.y.values[10]) - 500.0
 
     assert _bordes_celda(ds, centro_x + 400.0, centro_y) == \
            _bordes_celda(ds, centro_x - 400.0, centro_y)
+
+
+def test_bordes_celda_coincide_con_la_celda_del_tensor(synthetic_datacube):
+    """Un punto a 300 m del borde oeste de su celda: argmin elegiria la vecina.
+
+    Es el caso que separa las dos convenciones. Con la de CENTRO, el punto
+    queda mas cerca de ds.x[col] que de ds.x[col + 1] y el cuadrado sale
+    desplazado media celda respecto al parche de `celda_desde_xy`.
+    """
+    from pyproj import Transformer
+
+    from src.api.data_fetcher import _bordes_celda
+    from src.grid import celda_desde_xy
+
+    ds = synthetic_datacube
+    x = float(ds.x.values[10]) + 300.0
+    y = float(ds.y.values[10]) - 700.0
+    fil, col = celda_desde_xy(ds, x, y)
+    assert (fil, col) == (10, 10)
+
+    a3035 = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+    xs, ys = zip(*(a3035.transform(lon, lat) for lat, lon in _bordes_celda(ds, x, y)[:-1]))
+    assert min(xs) == pytest.approx(float(ds.x.values[col]), abs=1.0)
+    assert max(ys) == pytest.approx(float(ds.y.values[fil]), abs=1.0)
 
 
 # --- C3: la precipitacion se recoge y se tiraba ---

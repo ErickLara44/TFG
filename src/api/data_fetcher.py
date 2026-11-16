@@ -30,32 +30,32 @@ __scaler = None
 def _bordes_celda(ds, x_3035: float, y_3035: float) -> list[list[float]]:
     """Esquinas [lat, lon] de la celda del datacubo que contiene al punto.
 
-    Se centra en el CENTRO DE CELDA -- ds.x[cx], ds.y[cy] -- y no en el punto
-    pedido. El cuadrado que se devolvia antes iba centrado en x_3035/y_3035,
-    o sea donde el usuario hizo click, mientras que el modelo evalua el parche
-    centrado en la celda mas cercana: hasta 500 m de desfase en cada eje entre
-    lo que se dibuja y lo que se predice.
+    Es la celda que evalua el modelo, no un cuadrado alrededor del punto
+    pedido. El que se devolvia antes iba centrado en x_3035/y_3035, o sea
+    donde el usuario hizo click: hasta 500 m de desfase en cada eje entre lo
+    que se dibuja y lo que se predice.
 
-    Sin rejilla de referencia el descuadre no se veia. El frontend ahora dibuja
-    la malla EPSG:3035 encima, y la casilla resaltada tiene que caer dentro de
-    ella: es la casilla que evalua el modelo, no la que rodea al raton.
+    La celda sale de `src.grid.celda_desde_xy`, la misma llamada con la que
+    `get_ignition_tensor` elige el parche. Convencion de BORDE: ds.x[col] es el
+    borde oeste y ds.y[fil] el borde norte, y la celda ocupa
+    [x, x + res] x [y - res, y]. Una version anterior de esta funcion buscaba
+    la coordenada mas cercana y centraba el cuadrado en ella: media celda de
+    desfase con el tensor, el defecto que src/grid.py existe para evitar.
 
     Anillo cerrado de 5 puntos, en el mismo orden que src/web/lib/laea.ts.
-
-    `mitad` sale del espaciado de `ds.x` y se usa para los dos ejes: asume
-    celda cuadrada (el datacubo es 1 km x 1 km), no rectangular.
     """
-    cx = int(np.abs(ds.x.values - x_3035).argmin())
-    cy = int(np.abs(ds.y.values - y_3035).argmin())
-    centro_x = float(ds.x.values[cx])
-    centro_y = float(ds.y.values[cy])
-    mitad = abs(float(ds.x.values[1]) - float(ds.x.values[0])) / 2.0
+    from src.grid import celda_desde_xy, resolucion
+
+    fil, col = celda_desde_xy(ds, x_3035, y_3035)
+    res = resolucion(ds)
+    oeste = float(ds.x.values[col])
+    norte = float(ds.y.values[fil])
 
     esquinas = [
-        (centro_x - mitad, centro_y - mitad),
-        (centro_x - mitad, centro_y + mitad),
-        (centro_x + mitad, centro_y + mitad),
-        (centro_x + mitad, centro_y - mitad),
+        (oeste, norte - res),
+        (oeste, norte),
+        (oeste + res, norte),
+        (oeste + res, norte - res),
     ]
     bordes = []
     for x, y in esquinas:

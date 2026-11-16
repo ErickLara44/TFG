@@ -76,6 +76,32 @@ que ese módulo existe para impedir.
 
 Las otras tres pruebas del spec siguen en Vitest, que es donde les toca.
 
+### C5 · La celda se indexa con la convención de BORDE (16-11-2026)
+
+Este plan se escribió cuando la inferencia usaba `argmin |ds.x − x_3035|`, es
+decir, con `ds.x[0]` como **centro** de la columna 0. Mientras tanto, la rama de
+ingesta creó `src/grid.py` como fuente única de la georreferenciación y adoptó la
+convención de **borde**: `col = floor((x − ds.x[0]) / res)`, que es la que
+construyó la etiqueta `is_fire_firms` y los parches. `get_ignition_tensor` ya
+elige el parche con `celda_desde_xy`.
+
+Al fusionar el rediseño con esa rama, las Tasks 3 y 4 quedaban media celda
+desplazadas respecto al parche que se evalúa, justo el defecto que C2 quería
+corregir. Se pasaron las dos a la convención de borde:
+
+- `_bordes_celda` usa `celda_desde_xy` y `resolucion` de `src.grid`, y la celda
+  `(fil, col)` ocupa `[x[col], x[col] + res] × [y[fil] − res, y[fil]]`.
+- `indiceCelda` usa `Math.floor` en vez de `Math.round`, y `bordesCelda` sale de
+  `ORIGEN + k·RES`, sin `± RES/2`.
+
+**Las tareas pendientes siguen esta convención, no la del texto original.** En
+la Task 12, las líneas de la malla caen en `ORIGEN_X + k·RES` y
+`ORIGEN_Y − k·RES`, sin el `− RES/2`. En la Task 13 ya no hay dos convenciones
+que reconciliar: la máscara, el proxy y el frontend usan la misma.
+
+El código de las Tasks 3 y 4 que aparece más abajo es el original y se deja como
+registro. El vigente es el del repositorio.
+
 ### Añadidos sobre el spec
 
 Dos cosas que el spec no nombra y el plan añade. Ninguna cambia el diseño;
@@ -135,7 +161,7 @@ Filtro `brightness(.66) saturate(.42) contrast(1.08)` sobre `.leaflet-tile-pane`
 Verificado el 21-09-2026: HTTP 200 sobre la Península en z13/z15/z16/z17.
 
 **Rejilla.** Origen real del datacubo (C1): `ORIGEN_X = 2674734.3466`,
-`ORIGEN_Y = 2492195.9911` (centros de la celda 0,0), `RES = 1000`.
+`ORIGEN_Y = 2492195.9911` (bordes oeste y norte de la celda 0,0, ver C5), `RES = 1000`.
 Paso por zoom: 1 km desde z13, 5 km desde z11, 25 km desde z9, oculta por debajo.
 
 **Fechas.** `FECHA_MIN = "2008-01-01"`, `FECHA_MAX = "2024-12-31"` (último día
@@ -2968,10 +2994,10 @@ const MallaGrid = L.GridLayer.extend({
         const yMin = Math.min(...ys) - paso;
         const yMax = Math.max(...ys) + paso;
 
-        // Los bordes de celda caen a media celda del origen: ORIGEN_X es el
-        // CENTRO de la columna 0, no su borde izquierdo.
-        const bordeX = ORIGEN_X - RES / 2;
-        const bordeY = ORIGEN_Y + RES / 2;
+        // ORIGEN_X/ORIGEN_Y son ya el borde oeste y el borde norte de la
+        // celda (0,0): convencion de BORDE de src/grid.py (C5).
+        const bordeX = ORIGEN_X;
+        const bordeY = ORIGEN_Y;
 
         ctx.strokeStyle = "rgba(229, 236, 226, 0.13)";
         ctx.lineWidth = 1;
@@ -3257,11 +3283,9 @@ arranque, asi que el resultado se calcula una vez aqui y se versiona.
 
 CONVENCION DE REJILLA -- importante. `a_rejilla` indexa con
 `floor((x - ds.x[0]) / res)`, es decir tratando ds.x[0] como el BORDE de la
-columna 0. La inferencia usa `argmin |ds.x - x|`, que trata ds.x[0] como el
-CENTRO. Las dos convenciones se llevan media celda. La mascara se genero con la
-primera, asi que el proxy tiene que aplicarle la primera; el frontend dibuja
-con la segunda, porque es la celda que evalua el modelo. Mezclarlas desplaza
-todo medio kilometro.
+columna 0. Es la convencion de src/grid.py, la misma con la que la inferencia
+elige el parche y con la que el frontend dibuja la celda (C5). No usar argmin:
+trataria ds.x[0] como CENTRO y desplazaria todo medio kilometro.
 
 Uso:
     python scripts/export_fixed_sites.py
