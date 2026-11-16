@@ -67,6 +67,7 @@ Quién ejecuta cada una:
 | B5 | **Dirección de avance y desviación angular**, sobre las predicciones de la ConvLSTM que ya existen. Dirección real = desde el fuego de `t0` hacia las casillas nuevas. Línea base: el viento. | C | ~4 h |
 | B6 | **Validación cruzada temporal progresiva** de RF, XGBoost y logística, con ventana creciente por años | C + M | ~1 día |
 | B7 | Resumen media ± σ entre semillas y figura de las ablaciones (Task 13 del plan de ablaciones) | C | ~2 h |
+| B8 | **Líneas base de ignición con el train completo.** Las publicadas usan 20.000 de las 94.365 muestras (`--limite_train` vale 20000 por defecto). Repetir las cinco con `--limite_train 100000`, de una vez y con el guion oficial, cuando el disco quede libre de las corridas de iberfire-3e. Añadir también el AUPRC de validación por año. | C | ~2 h de disco |
 
 ### C. Lo que dejó abierto la sesión de depuración de propagación
 
@@ -186,3 +187,15 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - límite a declarar: parte de las casillas nuevas son omisiones de FIRMS, no avance posterior.
 
   Guion en `scripts/exploracion/a2_viabilidad_estado_firms.py`. **C2 se cae.** B4 y B7 (propagación) se corren sobre los parches nuevos.
+- 15-11: **A2 hecha** (`893d726`). Hay 2.001 muestras FIRMS (train 1.216 / val 458 / test 327). AUPRC de test con 4 semillas:
+  - ConvLSTM 0,289 ± 0,027;
+  - CNN 0,218 ± 0,142, porque la s2 no aprendió; las 3 que convergen dan 0,289 ± 0,012;
+  - LSTM 0,183 ± 0,014;
+  - XGBoost rico 0,195; RF 0,176. Con esto **B4 queda hecho**.
+- 15-11: **B1 hecha** (`98dbe10`). La LSTM de ignición da 0,719 ± 0,026 en test con 3 semillas. La caché reproduce los parches exactamente.
+- 16-11: **B2 hecha** (`63bdd69`). La CNN de ignición, semilla 42, da 0,7322 en test y 0,7323 en val; su mejor época fue la 3 de 6. Con una semilla por modelo, ConvLSTM, CNN y LSTM no se distinguen: las separan menos que la σ entre semillas.
+- 16-11: **Las líneas base de ignición están entrenadas con 20.000 muestras.** Lo detectó iberfire-3e y lo he comprobado: las cinco registran `n_train=20000`.
+  - Con el train completo, el XGBoost central da 0,864 en test (antes 0,802) y 0,705 en val (`outputs/xgb_offset_ignicion.json`).
+  - El salto entre val y test es real: la segunda mitad de val, en orden temporal y probablemente 2022, es difícil (0,548). Los modelos por píxel muestran el mismo patrón; la CNN y la ConvLSTM, no.
+  - La tabla de ignición de `resultados.tex` infravalora a los tabulares. Se rehace con B8.
+- 16-11: el disco externo queda ocupado hasta la noche del 17-11 por iberfire-3e: ConvLSTM de ignición v3 y, a continuación, el híbrido XGBoost + ConvLSTM. Ninguna tarea de disco de esta sesión hasta entonces.
