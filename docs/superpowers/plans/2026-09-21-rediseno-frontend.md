@@ -831,15 +831,32 @@ def _bordes_celda(ds, x_3035: float, y_3035: float) -> list[list[float]]:
     return bordes
 ```
 
-- [ ] **Paso 4: Usar el helper en las dos ramas**
+- [ ] **Paso 4: Usar el helper — SÓLO en la rama de ignición**
 
-El bloque de abajo aparece **dos veces** en `data_fetcher.py` —una en
-`get_ignition_tensor` y otra en la rama de propagación— y en las dos se
-sustituye por la misma línea. Los números de línea del spec ya no valen aquí:
-el helper del paso anterior los ha desplazado, así que el reemplazo va anclado
-al texto.
+> **Corrección del 21-09-2026, durante la ejecución.** Este paso decía
+> «en las dos ramas». Era un error mío: di por hecho que los dos bloques eran
+> idénticos y no comprobé el de propagación. No lo son, y sustituir el de
+> propagación es una regresión.
+>
+> El `cell_bounds` de la rama de propagación **no es un rectángulo de resalte**:
+> es el marco de georreferenciación de la máscara 64×64 del modelo. Usa
+> `res = 32000` (64 km de lado) y
+> [inference.py:211-212](../../../src/api/inference.py#L211-L212) lo divide
+> entre 64 para sacar exactamente 1 km por píxel. Con la celda de 1 km cada
+> píxel pasaría a 15,6 m y el perímetro entero encogería a 1/64, mientras
+> `area_hectares` —calculado aparte como `pixels_burned * 100`— seguiría dando
+> la cifra correcta: el área buena junto a un polígono 4096 veces menor.
+>
+> La rama de propagación se deja como está, con un comentario nuevo que explica
+> por qué no puede tocarse.
 
-Buscar (las dos veces):
+El bloque de abajo aparece **dos veces** en `data_fetcher.py`, pero sólo se
+sustituye el de `get_ignition_tensor`. Se distinguen por su `res`: el de
+ignición usa `res = 500`, el de propagación `res = 32000`. Los números de línea
+del spec ya no valen aquí —el helper del paso anterior los ha desplazado—, así
+que el reemplazo va anclado al texto.
+
+Buscar (sólo la ocurrencia con `res = 500`):
 
 ```python
     # Calculate cell bounds (1km patch approx)
@@ -851,17 +868,20 @@ Buscar (las dos veces):
     cell_bounds = [[p1[1], p1[0]], [p2[1], p2[0]], [p3[1], p3[0]], [p4[1], p4[0]], [p1[1], p1[0]]]
 ```
 
-Sustituir (las dos veces) por:
+Sustituir por:
 
 ```python
     cell_bounds = _bordes_celda(ds, x_3035, y_3035)
 ```
 
-Comprobar que no queda ninguno:
+Comprobar que queda exactamente lo que debe quedar:
 
 ```bash
-grep -n "res = 500" src/api/data_fetcher.py || echo "los dos sustituidos"
+grep -n "res = 500\|res = 32000\|_bordes_celda" src/api/data_fetcher.py
 ```
+
+Esperado: la definición del helper, **una** llamada a `_bordes_celda` (ignición),
+y `res = 32000` intacto (propagación). Ningún `res = 500`.
 
 - [ ] **Paso 5: Añadir la precipitación**
 

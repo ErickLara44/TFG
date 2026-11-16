@@ -26,6 +26,45 @@ __transformer_to_3035 = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:3035", al
 __transformer_to_4326 = pyproj.Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
 __scaler = None
 
+
+def _bordes_celda(ds, x_3035: float, y_3035: float) -> list[list[float]]:
+    """Esquinas [lat, lon] de la celda del datacubo que contiene al punto.
+
+    Se centra en el CENTRO DE CELDA -- ds.x[cx], ds.y[cy] -- y no en el punto
+    pedido. El cuadrado que se devolvia antes iba centrado en x_3035/y_3035,
+    o sea donde el usuario hizo click, mientras que el modelo evalua el parche
+    centrado en la celda mas cercana: hasta 500 m de desfase en cada eje entre
+    lo que se dibuja y lo que se predice.
+
+    Sin rejilla de referencia el descuadre no se veia. El frontend ahora dibuja
+    la malla EPSG:3035 encima, y la casilla resaltada tiene que caer dentro de
+    ella: es la casilla que evalua el modelo, no la que rodea al raton.
+
+    Anillo cerrado de 5 puntos, en el mismo orden que src/web/lib/laea.ts.
+
+    `mitad` sale del espaciado de `ds.x` y se usa para los dos ejes: asume
+    celda cuadrada (el datacubo es 1 km x 1 km), no rectangular.
+    """
+    cx = int(np.abs(ds.x.values - x_3035).argmin())
+    cy = int(np.abs(ds.y.values - y_3035).argmin())
+    centro_x = float(ds.x.values[cx])
+    centro_y = float(ds.y.values[cy])
+    mitad = abs(float(ds.x.values[1]) - float(ds.x.values[0])) / 2.0
+
+    esquinas = [
+        (centro_x - mitad, centro_y - mitad),
+        (centro_x - mitad, centro_y + mitad),
+        (centro_x + mitad, centro_y + mitad),
+        (centro_x + mitad, centro_y - mitad),
+    ]
+    bordes = []
+    for x, y in esquinas:
+        lon, lat = __transformer_to_4326.transform(x, y)
+        bordes.append([lat, lon])
+    bordes.append(bordes[0])
+    return bordes
+
+
 SCALER_PATH = processed_dir() / "scaler.pkl"
 
 # Estadísticas de normalización de ignición: el mismo archivo que usa el
@@ -377,19 +416,14 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
         "temperature": today["t2m_mean"],
         "wind_speed": today["wind_speed_mean"],
         "wind_direction": today["wind_direction_mean"],
+        "precipitation": today["total_precipitation_mean"],
         "elevation": float(ds['elevation_mean'].sel(x=x_3035, y=y_3035, method="nearest").values),
         "slope": float(ds['slope_mean'].sel(x=x_3035, y=y_3035, method="nearest").values),
         "forest_prop": float(ds['CLC_2018_forest_proportion'].sel(x=x_3035, y=y_3035, method="nearest").values),
         "scrub_prop": float(ds['CLC_2018_scrub_proportion'].sel(x=x_3035, y=y_3035, method="nearest").values),
     }
 
-    # Calculate cell bounds (1km patch approx)
-    res = 500 # 500m from center
-    p1 = __transformer_to_4326.transform(x_3035 - res, y_3035 - res)
-    p2 = __transformer_to_4326.transform(x_3035 - res, y_3035 + res)
-    p3 = __transformer_to_4326.transform(x_3035 + res, y_3035 + res)
-    p4 = __transformer_to_4326.transform(x_3035 + res, y_3035 - res)
-    cell_bounds = [[p1[1], p1[0]], [p2[1], p2[0]], [p3[1], p3[0]], [p4[1], p4[0]], [p1[1], p1[0]]]
+    cell_bounds = _bordes_celda(ds, x_3035, y_3035)
 
     if np.isnan(raw).any():
         canales_con_nan = sorted({IGNITION_CHANNELS[c]
@@ -492,6 +526,19 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
         "scrub_prop": float(ds['CLC_2018_scrub_proportion'].sel(x=x_3035, y=y_3035, method="nearest").values),
     }
 
+    # OJO: aqui NO va `_bordes_celda`. Este `cell_bounds` no es la casilla
+    # resaltada -- es el marco de georreferenciacion de todo el parche 64x64
+    # que devuelve el modelo. `inference.py:205-221` divide este marco entre
+    # 64 para sacar el tamano de un pixel (`lat_step`/`lon_step`), asumiendo
+    # que el marco cubre el parche entero (64 km) y no una sola celda (1 km).
+    # Usar `_bordes_celda` aqui encoge el marco a 1 km: cada paso pasaria de
+    # 1 km a 15.6 m y el perimetro de incendio dibujado saldria 64 veces mas
+    # pequeno en cada eje (4096 veces menos area) que el real -- mientras que
+    # `area_hectares` (inference.py:233-235) se calcula aparte a partir de
+    # `pixels_burned` y seguiria dando la cifra correcta. Un numero correcto
+    # junto a un poligono 4096 veces mas pequeno, sin que nada avise: el tipo
+    # de discrepancia silenciosa que este proyecto esta quitando, no anadiendo.
+    #
     # Calculate cell bounds (64km patch para mapear 64x64 a 1km/pixel)
     res = 32000
     p1 = __transformer_to_4326.transform(x_3035 - res, y_3035 - res)

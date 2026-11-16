@@ -219,3 +219,100 @@ def test_get_ignition_tensor_raises_on_out_of_range_date(monkeypatch, tmp_path, 
 
     with pytest.raises(ValueError, match="fuera del datacubo"):
         asyncio.run(df.get_ignition_tensor(40.30245750624371, -5.105215995054989, future))
+
+
+# --- C2: el cuadrado que se dibuja tiene que ser la celda que se evalua ---
+
+def test_bordes_celda_se_centra_en_el_centro_de_celda(synthetic_datacube):
+    """El cuadrado iba centrado en el punto pedido, no en la celda.
+
+    El modelo evalua el parche centrado en `argmin |ds.x - x_3035|`, asi que
+    habia hasta 500 m de desfase en cada eje entre lo que se dibujaba y lo que
+    se predecia. Con la malla EPSG:3035 dibujada encima se ve a simple vista.
+    """
+    from pyproj import Transformer
+
+    from src.api.data_fetcher import _bordes_celda
+
+    ds = synthetic_datacube
+    centro_x = float(ds.x.values[10])
+    centro_y = float(ds.y.values[10])
+
+    # Un punto descentrado 400 m dentro de esa misma celda.
+    bordes = _bordes_celda(ds, centro_x + 400.0, centro_y - 400.0)
+
+    assert len(bordes) == 5
+    assert bordes[0] == bordes[-1], "el anillo tiene que cerrar"
+
+    a3035 = Transformer.from_crs("EPSG:4326", "EPSG:3035", always_xy=True)
+    xs, ys = [], []
+    for lat, lon in bordes[:-1]:
+        x, y = a3035.transform(lon, lat)
+        xs.append(x)
+        ys.append(y)
+
+    assert np.mean(xs) == pytest.approx(centro_x, abs=1.0)
+    assert np.mean(ys) == pytest.approx(centro_y, abs=1.0)
+    assert max(xs) - min(xs) == pytest.approx(1000.0, abs=2.0)
+    assert max(ys) - min(ys) == pytest.approx(1000.0, abs=2.0)
+
+
+def test_bordes_celda_ignora_lo_que_sobra_del_punto(synthetic_datacube):
+    """Dos puntos de la misma celda dan el mismo cuadrado."""
+    from src.api.data_fetcher import _bordes_celda
+
+    ds = synthetic_datacube
+    centro_x = float(ds.x.values[10])
+    centro_y = float(ds.y.values[10])
+
+    assert _bordes_celda(ds, centro_x + 400.0, centro_y) == \
+           _bordes_celda(ds, centro_x - 400.0, centro_y)
+
+
+# --- C3: la precipitacion se recoge y se tiraba ---
+
+def test_get_ignition_tensor_reports_todays_precipitation(monkeypatch, tmp_path, synthetic_datacube):
+    """`precipitation` ya se recogia en la ventana climatica (`total_precipitation_mean`)
+    y se tiraba antes de llegar al frontend: `ext_feat` no la incluia, aunque el
+    dato ya estaba disponible en `today`.
+
+    Llama a `get_ignition_tensor` de verdad y compara la salida -- no basta con
+    mirar el texto fuente, que pasaria igual aunque la linea estuviera muerta
+    (tras un `return` anterior, dentro de un `if False`) o `today[...]` lanzara
+    `KeyError` en tiempo de ejecucion.
+
+    Cada dia de la ventana lleva una precipitacion DISTINTA y NINGUNA es 0.0
+    (el resto de tests de este archivo la dejan en 0.0 por defecto), asi que el
+    test no puede pasar por casualidad: ni porque el campo faltara y cayera a
+    0.0 desde otro sitio, ni porque devolviera el valor de cualquier otro dia.
+    Se afirma en concreto que llega el valor del ULTIMO dia
+    (`today = climate_window[-1]`), no el primero de los tres dias de historia
+    que usa el resto de la funcion -- confundir ese indice regresionaria en
+    silencio sin este test.
+    """
+    ds = synthetic_datacube
+
+    stats = {name: {"mean": 0.0, "std": 1.0} for name in F.IGNITION_CHANNELS}
+    stats_path = tmp_path / "ignition_stats.json"
+    stats_path.write_text(json.dumps(stats))
+    monkeypatch.setattr(df, "IGNITION_STATS_PATH", stats_path)
+    monkeypatch.setattr(df, "__ignition_stats_cache", None)
+    monkeypatch.setattr(df, "get_datacube", lambda: ds)
+
+    async def fake_fetch(lat, lon, end_date, n_days=7):
+        records = _fake_climate_records(end_date, n_days)
+        for i, record in enumerate(records):
+            # 12.5, 25.0, 37.5, ... -- un valor distinto por dia. El del
+            # ultimo (indice -1) es el que `get_ignition_tensor` debe devolver.
+            record["total_precipitation_mean"] = 12.5 * (i + 1)
+        return records
+
+    monkeypatch.setattr(df, "fetch_climate_window", fake_fetch)
+
+    lat, lon = 40.30245750624371, -5.105215995054989
+    date_str = "2020-06-15"
+
+    _, meta = asyncio.run(df.get_ignition_tensor(lat, lon, date_str))
+
+    n_dias_ventana = 7  # el que pasa get_ignition_tensor a fetch_climate_window
+    assert meta["features"]["precipitation"] == pytest.approx(12.5 * n_dias_ventana)
