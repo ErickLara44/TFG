@@ -308,7 +308,18 @@ class IgnitionDataset(Dataset):
         # Único generador semillado para todo el muestreo (positivos, negativos
         # y shuffle final): reproducibilidad — regenerar el dataset debe dar el
         # mismo resultado. Prohibido usar la API global np.random.*.
-        rng = np.random.default_rng(42)
+        #
+        # La semilla depende de la FECHA del primer día válido. Era
+        # default_rng(42) a secas, y como precompute_data.py crea un dataset
+        # por mes, cada mes reiniciaba la misma secuencia: los negativos salían
+        # de 5.507 píxeles fijos, compartidos por train, val y test, y las
+        # variables estáticas bastaban para reconocerlos
+        # (docs/diagnostico_negativos_ignicion.md). Con la fecha, cada mes
+        # sortea por su cuenta y regenerar el mismo mes da lo mismo, venga
+        # troceado como venga.
+        dia0 = self.datacube.time.values[min(self.valid_time_indices)]
+        dias_epoch = int(np.datetime64(dia0, "D").astype(np.int64))
+        rng = np.random.default_rng([42, dias_epoch])
         fire_samples = []
         # Set de (t_target, y, x) con fuego REAL (sin filtro físico) para rechazar negativos.
         # Clave: spec "no-fire instances que no interfieran con fire instances".
