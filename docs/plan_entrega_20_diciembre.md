@@ -206,3 +206,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - `desarrollo.tex` (`5e4ad95`): formulación FIRMS, Fuga 3, ablaciones y variables;
   - anexo de propagación (`8a037e9`).
   Pendiente de E2: el mapa y la tabla por latitud con el XGBoost del train completo. Pendiente aparte: el pie de la matriz de correlación (cambios sin commitear ajenos) menciona aún los cinco sectores de orientación ajenos al arco SE-SO.
+- 20-11 (noche): **HALLAZGO de iberfire-ff, abierto.** Los negativos de ignición son 5.507 píxeles fijos que se repiten en train, val y test (`default_rng(42)` reiniciado por mes en `_generate_spatial_samples`, `src/data/data_ignition_improved.py:311`).
+  - XGBoost solo con las 14 estáticas: 0,926 (central) y 0,944 (parche), más que con todas las variables.
+  - 2022 es el único año con negativos en píxeles nuevos.
+  - iberfire-ff reevalúa los tabulares con píxeles disjuntos.
+  - En `resultados.tex` hay notas % REVISAR junto a la tabla de ignición y la comparativa. Decide Erick.

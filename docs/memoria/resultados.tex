@@ -90,6 +90,13 @@ Las cuatro líneas base nuevas se añadieron después de comprobar que la compar
 
 Una versión anterior de esta tabla ajustaba los modelos tabulares con una submuestra de 20\,000 parches, mientras que las redes usaban los 94\,365. Con el conjunto completo, todos los modelos de árboles mejoran entre $0{,}05$ y $0{,}09$ de AUPRC; la logística no cambia ($0{,}6188$ frente a $0{,}6169$). La corrección no altera la conclusión: la refuerza.
 
+% REVISAR (20-11-2026, hallazgo de iberfire-ff): los negativos de ignicion son
+% 5.507 pixeles fijos que se repiten en train, val y test (default_rng(42) por mes
+% en _generate_spatial_samples). El 100 % de los negativos de test cae en un pixel
+% que ya fue negativo en train. XGBoost con SOLO las 14 estaticas da 0,926 (central)
+% y 0,944 (parche): los arboles pueden estar memorizando pixeles. No dar por
+% definitivas las cifras absolutas de esta tabla ni "los arboles superan a las
+% redes por 0,10-0,16" hasta reevaluar con pixeles disjuntos.
 \begin{table}[tb]
     \centering
     \small
@@ -360,6 +367,7 @@ De ahí se siguen dos consecuencias. Las tres variables de orientación del conj
 \textbf{El \textit{checkpoint} de la primera formulación permutaba $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_6}$}, de modo que la mitad espejada de sus muestras llevaba la orientación mal asignada. Los modelos de la formulación actual (Tabla~\ref{tab:spread_lb}) se entrenan con los nueve canales de orientación y la permutación correcta.
 
 \subsection{La comparación completa: las dos tareas frente a la misma familia de rivales}
+% REVISAR: la fila de ignicion depende del hallazgo de los pixeles negativos repetidos (ver nota en tab:ignicion_lb).
 \label{subsec:res_comparativa}
 
 Las dos secciones anteriores han presentado, para cada tarea por separado, la comparación del modelo propuesto con una escalera de líneas base. Puestas una al lado de la otra, esas dos comparaciones dicen algo que ninguna de las dos dice por sí sola, y que constituye el resultado principal de este capítulo.
