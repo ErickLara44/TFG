@@ -113,9 +113,12 @@ def token_cdse_usuario(usuario: str | None = None,
                 "token de cliente (CDSE_CLIENT_ID) vale para buscar, no para bajar.")
 
     # Ningun fallo de aqui puede arrastrar el usuario ni la contrasenya: salen
-    # en el cuerpo de la peticion, y una excepcion de la libreria podria
-    # volcarlo. Se levanta un error propio, solo con el codigo HTTP, y sin
-    # encadenar el original (`from None`) para que no salga en la traza.
+    # en el cuerpo de la peticion (`error.request.body`), y un error de la
+    # libreria enganchado como `__context__` o `__cause__` lo llevaria
+    # consigo aunque no se imprima. Por eso en el `except` solo se guarda el
+    # texto del fallo y el `RuntimeError` se levanta FUERA del bloque, donde
+    # no hay excepcion en curso a la que engancharlo.
+    fallo = None
     try:
         r = requests.post(URL_TOKEN, timeout=30, data={
             "grant_type": "password",
@@ -127,10 +130,9 @@ def token_cdse_usuario(usuario: str | None = None,
         return j["access_token"], float(j["expires_in"])
     except Exception as error:   # noqa: BLE001 -- se reemplaza por un mensaje sin secretos
         codigo = getattr(getattr(error, "response", None), "status_code", None)
-        raise RuntimeError(
-            "CDSE no ha dado el token de usuario"
-            + (f" (HTTP {codigo})" if codigo else f" ({type(error).__name__})")
-            + ". Revisa CDSE_USERNAME y CDSE_PASSWORD.") from None
+        fallo = f"HTTP {codigo}" if codigo else type(error).__name__
+    raise RuntimeError(f"CDSE no ha dado el token de usuario ({fallo}). "
+                       "Revisa CDSE_USERNAME y CDSE_PASSWORD.")
 
 
 def descargar_item(item: dict, destino, cache: TokenCache, sesion=None,

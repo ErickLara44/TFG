@@ -136,6 +136,13 @@ def extraer(producto: Producto, ruta_crudo, rejilla: Rejilla) -> dict:
         campos = {}
         for variable in producto.variables:
             valores = _variable(ds, variable).values
+            if valores.dtype.kind in "iu":
+                # `open_dataset` deshace el empaquetado y deja float. Un entero
+                # es que no lo hizo (faltan scale_factor/add_offset): el dato
+                # seria el crudo del producto, en otra escala que la del canal.
+                raise ValueError(
+                    f"{variable}: llega como entero ({valores.dtype}); el empaquetado "
+                    "del producto no se ha deshecho. No se escribe nada.")
             if producto.por_media:
                 campos[variable] = remallar_media(valores, lat_o, lon_o, rejilla.estaticas)
             else:

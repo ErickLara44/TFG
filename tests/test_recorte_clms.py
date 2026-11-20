@@ -669,3 +669,47 @@ def test_ni_el_token_ni_las_credenciales_salen_por_pantalla_ni_en_un_fallo_de_de
     todo = "".join(traceback.format_exception(visto.value)) + "".join(capsys.readouterr())
     for secreto in ("TOKEN-QUE-NO-DEBE-SALIR", "clave-muy-secreta", "alguien@example.org"):
         assert secreto not in todo
+
+
+# === Ronda de arreglos 1 ===
+
+def test_el_error_del_token_no_cuelga_el_original_ni_como_contexto_ni_como_causa(monkeypatch):
+    """`from None` solo oculta el contexto al imprimir: `__context__` sigue ahi, con el cuerpo."""
+    import requests
+
+    from src.ingesta.cdse import token_cdse_usuario
+
+    class Respuesta:
+        status_code = 401
+
+        def raise_for_status(self):
+            error = requests.HTTPError("401")
+            error.request = type("P", (), {"body": "password=clave-muy-secreta"})()
+            error.response = self
+            raise error
+
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Respuesta())
+    monkeypatch.setenv("CDSE_USERNAME", "alguien@example.org")
+    monkeypatch.setenv("CDSE_PASSWORD", "clave-muy-secreta")
+
+    with pytest.raises(RuntimeError) as visto:
+        token_cdse_usuario()
+
+    assert visto.value.__context__ is None and visto.value.__cause__ is None
+    assert "HTTP 401" in str(visto.value)
+
+
+def test_un_entero_sin_desempaquetar_se_para_aunque_su_mediana_quepa(tmp_path, rejilla):
+    """SWI crudo en 0-200 con escala 0,5: la mediana de un verano seco cabe en 0-100."""
+    def descarga_sin_atributos(item, destino):
+        crudo = np.full((1, len(LAT), len(LON)), 60, dtype=np.int16)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        xr.Dataset({n: (("time", "lat", "lon"), crudo) for n in ("SWI_001", "SWI_020")},
+                   coords={"time": [0], "lat": LAT, "lon": LON}).to_netcdf(destino)
+        return destino
+
+    with pytest.raises(ValueError, match="empaquet"):
+        _procesar(tmp_path, rejilla, "SWI", _items("c_gls_SWI", [D(2025, 1, 1)]),
+                  descarga_sin_atributos)
+
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == []
