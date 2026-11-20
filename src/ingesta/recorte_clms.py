@@ -26,13 +26,14 @@ from __future__ import annotations
 import calendar
 import datetime
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from src import grid
 from src.ingesta import recorte
+from src.ingesta.cdse import ErrorDeToken
 from src.ingesta.clms import (COLECCION_LAI, COLECCION_LST_PRODUCCION,
                               COLECCION_NDVI, COLECCION_SWI, _ejes,
                               _recortar_a_iberia, _variable)
@@ -99,6 +100,10 @@ PRODUCTOS = {
 # LST va el ultimo a proposito: son ~15.000 de los ~15.800 ficheros, y es lo
 # primero que se cae si no hay tiempo o no cabe (orden del diseno).
 ORDEN = ("SWI", "NDVI", "LAI", "LST")
+
+
+class RejillaNoContrastada(ValueError):
+    """Se intenta escribir en el almacen real con una rejilla sin contrastar con el cubo."""
 
 
 class Rejilla:
@@ -337,7 +342,7 @@ def procesar_item(producto: Producto, item: dict, rejilla: Rejilla, almacen,
     """Baja un item, lo recorta, lo guarda y BORRA el crudo, pase lo que pase."""
     if (Path(almacen) == recorte.directorio_por_defecto()
             and not rejilla.contrastada_con_el_cubo):
-        raise ValueError(
+        raise RejillaNoContrastada(
             "El almacen real solo se escribe con una rejilla contrastada con "
             "data/datacube_static.nc: usa Rejilla.del_cubo().")
     area_de_paso = Path(area_de_paso)
@@ -384,18 +389,46 @@ def cerrar_dias_completos(items: list, almacen, rejilla: Rejilla) -> list:
     return cerrados
 
 
+# Lo que es de UN item (un 5xx, un NetCDF corrupto, un campo vacio o sin
+# desempaquetar) se apunta y se sigue. Lo que es de la pasada entera --un token
+# que no se obtiene, una rejilla que no casa-- no se arregla con el item
+# siguiente y sube. Un TypeError o un AttributeError son bugs: tambien suben,
+# porque la descarga va antes que la extraccion y un bug costaria 2,9 GB por item.
+ERRORES_DE_ITEM = (OSError, ValueError, RuntimeError)
+ERRORES_DE_PASADA = (ErrorDeToken, RejillaNoContrastada)
+FALLOS_SEGUIDOS_MAXIMOS = 5
+
+
+@dataclass
+class Resultado:
+    hechos: int = 0
+    fallos: list = field(default_factory=list)   # [(id del item, excepcion)]
+    parada: str | None = None                    # None, "tope", "racha" o lo que diga `antes_de_bajar`
+
+
 def procesar_producto(producto: Producto, items: list, rejilla: Rejilla, almacen,
                       area_de_paso, descargar, limite: int | None = None,
-                      tope_bytes: int = TOPE_BYTES, avisar=print) -> int:
-    """Procesa los items pendientes del producto. Devuelve cuantos ha bajado.
+                      tope_bytes: int = TOPE_BYTES, avisar=print,
+                      antes_de_bajar=None, al_fallar=None,
+                      fallos_seguidos_maximos: int = FALLOS_SEGUIDOS_MAXIMOS) -> Resultado:
+    """Procesa los items pendientes del producto y devuelve un `Resultado`.
 
     Se para ANTES de bajar si el recorte ya ha llegado al tope: lo que hay se
     queda y la API sigue sirviendo el ultimo dato que tenga de cada variable.
+
+    Dos puntos de extension, ambos opcionales:
+      - `antes_de_bajar(item) -> str | None`: un motivo (no vacio) para la
+        pasada; se devuelve como `Resultado.parada`. Quien lo pasa avisa.
+      - `al_fallar(item, error)`: si se da, un fallo de item (`ERRORES_DE_ITEM`)
+        se apunta en `Resultado.fallos`, se llama a este gancho y se sigue;
+        tras `fallos_seguidos_maximos` seguidos se para con parada "racha".
+        Sin el, el primer fallo sube, como siempre.
     """
-    hechos = 0
+    resultado = Resultado()
+    seguidos = 0
     anterior = None
     for item in pendientes(producto, items, almacen):
-        if limite is not None and hechos >= limite:
+        if limite is not None and resultado.hechos >= limite:
             break
         # Un parcial de LST son ~10 MB y cuenta para el tope: se cierra cada
         # dia en cuanto la pasada se mueve al siguiente, no al final.
@@ -406,12 +439,35 @@ def procesar_producto(producto: Producto, items: list, rejilla: Rejilla, almacen
         if ocupado >= tope_bytes:
             avisar(f"{producto.nombre}: el recorte ocupa {ocupado / 1e9:.2f} GB y el tope "
                    f"son {tope_bytes / 1e9:.2f}. No se baja nada más.")
+            resultado.parada = "tope"
             break
-        procesar_item(producto, item, rejilla, almacen, area_de_paso, descargar)
-        hechos += 1
+        if antes_de_bajar is not None:
+            motivo = antes_de_bajar(item)
+            if motivo:
+                resultado.parada = motivo
+                break
+        try:
+            procesar_item(producto, item, rejilla, almacen, area_de_paso, descargar)
+        except ERRORES_DE_PASADA:
+            raise
+        except ERRORES_DE_ITEM as error:
+            if al_fallar is None:
+                raise
+            resultado.fallos.append((item["id"], error))
+            al_fallar(item, error)
+            seguidos += 1
+            if seguidos >= fallos_seguidos_maximos:
+                avisar(f"{producto.nombre}: {seguidos} fallos seguidos. Me paro: algo "
+                       "falla en general (red, cuenta, disco), no en un ítem. Vuelve a "
+                       "lanzar cuando se arregle; seguirá donde iba.")
+                resultado.parada = "racha"
+                break
+            continue
+        seguidos = 0
+        resultado.hechos += 1
     if producto.horario:
         cerrar_dias_completos(items, almacen, rejilla)
-    return hechos
+    return resultado
 
 
 def proyeccion(almacen, fechas_esperadas: dict) -> int:

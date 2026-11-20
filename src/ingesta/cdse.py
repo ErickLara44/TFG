@@ -81,6 +81,13 @@ def token_cdse(client_id: str | None = None,
     return j["access_token"], float(j["expires_in"])
 
 
+class ErrorDeToken(RuntimeError):
+    """No se pudo obtener el token de usuario: falla la pasada entera, no un item.
+
+    Subclase de `RuntimeError` para no romper a quien ya lo captura.
+    """
+
+
 # El cliente publico de CDSE: el unico `client_id` con el que el servicio de
 # descarga acepta un token pedido con usuario y contrasenya.
 CLIENTE_PUBLICO = "cdse-public"
@@ -106,7 +113,7 @@ def token_cdse_usuario(usuario: str | None = None,
     contrasenya = contrasenya or os.environ.get("CDSE_PASSWORD")
     for nombre, valor in (("CDSE_USERNAME", usuario), ("CDSE_PASSWORD", contrasenya)):
         if not valor:
-            raise RuntimeError(
+            raise ErrorDeToken(
                 f"Falta {nombre}. La descarga de CLMS exige un token de usuario: "
                 "pon CDSE_USERNAME y CDSE_PASSWORD (la cuenta de "
                 "dataspace.copernicus.eu) en .env, que esta en .gitignore. El "
@@ -131,7 +138,7 @@ def token_cdse_usuario(usuario: str | None = None,
     except Exception as error:   # noqa: BLE001 -- se reemplaza por un mensaje sin secretos
         codigo = getattr(getattr(error, "response", None), "status_code", None)
         fallo = f"HTTP {codigo}" if codigo else type(error).__name__
-    raise RuntimeError(f"CDSE no ha dado el token de usuario ({fallo}). "
+    raise ErrorDeToken(f"CDSE no ha dado el token de usuario ({fallo}). "
                        "Revisa CDSE_USERNAME y CDSE_PASSWORD.")
 
 

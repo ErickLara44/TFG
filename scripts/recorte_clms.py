@@ -33,9 +33,11 @@ usuario, contrasenya ni token.
 
 Codigos de salida: 0 bien; 1 faltan credenciales o CDSE no da token; 2 algun
 item o catalogo fallo; 3 el recorte alcanza o proyecta pasar el tope; 4 el
-disco interno no tiene sitio para el siguiente crudo; 130 cortado con Ctrl-C.
-Si hay varias causas, manda el codigo mas bajo de la lista anterior que
-aplique (credenciales, luego fallos, luego tope, luego espacio).
+disco interno no tiene sitio para el siguiente crudo; 5 corte tras 5 fallos
+seguidos (algo general falla); 6 la rejilla no casa con el cubo; 130 cortado
+con Ctrl-C. Si hay varias causas gana la racha, luego los fallos, el tope y
+el espacio. Un error de programacion (TypeError...) no se captura: sale con
+su traza.
 
 Uso:
     python scripts/recorte_clms.py --listar
@@ -50,7 +52,6 @@ import os
 import re
 import shutil
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -102,54 +103,22 @@ def credenciales_que_faltan() -> list[str]:
     return [n for n in VARIABLES_DE_ACCESO if not os.environ.get(n)]
 
 
-@dataclass
-class Resultado:
-    """Lo que dejo la pasada de un producto."""
-    hechos: int = 0
-    fallos: list = field(default_factory=list)   # [(id del item, motivo sin secretos)]
-    parada: str | None = None                    # None, "tope" o "espacio"
-
-
-def procesar_pasada(producto: C.Producto, items: list, rejilla, almacen, area_de_paso,
-                    descargar, limite: int | None = None, tope_bytes: int = C.TOPE_BYTES,
-                    gb_libres_necesarios: float = 0.0, avisar=print) -> Resultado:
-    """Procesa los items pendientes del producto, de uno en uno.
-
-    Es el bucle de `recorte_clms.procesar_producto` con tres diferencias que
-    importan a una pasada de horas: un item que falla se apunta y se sigue; el
-    espacio libre del disco interno se comprueba antes de CADA crudo; y se
-    devuelve por que se paro. El crudo se borra siempre dentro de
-    `procesar_item`, asi que no se acumula nada.
-    """
-    resultado = Resultado()
-    for item in C.pendientes(producto, items, almacen):
-        if limite is not None and resultado.hechos >= limite:
-            break
-        ocupado = recorte.tamanyo_total(almacen)
-        if ocupado >= tope_bytes:
-            avisar(f"{producto.nombre}: el recorte ocupa {ocupado / 1e9:.2f} GB y el tope "
-                   f"son {tope_bytes / 1e9:.2f}. No se baja nada más.")
-            resultado.parada = "tope"
-            break
+def sin_sitio_para(gb_necesarios: float, area_de_paso, avisar=print):
+    """Gancho `antes_de_bajar`: para si el disco interno no tiene sitio para el siguiente crudo."""
+    def gancho(item):
         Path(area_de_paso).mkdir(parents=True, exist_ok=True)
         libres = shutil.disk_usage(area_de_paso).free / 1e9
-        if libres < gb_libres_necesarios:
-            avisar(f"{producto.nombre}: quedan {libres:.1f} GB libres en el disco interno y "
-                   f"el siguiente crudo necesita {gb_libres_necesarios:.1f}. Me paro antes de "
-                   "llenarlo; libera espacio y vuelve a lanzar, seguirá donde iba.")
-            resultado.parada = "espacio"
-            break
-        try:
-            C.procesar_item(producto, item, rejilla, almacen, area_de_paso, descargar)
-        except Exception as error:   # noqa: BLE001 -- un item no tumba la pasada
-            motivo = sin_secretos(f"{type(error).__name__}: {error}")
-            resultado.fallos.append((item["id"], motivo))
-            avisar(f"{producto.nombre}: FALLO en {item['id']}: {motivo}")
-            continue
-        resultado.hechos += 1
-    if producto.horario:
-        C.cerrar_dias_completos(items, almacen, rejilla)
-    return resultado
+        if libres < gb_necesarios:
+            avisar(f"quedan {libres:.1f} GB libres en el disco interno y el siguiente "
+                   f"crudo necesita {gb_necesarios:.1f}. Me paro antes de llenarlo; libera "
+                   "espacio y vuelve a lanzar, seguirá donde iba.")
+            return "espacio"
+        return None
+    return gancho
+
+
+def _avisar_fallo(item, error):
+    print(f"FALLO en {item['id']}: " + sin_secretos(f"{type(error).__name__}: {error}"))
 
 
 def main(argv=None) -> int:
@@ -216,13 +185,22 @@ def main(argv=None) -> int:
             def descargar(item, destino):
                 return cdse.descargar_item(item, destino, cache)
 
-            r = procesar_pasada(producto, items, rejilla, almacen, paso, descargar,
-                                limite=limite_de(producto, args.medir),
-                                gb_libres_necesarios=C.ESPACIO_PARA_BAJAR_GB[nombre])
-            fallos += r.fallos
+            r = C.procesar_producto(
+                producto, items, rejilla, almacen, paso, descargar,
+                limite=limite_de(producto, args.medir), al_fallar=_avisar_fallo,
+                antes_de_bajar=sin_sitio_para(C.ESPACIO_PARA_BAJAR_GB[nombre], paso))
+            fallos += [(i, sin_secretos(f"{type(e).__name__}: {e}")) for i, e in r.fallos]
             if r.parada:
                 paradas.add(r.parada)
             print(f"{nombre}: {r.hechos} ítems bajados, {len(r.fallos)} fallidos")
+            if r.parada == "racha":
+                break      # algo general falla: seguir con otro producto repetiria el problema
+    except cdse.ErrorDeToken as error:
+        print(sin_secretos(str(error)), "Se corta la pasada; lo ya guardado se queda.")
+        return 1
+    except C.RejillaNoContrastada as error:
+        print(error)
+        return 6
     except KeyboardInterrupt:
         print("Cortado con Ctrl-C. Lo ya guardado se queda; al volver a lanzar sigue donde iba.")
         return 130
@@ -248,6 +226,8 @@ def main(argv=None) -> int:
         for quien, motivo in fallos:
             print(f"  {quien}: {motivo}")
         print("Vuelve a lanzar: solo se repite lo que falló.")
+    if "racha" in paradas:
+        return 5
     if fallos:
         return 2
     if previsto > C.TOPE_BYTES or "tope" in paradas:

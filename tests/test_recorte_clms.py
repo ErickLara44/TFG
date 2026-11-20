@@ -98,9 +98,9 @@ def test_ndvi_se_guarda_por_decena_no_expandido_a_diario(tmp_path, rejilla):
 def test_un_item_que_ya_esta_no_se_vuelve_a_bajar(tmp_path, rejilla):
     items = _items("c_gls_SWI", [D(2025, 1, d) for d in (1, 2, 3)])
     bajados = []
-    assert _procesar(tmp_path, rejilla, "SWI", items, _descargador(bajados)) == 3
+    assert _procesar(tmp_path, rejilla, "SWI", items, _descargador(bajados)).hechos == 3
 
-    assert _procesar(tmp_path, rejilla, "SWI", items, _descargador(bajados)) == 0
+    assert _procesar(tmp_path, rejilla, "SWI", items, _descargador(bajados)).hechos == 0
     assert len(bajados) == 3
 
 
@@ -247,7 +247,7 @@ def test_al_llegar_al_tope_no_se_baja_nada_mas(tmp_path, rejilla):
 def test_medir_baja_solo_los_primeros(tmp_path, rejilla):
     items = _items("c_gls_SWI", [D(2025, 1, d) for d in range(1, 10)])
     bajados = []
-    assert _procesar(tmp_path, rejilla, "SWI", items, _descargador(bajados), limite=2) == 2
+    assert _procesar(tmp_path, rejilla, "SWI", items, _descargador(bajados), limite=2).hechos == 2
     assert len(bajados) == 2
 
 
@@ -300,11 +300,14 @@ def test_medir_baja_dias_enteros_de_lst():
     assert G.limite_de(C.PRODUCTOS["LST"], None) is None
 
 
-def _pasada(tmp_path, rejilla, items, descargar, **kw):
-    from scripts import recorte_clms as G
-
-    return G.procesar_pasada(C.PRODUCTOS["SWI"], items, rejilla, tmp_path / "recorte",
-                             tmp_path / "paso", descargar, avisar=lambda _: None, **kw)
+def _con_ganchos(tmp_path, rejilla, items, descargar, nombre="SWI", **kw):
+    """`procesar_producto` como lo llama el guion: fallos de item capturados."""
+    fallos = []
+    kw.setdefault("avisar", lambda _: None)
+    kw.setdefault("al_fallar", lambda item, error: fallos.append(item["id"]))
+    r = C.procesar_producto(C.PRODUCTOS[nombre], items, rejilla, tmp_path / "recorte",
+                            tmp_path / "paso", descargar, **kw)
+    return r, fallos
 
 
 def test_un_item_que_falla_se_apunta_y_la_pasada_sigue(tmp_path, rejilla):
@@ -316,40 +319,117 @@ def test_un_item_que_falla_se_apunta_y_la_pasada_sigue(tmp_path, rejilla):
             raise ConnectionError("se cayo la red")
         return bien(item, destino)
 
-    r = _pasada(tmp_path, rejilla, items, descargar)
+    r, avisados = _con_ganchos(tmp_path, rejilla, items, descargar)
 
     assert r.hechos == 2 and r.parada is None
-    assert [i for i, _ in r.fallos] == ["c_gls_SWI_20250102_00"]
-    assert "se cayo la red" in r.fallos[0][1]
+    assert [i for i, _ in r.fallos] == ["c_gls_SWI_20250102_00"] == avisados
+    assert "se cayo la red" in str(r.fallos[0][1])
     assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == [D(2025, 1, 1), D(2025, 1, 3)]
     assert list((tmp_path / "paso").iterdir()) == []
     # Al relanzar solo se pide lo que fallo.
     pedidos = []
-    r2 = _pasada(tmp_path, rejilla, items, _descargador(pedidos))
+    r2, _ = _con_ganchos(tmp_path, rejilla, items, _descargador(pedidos))
     assert pedidos == ["c_gls_SWI_20250102_00"] and r2.fallos == []
 
 
-def test_se_para_antes_de_llenar_el_disco(tmp_path, rejilla, monkeypatch):
+def test_sin_gancho_de_fallo_el_primer_error_sube_como_antes(tmp_path, rejilla):
+    with pytest.raises(ConnectionError):
+        _procesar(tmp_path, rejilla, "SWI", _items("c_gls_SWI", [D(2025, 1, 1)]),
+                  _descargador([], falla_en=0))
+
+
+@pytest.mark.parametrize("error", [TypeError("bug"), AttributeError("bug"),
+                                   NameError("bug"), AssertionError("bug"),
+                                   ImportError("bug"), KeyError("bug")])
+def test_un_error_de_programacion_sale_de_la_pasada_y_no_se_apunta_como_fallo(
+        tmp_path, rejilla, error):
+    """Un bug no es un fallo del item: repetido en 15.800 items costaria 500 GB de nada."""
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
+
+    def descargar(item, destino):
+        raise error
+
+    with pytest.raises(type(error)):
+        _con_ganchos(tmp_path, rejilla, items, descargar)
+
+
+def test_un_token_que_no_se_obtiene_para_la_pasada_entera(tmp_path, rejilla):
+    from src.ingesta.cdse import ErrorDeToken
+
+    pedidos = []
+
+    def descargar(item, destino):
+        pedidos.append(item["id"])
+        raise ErrorDeToken("CDSE no ha dado el token de usuario (HTTP 401).")
+
+    items = _items("c_gls_SWI", [D(2025, 1, d) for d in (1, 2, 3)])
+    with pytest.raises(ErrorDeToken):
+        _con_ganchos(tmp_path, rejilla, items, descargar)
+    assert len(pedidos) == 1, "pasar al item siguiente con la misma clave mala no la arregla"
+
+
+def test_una_rejilla_que_no_casa_para_la_pasada_entera(tmp_path, rejilla, monkeypatch):
+    real = tmp_path / "recorte"
+    monkeypatch.setattr(recorte, "directorio_por_defecto", lambda: real)
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
+    pedidos = []
+    with pytest.raises(C.RejillaNoContrastada):
+        C.procesar_producto(C.PRODUCTOS["SWI"], items, rejilla, real, tmp_path / "paso",
+                            _descargador(pedidos), al_fallar=lambda i, e: None,
+                            avisar=lambda _: None)
+    assert pedidos == []
+
+
+def test_cinco_fallos_seguidos_cortan_la_pasada_y_un_acierto_reinicia_la_cuenta(tmp_path, rejilla):
+    bien = _descargador([])
+    pedidos = []
+
+    def descargar(item, destino):
+        pedidos.append(item["id"])
+        if item["fecha"].day in (4, 5):          # dos fallos, un acierto, y luego todo cae
+            raise ConnectionError("red")
+        if item["fecha"].day >= 7:
+            raise ConnectionError("red")
+        return bien(item, destino)
+
+    items = _items("c_gls_SWI", [D(2025, 1, d) for d in range(1, 20)])
+    mensajes = []
+    r, _ = _con_ganchos(tmp_path, rejilla, items, descargar, avisar=mensajes.append)
+
+    assert r.parada == "racha"
+    assert len(r.fallos) == 2 + 5
+    assert pedidos[-1] == "c_gls_SWI_20250111_00", "para tras el quinto seguido (dias 7 a 11)"
+    assert any("seguidos" in m for m in mensajes)
+
+
+def test_el_gancho_antes_de_bajar_puede_parar_la_pasada(tmp_path, rejilla):
+    pedidos = []
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
+    r, _ = _con_ganchos(tmp_path, rejilla, items, _descargador(pedidos),
+                        antes_de_bajar=lambda item: "espacio")
+    assert r.parada == "espacio" and r.hechos == 0 and pedidos == []
+
+
+def test_el_guion_para_antes_de_llenar_el_disco(tmp_path, rejilla, monkeypatch):
     from collections import namedtuple
 
     from scripts import recorte_clms as G
 
     Uso = namedtuple("Uso", "total used free")
     monkeypatch.setattr(G.shutil, "disk_usage", lambda ruta: Uso(100e9, 99e9, 1e9))
-    pedidos = []
     mensajes = []
-    r = G.procesar_pasada(C.PRODUCTOS["NDVI"], _items("c_gls_NDVI", [D(2025, 1, 1)]), rejilla,
-                          tmp_path / "recorte", tmp_path / "paso", _descargador(pedidos),
-                          gb_libres_necesarios=4.0, avisar=mensajes.append)
+    gancho = G.sin_sitio_para(4.0, tmp_path / "paso", avisar=mensajes.append)
 
-    assert r.parada == "espacio" and r.hechos == 0 and pedidos == []
+    assert gancho({"id": "x"}) == "espacio"
     assert "1.0 GB libres" in mensajes[0] and "4.0" in mensajes[0]
+    monkeypatch.setattr(G.shutil, "disk_usage", lambda ruta: Uso(100e9, 90e9, 10e9))
+    assert gancho({"id": "x"}) is None
 
 
 def test_se_para_al_llegar_al_tope_y_lo_dice(tmp_path, rejilla):
     pedidos = []
     items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
-    r = _pasada(tmp_path, rejilla, items, _descargador(pedidos), tope_bytes=1)
+    r, _ = _con_ganchos(tmp_path, rejilla, items, _descargador(pedidos), tope_bytes=1)
     assert r.hechos == 1 and r.parada == "tope" and len(pedidos) == 1
 
 
@@ -411,6 +491,56 @@ def test_una_pasada_con_un_fallo_sale_distinta_de_cero_y_lo_nombra_sin_secretos(
     for secreto in ("clave-muy-secreta", "alguien@example.org", "TOKEN-SECRETO"):
         assert secreto not in salida
     assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == [D(2025, 1, 2)]
+
+
+def test_un_bug_en_la_pasada_sale_con_su_traza_y_no_como_fallo_de_item(
+        tmp_path, rejilla, monkeypatch):
+    from src.ingesta.clms import COLECCION_SWI
+
+    def descargar(item, destino):
+        raise TypeError("bug de programacion")
+
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar,
+                          {COLECCION_SWI: _items("c_gls_SWI", [D(2025, 1, 1)])})
+    monkeypatch.setenv("CDSE_USERNAME", "u")
+    monkeypatch.setenv("CDSE_PASSWORD", "p")
+    with pytest.raises(TypeError):
+        G.main(["--productos", "SWI"])
+
+
+def test_una_clave_revocada_a_mitad_de_pasada_sale_con_1_sin_insistir(
+        tmp_path, rejilla, monkeypatch, capsys):
+    from src.ingesta.cdse import ErrorDeToken
+    from src.ingesta.clms import COLECCION_SWI
+
+    pedidos = []
+
+    def descargar(item, destino):
+        pedidos.append(item["id"])
+        raise ErrorDeToken("CDSE no ha dado el token de usuario (HTTP 401). Revisa CDSE_USERNAME.")
+
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar,
+                          {COLECCION_SWI: _items("c_gls_SWI", [D(2025, 1, d) for d in (1, 2, 3)])})
+    monkeypatch.setenv("CDSE_USERNAME", "u")
+    monkeypatch.setenv("CDSE_PASSWORD", "p")
+
+    assert G.main(["--productos", "SWI"]) == 1
+    assert len(pedidos) == 1 and "HTTP 401" in capsys.readouterr().out
+
+
+def test_una_racha_de_fallos_sale_con_5(tmp_path, rejilla, monkeypatch, capsys):
+    from src.ingesta.clms import COLECCION_SWI
+
+    def descargar(item, destino):
+        raise ConnectionError("red")
+
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar,
+                          {COLECCION_SWI: _items("c_gls_SWI", [D(2025, 1, d) for d in range(1, 12)])})
+    monkeypatch.setenv("CDSE_USERNAME", "u")
+    monkeypatch.setenv("CDSE_PASSWORD", "p")
+
+    assert G.main(["--productos", "SWI"]) == 5
+    assert "FALLARON 5" in capsys.readouterr().out
 
 
 def test_ctrl_c_deja_lo_guardado_y_al_relanzar_no_se_repite(tmp_path, rejilla, monkeypatch, capsys):
@@ -766,8 +896,8 @@ def test_una_consulta_anterior_al_fin_de_la_decena_no_la_usa(tmp_path, rejilla):
 def test_la_decena_guardada_con_la_fecha_nueva_se_reconoce_como_hecha(tmp_path, rejilla):
     items = _items("c_gls_NDVI300", [D(2025, 1, 1), D(2025, 1, 11)])
     bajados = []
-    assert _procesar(tmp_path, rejilla, "NDVI", items, _descargador(bajados)) == 2
-    assert _procesar(tmp_path, rejilla, "NDVI", items, _descargador(bajados)) == 0
+    assert _procesar(tmp_path, rejilla, "NDVI", items, _descargador(bajados)).hechos == 2
+    assert _procesar(tmp_path, rejilla, "NDVI", items, _descargador(bajados)).hechos == 0
     assert len(bajados) == 2
 
 
@@ -875,7 +1005,7 @@ def test_el_almacen_real_exige_una_rejilla_contrastada(tmp_path, rejilla, monkey
     real = tmp_path / "real"
     monkeypatch.setattr(recorte, "directorio_por_defecto", lambda: real)
 
-    with pytest.raises(ValueError, match="contrast"):
+    with pytest.raises(C.RejillaNoContrastada, match="contrast"):
         C.procesar_item(C.PRODUCTOS["SWI"], _items("c_gls_SWI", [D(2025, 1, 1)])[0], rejilla,
                         real, tmp_path / "paso", _descargador([]))
     assert not real.exists()
