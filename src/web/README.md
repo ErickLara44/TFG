@@ -79,8 +79,9 @@ Pruebas
 
 Se prueba lo que tiene lógica y puede mentir: que una respuesta de error nunca
 se convierta en una cifra, que la escala use los cortes de la respuesta, la
-celda LAEA, y cómo se escribe la procedencia. Lo puramente presentacional no
-lleva test.
+celda LAEA, y cómo se escribe la procedencia. Del mapa se prueba que cada capa
+lleve su clase, porque la regla de color depende de ella. El resto de lo
+puramente presentacional no lleva test.
 
 Dónde está cada cosa
 --------------------

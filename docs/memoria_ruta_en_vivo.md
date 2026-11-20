@@ -54,9 +54,11 @@ en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día ·
 
 El relleno no resuelve del todo el problema. El catálogo de Copernicus, medido
 el 20-11-2026 con `scripts/recorte_clms.py --listar`, llega solo hasta el
-01-09-2026 para NDVI y LAI y el 16-09-2026 para SWI; para LST, hasta el
-21-09-2026. Lleva parado desde entonces: son prácticamente las mismas fechas que
-ya tenía el 28-09-2026 (el SWI, un día más). Aunque el relleno se haga, una consulta
+01-09-2026 para NDVI y LAI y el 16-09-2026 para SWI. Lleva parado desde
+entonces: son prácticamente las mismas fechas que ya tenía el 28-09-2026 (el
+SWI, un día más). Para LST, la última fecha de la que hay constancia es el
+21-09-2026, medida el 28-09-2026; el listado del 20-11-2026 no llegó a
+terminar con ese producto. Aunque el relleno se haga, una consulta
 de finales de 2026 seguirá usando satélite de septiembre de 2026 o anterior, y
 cuanto más se aleje la fecha, más antiguo será el dato. La interfaz declara esa
 antigüedad en cada lectura.
@@ -232,8 +234,10 @@ Lo que queda para el autor
    2025-2026 tampoco puede bajar CLMS sin ellas.
 2. **Las cuatro observaciones de la revisión de aspecto de la interfaz.** (1) Al zoom
    inicial la celda consultada es un punto de 1 px y no se ve dónde se ha
-   preguntado; ya resuelto: por debajo de z12 un anillo de 6 px, sin color,
-   marca el centro de la celda, y el mapa no se mueve solo. (2) La insignia «N» en
+   preguntado; ya resuelto y comprobado en el navegador el 20-11-2026: por
+   debajo de z12 un anillo de 6 px de radio, sin color, marca el centro de la
+   celda. El mapa no se acerca solo; solo se desplaza si la celda consultada cae
+   fuera de la parte central de la vista. (2) La insignia «N» en
    modo desarrollo (ver las capturas). (3) El pie de la escala solo rotula
    «bajo» y «mod». (4) El límite de fondo de arriba.
 3. **Advertencias marcadas «PARA ERICK» en el registro**, antes de lanzar el
