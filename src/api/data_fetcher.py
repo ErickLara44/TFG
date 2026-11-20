@@ -504,16 +504,15 @@ class FuenteEnVivo:
         valores = np.empty((T, y_e - y_s, x_e - x_s), dtype=np.float32)
         fechas, fuentes = [], []
         for t, dia in enumerate(dias):
-            fecha = recorte.ultimo_en_o_antes(self._almacen, var, dia)
-            if fecha is None:
+            leido = recorte.leer_con_relleno(self._almacen, var, dia, y_s, y_e, x_s, x_e)
+            if leido is None:
                 raise RuntimeError(
                     f"No hay ningún dato de {var} en o antes del "
                     f"{dia.strftime('%d/%m/%Y')} en {self._almacen}. Falta la copia "
                     "del último día del cubo: se hace una vez, con el disco externo "
                     "conectado, con scripts/copia_local_api.py."
                 )
-            valores[t], fuente = recorte.leer_item(
-                self._almacen, var, fecha, y_s, y_e, x_s, x_e)
+            valores[t], fecha, fuente = leido
             fechas.append(fecha.isoformat())
             fuentes.append(fuente)
         return BloqueDinamico(valores, fechas, fuentes)

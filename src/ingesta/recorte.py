@@ -235,6 +235,52 @@ def leer_item(raiz, variable: str, fecha, y_s=None, y_e=None,
                 str(ds.attrs["fuente"]))
 
 
+# Productos diarios de satelite: una pasada no cubre toda la Peninsula y el
+# fichero de un dia trae agujeros. Medido en la ingesta (src/ingesta/clms.py,
+# `rellenar_temporal`): sin rellenar, SWI_001 se queda en el 46-73 % de las
+# celdas de España y LST en el 94 %; el cubo publicado esta al 99 %.
+CON_HUECOS_DE_PASADA = ("SWI_001", "SWI_020", "LST")
+
+
+def leer_con_relleno(raiz, variable: str, dia, y_s=None, y_e=None, x_s=None, x_e=None,
+                     maximo_dias: int | None = None):
+    """`(valores, fecha, fuente)` del ultimo item en o antes de `dia`, o None si no hay.
+
+    Para SWI y LST, los huecos de ese item se tapan celda a celda con el dato
+    valido mas reciente de los `maximo_dias` anteriores (los 10 de
+    `MAXIMO_DIAS_DE_RELLENO` de la ingesta). Es la mitad de `rellenar_temporal`:
+    aquella mira a los dos lados porque construye un mes cerrado; una consulta
+    en vivo solo puede mirar hacia atras. Sin esto, la mitad de las celdas de
+    un SWI_001 diario llegarian al modelo como hueco, y el hueco se rellena con
+    0 en unidades crudas: suelo completamente seco.
+
+    NDVI y LAI no se rellenan: el cubo tampoco lo hace (a LAI le falta el 15 %
+    y por eso es `nan_neutral`). El FWI de CEMS no tiene huecos de pasada.
+
+    `fecha` es la del item mas reciente, que es como fecha el cubo un valor
+    rellenado. Nunca se lee un item posterior a `dia`.
+    """
+    if maximo_dias is None:
+        from src.ingesta.clms import MAXIMO_DIAS_DE_RELLENO
+        maximo_dias = MAXIMO_DIAS_DE_RELLENO
+
+    fechas = fechas_disponibles(raiz, variable)
+    i = bisect.bisect_right(fechas, _como_fecha(dia))
+    if i == 0:
+        return None
+    fecha = fechas[i - 1]
+    valores, fuente = leer_item(raiz, variable, fecha, y_s, y_e, x_s, x_e)
+
+    if variable in CON_HUECOS_DE_PASADA:
+        limite = fecha - datetime.timedelta(days=maximo_dias)
+        for anterior in reversed(fechas[:i - 1]):
+            if anterior < limite or not np.isnan(valores).any():
+                break
+            previo, _ = leer_item(raiz, variable, anterior, y_s, y_e, x_s, x_e)
+            valores = np.where(np.isnan(valores), previo, valores)
+    return valores, fecha, fuente
+
+
 def tamanyo_total(raiz) -> int:
     """Bytes que ocupa el recorte entero, parciales y temporales incluidos."""
     raiz = Path(raiz)
