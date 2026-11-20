@@ -171,12 +171,12 @@ Conviene señalar un dato que suele pasarse por alto: el AUPRC de \textbf{prueba
 
 \subsubsection*{Dónde gana el modelo tabular}
 
-La Tabla~\ref{tab:ignicion_lb} dice que el XGBoost por parche supera a la ConvLSTM en $0{,}107$ de AUPRC, pero no dice \emph{dónde}. La distinción importa: si su ventaja procediera de acertar mejor en las comarcas que más ejemplos aportan —Galicia y Asturias concentran el $16{,}5\,\%$ de los positivos de prueba— sería una ventaja de muestreo y no de modelo. La Figura~\ref{fig:mapa_ignicion} sitúa las predicciones de los dos modelos sobre los mismos 13\,059 parches.
+La Tabla~\ref{tab:ignicion_lb} dice que el XGBoost por parche supera a la ConvLSTM en $0{,}160$ de AUPRC, pero no dice \emph{dónde}. La distinción importa: si su ventaja procediera de acertar mejor en las comarcas que más ejemplos aportan —Galicia y Asturias concentran el $16{,}5\,\%$ de los positivos de prueba— sería una ventaja de muestreo y no de modelo. La Figura~\ref{fig:mapa_ignicion} sitúa las predicciones de los dos modelos sobre los mismos 13\,059 parches.
 
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.98\textwidth]{figuras/mapa_ignicion.pdf}
-    \caption{Predicciones de ignición de los dos modelos sobre el conjunto de prueba, cada uno a su umbral elegido en validación. Las dos capas son los mismos parches en el mismo orden. El contraste visible es el de la precisión: la ConvLSTM reparte casi el doble de falsas alarmas (1\,952 frente a 1\,041) sobre el mismo territorio.}
+    \caption{Predicciones de ignición de los dos modelos sobre el conjunto de prueba, cada uno a su umbral elegido en validación. Las dos capas son los mismos parches en el mismo orden. El contraste visible es el de la precisión: la ConvLSTM reparte más del triple de falsas alarmas (1\,952 frente a 600) sobre el mismo territorio.}
     \label{fig:mapa_ignicion}
 \end{figure}
 
@@ -191,19 +191,19 @@ El desglose por bandas de latitud —no por comunidades autónomas, para no depe
     \cline{3-6}
     \textbf{Banda} & \textbf{\% pos.} & \textbf{XGB} & \textbf{ConvLSTM} & \textbf{XGB} & \textbf{ConvLSTM} \\
     \hline
-    Noroeste (Galicia y Asturias) & 16,5 & \textbf{0,981} & 0,939 & \textbf{0,791} & 0,740 \\
-    Resto del norte ($>41^\circ$)  & 31,4 & \textbf{0,838} & 0,812 & \textbf{0,822} & 0,683 \\
-    Centro ($38{,}5^\circ$--$41^\circ$) & 30,4 & \textbf{0,586} & 0,476 & \textbf{0,693} & 0,471 \\
-    Sur ($<38{,}5^\circ$)          & 21,6 & \textbf{0,703} & 0,616 & \textbf{0,716} & 0,542 \\
+    Noroeste (Galicia y Asturias) & 16,5 & \textbf{0,988} & 0,939 & \textbf{0,835} & 0,740 \\
+    Resto del norte ($>41^\circ$)  & 31,4 & \textbf{0,838} & 0,812 & \textbf{0,870} & 0,683 \\
+    Centro ($38{,}5^\circ$--$41^\circ$) & 30,4 & \textbf{0,623} & 0,476 & \textbf{0,827} & 0,471 \\
+    Sur ($<38{,}5^\circ$)          & 21,6 & \textbf{0,747} & 0,616 & \textbf{0,859} & 0,542 \\
     \hline
     \end{tabular}
-    \caption{Exhaustividad y precisión de los dos modelos por banda de latitud, al umbral de cada uno. El XGBoost gana en las ocho celdas.}
+    \caption{Exhaustividad y precisión de los dos modelos por banda de latitud, al umbral de cada uno. XGBoost ajustado con el conjunto de entrenamiento completo. El XGBoost gana en las ocho celdas.}
     \label{tab:ignicion_zonas}
 \end{table}
 
-\textbf{La ventaja no es de muestreo.} El XGBoost gana en las ocho celdas de la tabla, y su margen \emph{mayor} no está donde hay más ejemplos sino en el Centro, la banda con peor rendimiento para los dos modelos: allí aventaja a la red en $0{,}110$ de exhaustividad y en $0{,}222$ de precisión. En el noroeste, donde el muestreo es más denso, el margen es el más estrecho de las cuatro bandas ($0{,}042$ y $0{,}051$). El patrón es el contrario del que produciría un artefacto de muestreo.
+\textbf{La ventaja no es de muestreo.} El XGBoost gana en las ocho celdas de la tabla, y su margen \emph{mayor} no está donde hay más ejemplos sino en el Centro, la banda con peor rendimiento para los dos modelos: allí aventaja a la red en $0{,}147$ de exhaustividad y en $0{,}356$ de precisión. En el noroeste, donde el muestreo es más denso, el margen está entre los más estrechos de las cuatro bandas ($0{,}049$ y $0{,}095$). El patrón es el contrario del que produciría un artefacto de muestreo.
 
-El grueso de la diferencia está en las \textbf{falsas alarmas}: la ConvLSTM marca 1\,952 celdas sin incendio frente a las 1\,041 del XGBoost, casi el doble, y pierde además más incendios (1\,357 frente a 1\,064). No hay compensación entre los dos tipos de error; la red es peor en ambos.
+El grueso de la diferencia está en las \textbf{falsas alarmas}: la ConvLSTM marca 1\,952 celdas sin incendio frente a las 600 del XGBoost, más del triple, y pierde además más incendios (1\,357 frente a 969). No hay compensación entre los dos tipos de error; la red es peor en ambos.
 
 \subsection{Ignición: precisión a prevalencia de despliegue}
 \label{subsec:res_prevalencia}
