@@ -1,6 +1,8 @@
 # Los negativos de ignición salen de 5.507 píxeles fijos
 
-Fecha: 20-11-2026. Estado: medido y reproducible; **pendiente de que Erick decida cómo se corrige.**
+Fecha: 20-11-2026, con el reentrenamiento de la ConvLSTM añadido el 21-11. Estado: medido y
+reproducible. Decisión (20-11, comunicada por la sesión iberfire-6c): Erick quiere negativos
+variados, es decir, la opción C; la prepara esa sesión.
 
 ## Qué pasa
 
@@ -96,10 +98,13 @@ sobre cuándo ni por qué arde.
   ConvLSTM supera a XGBoost.
 - **Se puede:** el patrón «el espacio aporta y los días previos no» se mantiene con
   píxeles disjuntos (parche 0,759; tres días 0,712; un día 0,702).
-- **No se puede:** dar una cifra corregida de las redes. Las cifras publicadas de
-  ConvLSTM (0,744), CNN (0,732) y LSTM (0,719 ± 0,026) también se midieron contra
-  negativos en píxeles vistos, así que son una cota superior. Corregirlas exige
-  reentrenar.
+- **Se puede, con cautela:** dar una cifra de la ConvLSTM con píxeles disjuntos. Está
+  reentrenada en un pliegue (sección siguiente): 0,760 de AUPRC en test, frente a 0,782
+  de XGBoost parche en ese mismo pliegue. Es un pliegue, una semilla y un entrenamiento
+  que el disco cortó en la quinta época.
+- **No se puede:** dar una cifra corregida de la CNN ni de la LSTM. Las publicadas
+  (0,732 y 0,719 ± 0,026) se midieron contra negativos en píxeles vistos, así que son
+  una cota superior. Corregirlas exige reentrenar.
 - **No se puede:** leer el apilado de XGBoost con la ConvLSTM como «la red no aporta».
   Se midió en test, donde todos los negativos están en píxeles vistos y XGBoost
   juega con ventaja.
@@ -107,6 +112,57 @@ sobre cuándo ni por qué arde.
 Límites de la evaluación con píxeles disjuntos: los negativos siguen siendo los mismos
 ~5.500 lugares, cada uno repetido en muchos días; y el 29 % de los positivos de test
 está en un píxel que ya ardió en train, que es recurrencia real y no se ha tocado.
+
+## La ConvLSTM con píxeles disjuntos (opción B, 21-11-2026)
+
+Se reentrenó la ConvLSTM de ignición sin los 11.845 negativos de train del pliegue 0
+(82.520 muestras), con los hiperparámetros de la entregada (lote 16, semilla 42), y se
+evaluó en val y test contra los negativos de ese pliegue, que están en píxeles que no ha
+visto. Son las mismas muestras con las que se evalúan las líneas base en ese pliegue.
+
+| Pliegue 0, píxeles disjuntos | AUPRC val | AUPRC test | AUROC test | F1 test |
+|---|---|---|---|---|
+| ConvLSTM | **0,711** | 0,760 | 0,830 | 0,662 |
+| XGBoost parche | 0,665 | **0,782** | 0,845 | 0,692 |
+| XGBoost central | 0,593 | 0,741 | 0,828 | 0,644 |
+| Random Forest | 0,596 | 0,740 | 0,825 | 0,644 |
+| Regresión logística | 0,522 | 0,615 | 0,760 | 0,615 |
+
+Val: 4.693 muestras (1.576 positivas). Test: 2.465 (852 positivas).
+
+Lo que dice:
+
+- La distancia entre el mejor árbol y la red, que publicada era de 0,16 de AUPRC (0,904
+  frente a 0,744), queda en **0,02** en test, y en validación la red va 0,05 por delante.
+  La desviación de XGBoost parche entre los cinco pliegues es 0,021: con un pliegue, la
+  diferencia de test no distingue a uno de otro.
+- La ConvLSTM se queda por encima de XGBoost central, Random Forest y la logística, que
+  no ven el vecindario.
+- Con el umbral de validación, la red es más conservadora que XGBoost parche: menos
+  falsos positivos (tasa 0,166 frente a 0,268) y menos recall (0,649 frente a 0,798).
+
+Lo que no dice, y por qué:
+
+- **Es un entrenamiento cortado.** El disco externo dejó de encontrar ficheros en la
+  quinta época (826 parches ilegibles, a las 00:12 del 21-11) y el guion cerró desde el
+  parcial, como estaba previsto. Hubo cuatro épocas completas de 15 previstas; la
+  elegida es la tercera (AUPRC de validación 0,668, 0,683, **0,711**, 0,686). La curva
+  no estaba agotada: es una cota inferior de lo que da la red con este protocolo.
+- **Un pliegue y una semilla.** La entregada tampoco tiene más de una semilla.
+- **No hay intervalo de la diferencia.** Haría falta guardar las predicciones por
+  muestra de los dos modelos en el pliegue; `ignicion_pixeles_disjuntos.py` no las
+  guarda.
+- **No es comparable con el 0,744 publicado de la ConvLSTM:** aquel es sobre el test
+  entero (13.059 muestras) y con el modelo entrenado con todos los negativos.
+
+Ficheros: `outputs/val_results_convlstm_pxd0.json`, `outputs/test_results_convlstm_pxd0.json`
+e `outputs/ignition_metrics_v2_pxd0.json` (dice `interrumpida: true`). El modelo,
+`modelos_ablaciones/ignition_convlstm_v2_pxd0.pth` en el disco externo. Guion:
+`scripts/exploracion/correr_convlstm_pixeles_disjuntos.sh`.
+
+Con la opción C (negativos regenerados) esta medida deja de hacer falta, pero queda como
+la cifra «antes» y como comprobación: si con negativos variados la red y XGBoost parche
+vuelven a separarse 0,16, algo sigue filtrándose.
 
 ## Cómo se corrige (decisión de Erick)
 

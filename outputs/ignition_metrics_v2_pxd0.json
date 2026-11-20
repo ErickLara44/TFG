@@ -1,0 +1,32 @@
+{
+  "historial": {
+    "train_loss": [
+      0.6322496058822071,
+      0.5683942082832321,
+      0.5360404839806023
+    ],
+    "val_loss": [
+      0.6928176473395354,
+      0.7311717296133236,
+      0.6777031494646656
+    ],
+    "auprc": [
+      0.6681821002078525,
+      0.6829975656081047,
+      0.7112771096238948
+    ],
+    "lr": [
+      0.0009890738003669028,
+      0.0009567727288213003,
+      0.0009045084971874737
+    ]
+  },
+  "umbral": 0.46104931831359863,
+  "auprc": 0.7112771096238948,
+  "f1_val": 0.6391629297453909,
+  "epoca_elegida": 2,
+  "interrumpida": true,
+  "epocas_completadas": 3,
+  "epocas_previstas": 15,
+  "parcial_de_origen": "/Volumes/Erick /fireeye/data/modelos_ablaciones/ignition_convlstm_v2_pxd0_parcial.pth"
+}
