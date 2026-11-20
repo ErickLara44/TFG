@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A2 — Ignicion: los SIETE modelos en seis metricas.
+"""A2 — Ignicion: los NUEVE modelos en seis metricas.
 
 Historia de esta figura, que es la del capitulo. La primera version mostraba una
 barra por modelo (solo el AUPRC) con tres modelos. La segunda paso a small
@@ -7,6 +7,13 @@ multiples de seis metricas, porque una barra ocultaba que la ConvLSTM perdia en
 sensibilidad. Esta tercera anyade los cuatro modelos tabulares, y con ellos la
 conclusion cambia de signo: la ConvLSTM ya no gana en cinco de seis metricas,
 pierde en todas menos una frente a XGBoost sobre el parche.
+
+Cuarta version (20-11-2026): entran la CNN y la LSTM (Task 13 del plan de
+ablaciones), y las lineas base pasan a `baselines_ignicion_completo.json`. Las
+anteriores se ajustaron con 20.000 de las 94.365 muestras de train
+(`--limite_train`), mientras que las redes usaban todas; la comparacion no era
+justa y favorecia a las redes. Las tres redes se leen de
+`ablaciones_ignicion.json`, que da la media entre semillas (3 en la LSTM).
 
 Las filas van ordenadas por AUPRC creciente, no con el modelo propuesto arriba.
 Ordenar por merito es la unica forma de que la figura no discuta con su tabla.
@@ -19,8 +26,9 @@ import matplotlib.pyplot as plt
 from _estilo import (ACENTO, ANCHO, MUTED, OUTPUTS, TINTA, TINTA_2,
                      aplicar_estilo, coma, guardar, leer)
 
-LB = OUTPUTS / "baselines_ignicion.json"
-MODELO = OUTPUTS / "test_results_v2.json"
+LB = OUTPUTS / "baselines_ignicion_completo.json"
+ABL = OUTPUTS / "ablaciones_ignicion.json"
+MODELO = OUTPUTS / "test_results_v2.json"  # solo para n y la prevalencia
 
 METRICAS = [
     ("auprc",     "AUPRC",         True,  "área bajo precisión-sensibilidad"),
@@ -34,23 +42,32 @@ METRICAS = [
     ("fpr",       "Tasa de falsos positivos", False, "menor es mejor"),
 ]
 
-# (etiqueta, clave en baselines_ignicion.json o None para el modelo propuesto)
+# (etiqueta, clave) -- la clave es de baselines_ignicion_completo.json, o
+# ("red", arq) para una red de ablaciones_ignicion.json.
 # Orden: AUPRC creciente. Se fija a mano y se COMPRUEBA al dibujar, para que un
 # cambio en los numeros no deje la figura ordenada por un criterio caducado.
 MODELOS = [
     ("Umbral sobre FWI",      "fwi_solo"),
     ("Logística · 37 var.",   "logistica_pixel_central"),
-    ("ConvLSTM",              None),
-    ("Random Forest · 37",    "random_forest_central"),
+    ("LSTM (3 semillas)",     ("red", "lstm")),
+    ("CNN",                   ("red", "cnn")),
+    ("ConvLSTM",              ("red", "convlstm")),
     ("XGBoost · 111",         "xgboost_temporal"),
     ("XGBoost · 37",          "xgboost_central"),
+    ("Random Forest · 37",    "random_forest_central"),
     ("XGBoost · 444",         "xgboost_parche"),
 ]
 N = len(MODELOS)
 
 
+def es_red(clave_modelo):
+    return isinstance(clave_modelo, tuple)
+
+
 def valor(clave_modelo, metrica):
-    return leer(MODELO, metrica) if clave_modelo is None else leer(LB, clave_modelo, metrica)
+    if es_red(clave_modelo):
+        return leer(ABL, clave_modelo[1], metrica, "media")
+    return leer(LB, clave_modelo, metrica)
 
 
 def main() -> None:
@@ -65,7 +82,7 @@ def main() -> None:
         )
 
     prevalencia = leer(MODELO, "prevalencia_del_conjunto")
-    idx_modelo = [c for _, c in MODELOS].index(None)
+    redes = {i for i, (_, c) in enumerate(MODELOS) if es_red(c)}
 
     fig, axes = plt.subplots(2, 3, figsize=(ANCHO, 6.1))
     fig.subplots_adjust(hspace=0.30, wspace=0.10, left=0.215, right=0.99,
@@ -77,7 +94,7 @@ def main() -> None:
         mejor = (max(range(N), key=lambda i: valores[i]) if mayor_mejor
                  else min(range(N), key=lambda i: valores[i]))
 
-        colores = [ACENTO if i == idx_modelo else MUTED for i in range(N)]
+        colores = [ACENTO if i in redes else MUTED for i in range(N)]
         barras = ax.barh(range(N), valores, height=0.66, color=colores,
                          zorder=3, linewidth=0)
 
@@ -103,7 +120,7 @@ def main() -> None:
         ax.set_yticklabels([n for n, _ in MODELOS] if idx % 3 == 0 else [],
                            fontsize=7.6)
         for i, t in enumerate(ax.get_yticklabels()):
-            if i == idx_modelo:
+            if i in redes:
                 t.set_color(ACENTO)
                 t.set_fontweight("bold")
         ax.set_xticks([0, 0.5, 1])
@@ -112,17 +129,17 @@ def main() -> None:
         ax.grid(True, axis="x", zorder=0)
         ax.set_axisbelow(True)
 
-    fig.suptitle("Cuatro modelos tabulares superan a la ConvLSTM en ignición",
+    fig.suptitle("Los cuatro modelos de árboles superan a las tres redes en ignición",
                  x=0.012, y=0.995, ha="left", fontsize=10.5, color=TINTA)
     fig.text(0.012, 0.955,
              "Conjunto de prueba de ignición, n = "
              f"{leer(MODELO, 'n'):,}".replace(",", ".") +
-             f" · prevalencia {coma(prevalencia, 4)}. Mismos parches, mismos "
-             "negativos y mismo protocolo de umbral en todas las filas.",
+             f" · prevalencia {coma(prevalencia, 4)}. Todas las filas con el train "
+             "completo (94.365 parches) y el mismo protocolo de umbral.",
              fontsize=7.4, color=MUTED, ha="left", va="top")
     fig.text(0.012, 0.923,
-             "En negrita, el mejor de cada métrica; en azul, el modelo propuesto. "
-             "Filas ordenadas por AUPRC creciente; «37/111/444» es el número de variables.",
+             "En negrita, el mejor de cada métrica; en azul, las redes. "
+             "Filas por AUPRC creciente; «37/111/444» = número de variables.",
              fontsize=7.4, color=MUTED, ha="left", va="top")
 
     guardar(fig, "a2_auprc_ignicion", f"{LB.name} + {MODELO.name}")
