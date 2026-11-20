@@ -103,6 +103,45 @@ function esNumero(valor: unknown): valor is number {
     return typeof valor === "number" && Number.isFinite(valor);
 }
 
+const VERTICES_CELDA = 5;
+
+function esTexto(valor: unknown): valor is string {
+    return typeof valor === "string";
+}
+
+function esNumeroONull(valor: unknown): boolean {
+    return valor === null || esNumero(valor);
+}
+
+/** Una lectura entera: todos los campos de `Variable`, con su tipo y su nulabilidad. */
+function esVariable(dato: unknown): boolean {
+    if (typeof dato !== "object" || dato === null) return false;
+    const v = dato as Record<string, unknown>;
+    return (
+        esTexto(v.clave) &&
+        esTexto(v.etiqueta) &&
+        esNumeroONull(v.valor) &&
+        esTexto(v.unidad) &&
+        esNumero(v.decimales) &&
+        esTexto(v.grupo) &&
+        esTexto(v.fuente) &&
+        (v.fecha_dato === null || esTexto(v.fecha_dato)) &&
+        esNumeroONull(v.antiguedad_dias) &&
+        typeof v.respaldo === "boolean"
+    );
+}
+
+/** Un anillo cerrado de 5 pares `[lat, lon]`. */
+function esAnilloDeCelda(bordes: unknown): boolean {
+    return (
+        Array.isArray(bordes) &&
+        bordes.length === VERTICES_CELDA &&
+        bordes.every(
+            (par) => Array.isArray(par) && par.length === 2 && esNumero(par[0]) && esNumero(par[1]),
+        )
+    );
+}
+
 /**
  * ¿Es esto una respuesta de ignición entera?
  *
@@ -127,8 +166,9 @@ function esIgnicion(d: Record<string, unknown>): boolean {
         (d.ruta === "cubo" || d.ruta === "en vivo") &&
         typeof celda === "object" &&
         celda !== null &&
-        Array.isArray(celda.bordes) &&
-        Array.isArray(d.variables)
+        esAnilloDeCelda(celda.bordes) &&
+        Array.isArray(d.variables) &&
+        d.variables.every(esVariable)
     );
 }
 

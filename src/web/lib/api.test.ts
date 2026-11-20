@@ -15,7 +15,10 @@ const RESPUESTA = {
     fecha_objetivo: "2024-08-15",
     ultimo_dia_ventana: "2024-08-14",
     ruta: "cubo",
-    celda: { fil: 456, col: 361, bordes: [[40.25229, -5.144188]] },
+    celda: { fil: 456, col: 361, bordes: [
+        [40.25229, -5.144188], [40.261137, -5.14632], [40.262935, -5.134788],
+        [40.254088, -5.132656], [40.25229, -5.144188],
+    ] },
     variables: [
         {
             clave: "temperatura", etiqueta: "temperatura", valor: 34.2, unidad: "°C",
@@ -24,6 +27,13 @@ const RESPUESTA = {
         },
     ],
 };
+
+const LECTURA = RESPUESTA.variables[0];
+
+function sin(lectura: Record<string, unknown>, campo: string) {
+    const { [campo]: _quitado, ...resto } = lectura;
+    return resto;
+}
 
 function respondeCon(cuerpo: unknown, status = 200) {
     vi.stubGlobal(
@@ -93,6 +103,16 @@ describe("consultarIgnicion", () => {
         ["sin variables", { variables: undefined }],
         ["sin celda", { celda: null }],
         ["con una ruta desconocida", { ruta: "otra" }],
+        ["con una lectura vacia", { variables: [{}] }],
+        ["con una lectura sin fecha_dato", { variables: [sin(LECTURA, "fecha_dato")] }],
+        ["con una lectura cuyo valor es texto", { variables: [{ ...LECTURA, valor: "34,2" }] }],
+        ["con una lectura sin respaldo", { variables: [sin(LECTURA, "respaldo")] }],
+        ["con una antiguedad que es texto", { variables: [{ ...LECTURA, antiguedad_dias: "0" }] }],
+        ["con una lectura que es null", { variables: [null] }],
+        ["con bordes vacios", { celda: { fil: 1, col: 1, bordes: [] } }],
+        ["con bordes de otro tamaño", { celda: { fil: 1, col: 1, bordes: RESPUESTA.celda.bordes.slice(0, 4) } }],
+        ["con un vertice que no es un par", { celda: { fil: 1, col: 1, bordes: [...RESPUESTA.celda.bordes.slice(0, 4), [40.2]] } }],
+        ["con un vertice no numerico", { celda: { fil: 1, col: 1, bordes: [...RESPUESTA.celda.bordes.slice(0, 4), [40.2, "x"]] } }],
     ])("rechaza una respuesta 200 %s", async (_caso, cambio) => {
         // Un 200 con el cuerpo a medias no puede convertirse en "undefined"
         // en pantalla, ni en una escala sin cortes.
@@ -100,6 +120,15 @@ describe("consultarIgnicion", () => {
         const r = await consultarIgnicion(40.25, -5.14, "2024-08-15");
         expect(r.ok).toBe(false);
         if (!r.ok) expect(r.aviso).toContain("incompleta");
+    });
+
+    it("una lectura completa con valor null y estatica SIGUE pasando", async () => {
+        // Un hueco en el dato y una estatica sin fecha son lecturas validas.
+        const hueco = { ...LECTURA, valor: null };
+        const estatica = { ...LECTURA, fecha_dato: null, antiguedad_dias: null };
+        respondeCon({ ...RESPUESTA, variables: [hueco, estatica] });
+        const r = await consultarIgnicion(40.25, -5.14, "2024-08-15");
+        expect(r.ok).toBe(true);
     });
 
     it("rechaza un cuerpo null sin lanzar excepcion", async () => {
