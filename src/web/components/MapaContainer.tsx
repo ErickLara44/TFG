@@ -7,7 +7,9 @@ import "leaflet/dist/leaflet.css";
 import { consultarFocos, type Foco } from "@/lib/api";
 import { bordesCelda, pasoParaZoom } from "@/lib/laea";
 import { numero } from "@/lib/formato";
+import { cargarIncendios, type Incendio, type Incendios } from "@/lib/incendios";
 import FocosActivos from "./FocosActivos";
+import IncendiosRegistrados from "./IncendiosRegistrados";
 import MallaLAEA from "./MallaLAEA";
 
 /**
@@ -36,6 +38,8 @@ const LIMITES: [[number, number], [number, number]] = [
 interface MapaProps {
     punto: { lat: number; lon: number } | null;
     onPunto: (lat: number, lon: number) => void;
+    /** Click sobre un incendio registrado: se consulta su celda y su fecha de inicio. */
+    onIncendio: (incendio: Incendio) => void;
 }
 
 function Clicks({ onPunto }: { onPunto: (lat: number, lon: number) => void }) {
@@ -67,7 +71,7 @@ function Zoom({ onZoom }: { onZoom: (zoom: number) => void }) {
     return null;
 }
 
-export default function MapaContainer({ punto, onPunto }: MapaProps) {
+export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps) {
     // La celda se dibuja con lib/laea, sin esperar a la API: aparece al
     // pinchar y es, por construccion, la casilla que evalua el modelo.
     const celda = punto ? bordesCelda(punto.lat, punto.lon) : null;
@@ -98,6 +102,25 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
         };
     }, [verFocos]);
 
+    const [verIncendios, setVerIncendios] = useState(false);
+    const [incendios, setIncendios] = useState<Incendios | null>(null);
+    const [avisoIncendios, setAvisoIncendios] = useState<string | null>(null);
+
+    // Apagada por defecto. El fichero (0,4 MB) se pide la primera vez que se
+    // enciende y se queda en memoria.
+    useEffect(() => {
+        if (!verIncendios || incendios) return;
+        let vigente = true;
+        void cargarIncendios().then((r) => {
+            if (!vigente) return;
+            if (r.ok) setIncendios(r.datos);
+            else setAvisoIncendios(r.aviso);
+        });
+        return () => {
+            vigente = false;
+        };
+    }, [verIncendios, incendios]);
+
     return (
         <div className="mapa">
             <MapContainer
@@ -119,6 +142,9 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
                 <Zoom onZoom={setZoom} />
                 <MallaLAEA visible={malla} />
                 {verFocos && <FocosActivos focos={focos} />}
+                {verIncendios && incendios && (
+                    <IncendiosRegistrados incendios={incendios} onIncendio={onIncendio} />
+                )}
 
                 {celda && (
                     <Polygon
@@ -149,6 +175,15 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
                     onClick={() => setVerFocos((v) => !v)}
                 >
                     {verFocos && rotuloFocos ? rotuloFocos : "anomalías térmicas 24 h"}
+                </button>
+                <button
+                    className="conmutador"
+                    aria-pressed={verIncendios}
+                    onClick={() => setVerIncendios((v) => !v)}
+                >
+                    {verIncendios && avisoIncendios
+                        ? avisoIncendios
+                        : "incendios registrados 2023-2024"}
                 </button>
             </div>
         </div>

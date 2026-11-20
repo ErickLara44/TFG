@@ -73,7 +73,16 @@ export default function Tablero() {
                 aviso={aviso}
                 consultando={consultando}
             />
-            <MapaContainer punto={punto} onPunto={(lat, lon) => void consultar(lat, lon, fecha)} />
+            <MapaContainer
+                punto={punto}
+                onPunto={(lat, lon) => void consultar(lat, lon, fecha)}
+                onIncendio={(incendio) => {
+                    // La fecha de inicio pasa al selector, y se consulta con
+                    // ella: la ventana acaba la vispera del incendio.
+                    setFecha(incendio.inicio);
+                    void consultar(incendio.lat, incendio.lon, incendio.inicio);
+                }}
+            />
         </main>
     );
 }

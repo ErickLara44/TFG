@@ -370,6 +370,31 @@ body {
     fill: var(--hueso);
 }
 
+/* Incendios registrados (EFFIS). Sin croma: lo observado no compite con lo
+   predicho. El cursor avisa de que esta capa si se pincha. */
+.incendio {
+    stroke: var(--hueso);
+    fill: var(--hueso);
+    cursor: pointer;
+}
+
+/* El rotulo que sigue al raton sobre un incendio, con la voz del collar. */
+.leaflet-tooltip.rotulo-mapa {
+    padding: 3px 7px;
+    font-family: var(--font-archivo), system-ui, sans-serif;
+    font-stretch: 75%;
+    font-size: 11px;
+    color: var(--hueso);
+    background: var(--monte-hondo);
+    border: 1px solid var(--linea);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.leaflet-tooltip.rotulo-mapa::before {
+    display: none;
+}
+
 /* El margen de la hoja: proyeccion, paso de la rejilla y capas conmutables. */
 .margen-mapa {
     position: absolute;
