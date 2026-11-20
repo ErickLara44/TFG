@@ -1,5 +1,5 @@
 import type { Variable } from "./api";
-import { fecha } from "./formato";
+import { fecha, numero } from "./formato";
 
 /**
  * A partir de cuántos días se resalta la antigüedad de un dato.
@@ -32,4 +32,25 @@ export function procedencia(variable: Variable): Procedencia {
     const dias = variable.antiguedad_dias;
     if (dias <= UMBRAL_ANTIGUEDAD_DIAS) return { texto: base, antigua: false };
     return { texto: `${base} · ${dias} días antes`, antigua: true };
+}
+
+/**
+ * El resumen de antigüedad que va junto a la cifra, o `null` si no hay nada
+ * que resumir.
+ *
+ * La hoja resalta cada lectura vieja, pero al final, bajo el pliegue; este
+ * resumen hace que se vea sin buscarla. Cuenta con la MISMA `procedencia()`
+ * que resalta en la hoja, así que los dos sitios no pueden discrepar.
+ */
+export function resumenAntiguedad(variables: Variable[]): string | null {
+    const dias = variables
+        .filter((variable) => procedencia(variable).antigua)
+        .map((variable) => variable.antiguedad_dias as number);
+    if (dias.length === 0) return null;
+    const total = `${numero(dias.length, 0)} de ${numero(variables.length, 0)} lecturas`;
+    const umbral = `más de ${numero(UMBRAL_ANTIGUEDAD_DIAS, 0)} días`;
+    const maximo = numero(Math.max(...dias), 0);
+    return dias.length === 1
+        ? `${total} tiene ${umbral} (${maximo}): ver abajo`
+        : `${total} tienen ${umbral} (hasta ${maximo}): ver abajo`;
 }

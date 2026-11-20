@@ -1,5 +1,6 @@
 import type { Ignicion } from "@/lib/api";
 import { fecha as fechaLegible } from "@/lib/formato";
+import { resumenAntiguedad } from "@/lib/procedencia";
 import Aviso from "./Aviso";
 import Consulta from "./Consulta";
 import EscalaRiesgo from "./EscalaRiesgo";
@@ -28,6 +29,7 @@ interface CollarProps {
  */
 export default function Collar(props: CollarProps) {
     const { ignicion } = props;
+    const antiguedad = ignicion ? resumenAntiguedad(ignicion.variables) : null;
 
     return (
         <aside className="collar">
@@ -65,6 +67,11 @@ export default function Collar(props: CollarProps) {
                         {ignicion.ruta === "cubo" ? "datos del cubo" : "datos en vivo"} · ventana
                         hasta el {fechaLegible(ignicion.ultimo_dia_ventana)}
                     </p>
+                    {/* «datos en vivo» no puede leerse sin que se vea, junto a
+                        la cifra, que parte de las lecturas tienen meses. */}
+                    {antiguedad && (
+                        <p className="procedencia procedencia-antigua antiguedad">{antiguedad}</p>
+                    )}
                     <hr className="filete" />
                     <HojaCondiciones variables={ignicion.variables} />
                 </>

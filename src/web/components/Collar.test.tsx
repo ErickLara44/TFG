@@ -68,6 +68,54 @@ describe("Collar", () => {
         expect(container.querySelector(".ruta")?.textContent).toContain("datos en vivo");
     });
 
+    // La hoja resalta cada lectura vieja, pero al final, bajo el pliegue. La
+    // cifra no puede leerse como «datos en vivo» sin que se vea, junto a ella,
+    // que parte de lo que la produjo tiene meses.
+    it("en vivo con lecturas antiguas, lo dice bajo la ruta con sus cifras", () => {
+        const vieja = (clave: string, dias: number) => ({
+            ...IGNICION.variables[0],
+            clave, etiqueta: clave, grupo: "satélite e índices", fuente: "IberFire",
+            fecha_dato: "2024-12-31", antiguedad_dias: dias, respaldo: true,
+        });
+        const variables = [
+            IGNICION.variables[0],
+            { ...IGNICION.variables[0], clave: "ndvi", grupo: "satélite e índices", fuente: "CLMS", fecha_dato: "2026-09-01", antiguedad_dias: 79 },
+            vieja("fwi", 688),
+            vieja("lst", 688),
+            // En el umbral no cuenta: diez días es la cadencia de NDVI y LAI.
+            { ...IGNICION.variables[0], clave: "lai", grupo: "satélite e índices", fuente: "CLMS", fecha_dato: "2026-11-09", antiguedad_dias: 10 },
+            // Una estática no tiene fecha y no es antigua.
+            { ...IGNICION.variables[0], clave: "pendiente", grupo: "terreno", fuente: "IberFire", fecha_dato: null, antiguedad_dias: null },
+        ];
+        const { container } = render(
+            <Collar {...BASE} ignicion={{ ...IGNICION, ruta: "en vivo", variables }} />,
+        );
+        const linea = container.querySelector(".ruta + .antiguedad");
+        expect(linea?.textContent).toBe("3 de 6 lecturas tienen más de 10 días (hasta 688): ver abajo");
+        expect(linea?.classList.contains("procedencia-antigua")).toBe(true);
+    });
+
+    it("con una sola lectura antigua, la frase va en singular", () => {
+        const variables = [
+            IGNICION.variables[0],
+            { ...IGNICION.variables[0], clave: "ndvi", grupo: "satélite e índices", fuente: "CLMS", fecha_dato: "2026-09-01", antiguedad_dias: 79 },
+        ];
+        const { container } = render(
+            <Collar {...BASE} ignicion={{ ...IGNICION, ruta: "en vivo", variables }} />,
+        );
+        expect(container.querySelector(".antiguedad")?.textContent).toBe(
+            "1 de 2 lecturas tiene más de 10 días (79): ver abajo",
+        );
+    });
+
+    it("sin lecturas antiguas no hay línea de antigüedad", () => {
+        const { container } = render(
+            <Collar {...BASE} ignicion={{ ...IGNICION, ruta: "en vivo" }} />,
+        );
+        expect(container.querySelector(".ruta")).not.toBeNull();
+        expect(container.querySelector(".antiguedad")).toBeNull();
+    });
+
     it("mientras consulta lo dice, y no enseña una cifra vieja", () => {
         const { container } = render(<Collar {...BASE} consultando />);
         expect(container.textContent).toContain("consultando el modelo");
