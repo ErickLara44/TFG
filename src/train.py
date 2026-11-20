@@ -233,6 +233,34 @@ def indices_existentes(split_dir, verbose=True):
     return sorted(idx)
 
 
+def indices_del_pliegue(idx, split: str, ruta_npz, k: int):
+    """Protocolo de pixeles disjuntos: que parches entran en este split.
+
+    Los negativos del conjunto salen de un numero corto de pixeles fijos que se
+    repiten en train, val y test (docs/diagnostico_negativos_ignicion.md), y un
+    modelo puede acertar memorizandolos. Con este protocolo:
+
+      train  entra todo MENOS los negativos de los pixeles del pliegue k
+      val    entran SOLO las filas del pliegue k
+
+    asi el modelo se elige contra negativos de pixeles que no ha visto. El fichero
+    lo escribe scripts/exploracion/exportar_pliegues_de_pixel.py con la misma
+    asignacion que usan las lineas base, que es lo que las hace comparables.
+    """
+    with np.load(ruta_npz) as z:
+        de_parche = {int(p): (int(f), bool(pos)) for p, f, pos in
+                     zip(z[f"{split}_parche"], z[f"{split}_pliegue"], z[f"{split}_y"])}
+    sin_pliegue = [i for i in idx if i not in de_parche]
+    if sin_pliegue:
+        raise SystemExit(
+            f"{len(sin_pliegue)} parches de {split} no tienen pliegue en {ruta_npz} "
+            f"(p. ej. {sin_pliegue[:3]}): el fichero es de otra version de los parches."
+        )
+    if split == "train":
+        return [i for i in idx if de_parche[i][1] or de_parche[i][0] != k]
+    return [i for i in idx if de_parche[i][0] == k]
+
+
 def validar_series(arquitectura: str, ruta_npz: str | None) -> None:
     """Rechaza un uso de --series que daria un entrenamiento sin sentido.
 
@@ -385,7 +413,16 @@ def main():
     ap.add_argument("--series", default=None,
                     help="Cache de series centrales (extraer_series_ignicion.py). "
                          "Solo con --arquitectura lstm.")
+    ap.add_argument("--pliegues-pixel", default=None,
+                    help="Pixeles disjuntos: .npz de exportar_pliegues_de_pixel.py. "
+                         "Train pierde los negativos del pliegue y val se queda solo "
+                         "con el. Ver indices_del_pliegue.")
+    ap.add_argument("--pliegue", type=int, default=0,
+                    help="Que pliegue de --pliegues-pixel se reserva.")
     args = ap.parse_args()
+    if args.pliegues_pixel and args.series:
+        raise SystemExit("--pliegues-pixel no admite --series: la cache de series no "
+                         "pasa por los indices de parche que se filtran.")
 
     # Primero de todo, antes de tocar parches ni disco: `models/` no esta en git
     # y una corrida sin --etiqueta apunta al checkpoint entregado.
@@ -420,6 +457,8 @@ def main():
         if not split_dir.is_dir():
             raise SystemExit(f"Falta {split_dir}: no se puede entrenar sin {split}")
         idx = indices_existentes(split_dir)
+        if args.pliegues_pixel:
+            idx = indices_del_pliegue(idx, split, args.pliegues_pixel, args.pliegue)
         if not idx:
             raise SystemExit(f"No hay parches utilizables en {split_dir}")
         datasets[split] = PrecomputedIgnitionDataset(
@@ -556,8 +595,14 @@ def main():
     if mejor_estado is None:
         raise SystemExit("Ninguna epoca produjo un modelo: revisa los datos.")
 
+    extra = None
+    if args.pliegues_pixel:
+        extra = {"pixeles_disjuntos": {"fichero": str(args.pliegues_pixel),
+                                       "pliegue": args.pliegue,
+                                       "n_train": len(datasets["train"]),
+                                       "n_val": len(datasets["val"])}}
     finalizar(model, mejor_estado, mejor_epoca, historial, val_loader,
-              criterion, DEVICE, T, save_path, ruta_parcial, args.etiqueta)
+              criterion, DEVICE, T, save_path, ruta_parcial, args.etiqueta, extra)
 
 
 if __name__ == "__main__":

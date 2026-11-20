@@ -33,7 +33,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.append(str(RAIZ))
 
-from scripts.exploracion.ignicion_pixeles_disjuntos import clave_de_pixel  # noqa: E402
+from src.data.pliegues_pixel import clave_de_pixel  # noqa: E402
 from scripts.exploracion.xgb_estaticas_vs_dinamicas import ajustar  # noqa: E402
 from scripts.validacion_cruzada_temporal import (ANYOS, C, T,  # noqa: E402
                                                  anyos_de_un_split,

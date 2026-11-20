@@ -40,22 +40,13 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.append(str(RAIZ))
 
 from scripts.baselines_ignicion import _metricas  # noqa: E402
-from scripts.exploracion.xgb_estaticas_vs_dinamicas import (  # noqa: E402
-    BLOQUES, C, DINAMICOS, ESTATICOS, columnas)
+from src.data.pliegues_pixel import (BLOQUES, C, DINAMICOS, ESTATICOS,  # noqa: E402
+                                     SPLITS, asignar_pliegues, clave_de_pixel,
+                                     columnas)
 from src.metrics import resumen_semillas  # noqa: E402
 from src.train import elegir_umbral  # noqa: E402
 
-SPLITS = ("train", "val", "test")
 METRICAS = ("auprc", "auroc", "f1", "tpr", "fpr")
-
-
-def clave_de_pixel(X) -> np.ndarray:
-    """Identificador del pixel: sus 14 estaticas en el centro (ultimo dia)."""
-    est = np.ascontiguousarray(X[:, columnas(ESTATICOS)])
-    # Comparacion por bytes: exacta y sin sorpresas con NaN.
-    filas = est.view(np.dtype((np.void, est.dtype.itemsize * est.shape[1]))).ravel()
-    _, inverso = np.unique(filas, return_inverse=True)
-    return inverso
 
 
 def configuraciones(hilos: int) -> dict:
@@ -102,20 +93,7 @@ def main():
     with np.load(args.cache) as z:
         X = {s: z[f"{s}_X"] for s in SPLITS}
         y = {s: (z[f"{s}_y"].ravel() > 0.5) for s in SPLITS}
-    cortes = np.cumsum([0] + [len(y[s]) for s in SPLITS])
-    pixel_todo = clave_de_pixel(np.concatenate([X[s] for s in SPLITS]))
-    pixel = {s: pixel_todo[cortes[i]:cortes[i + 1]] for i, s in enumerate(SPLITS)}
-
-    rng = np.random.default_rng(42)
-    neg_px = np.unique(np.concatenate([pixel[s][~y[s]] for s in SPLITS]))
-    pliegue_de_px = dict(zip(neg_px.tolist(), rng.permutation(len(neg_px)) % K))
-    # Pliegue de cada fila: el de su pixel si es negativa; al azar si es positiva.
-    pliegue = {}
-    for s in SPLITS:
-        p = rng.integers(0, K, size=len(y[s]))
-        neg = ~y[s]
-        p[neg] = [pliegue_de_px[int(q)] for q in pixel[s][neg]]
-        pliegue[s] = p
+    pixel, pliegue, neg_px = asignar_pliegues(X, y, K)
 
     descripcion = {
         "pixeles_negativos_distintos": int(len(neg_px)),

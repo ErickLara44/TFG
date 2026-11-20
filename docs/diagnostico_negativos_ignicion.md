@@ -123,6 +123,24 @@ En cualquier caso, la línea 311 se corrige (semilla derivada del año y del mes
 que nadie vuelva a generar con ella. No se ha tocado: cambia el conjunto de datos y
 tiene tests de reproducibilidad encima.
 
+## Otra diferencia de protocolo, encontrada de paso
+
+La CNN y la LSTM de ignición no se entrenaron con el tamaño de lote de la ConvLSTM.
+
+- ConvLSTM entregada: `--batch-size 16` (5.897 pasos por época en
+  `logs/train_ignition_v2.log`; el comando está en el ledger del plan de ignición).
+- CNN y LSTM: los comandos del plan de ablaciones no llevan `--batch-size`, así que
+  usaron el valor por defecto de `src/config.py`, que es 4 (23.591 pasos por época).
+
+Son cuatro veces más pasos de optimizador por época y estadísticas de `BatchNorm` sobre
+4 muestras en lugar de 16. La memoria dice que las tres arquitecturas comparten
+hiperparámetros, y en esto no es así. No cambia la lectura de la ablación, porque las
+tres ya quedaban dentro del ruido entre semillas, pero hay que declararlo o repetir la
+CNN y la LSTM con lote 16.
+
+El reentrenamiento de la ConvLSTM con píxeles disjuntos (opción B) usa lote 16, como
+la entregada.
+
 ## Cómo se reproduce
 
 Todo lee cachés que ya existen en el disco externo; nada lee los parches ni el cubo.

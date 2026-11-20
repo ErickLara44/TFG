@@ -29,32 +29,13 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.append(str(RAIZ))
 
 from scripts.baselines_ignicion import _metricas  # noqa: E402
-from src.features import IGNITION_CHANNELS, REGISTRY, Kind  # noqa: E402
+from src.data.pliegues_pixel import (BLOQUES, C, CALENDARIO, DINAMICOS,  # noqa: E402
+                                     ESTATICOS, T, columnas)
+from src.features import IGNITION_CHANNELS  # noqa: E402
 from src.train import elegir_umbral  # noqa: E402
 
-C = len(IGNITION_CHANNELS)
-T = 3
-BLOQUES = ("centro", "media", "maximo", "desv")
 PUBLICADO = {"central": 0.8642453021042542, "parche": 0.9041}
-
-
-def _tipo(canal: str) -> Kind:
-    base = canal if canal in REGISTRY else canal.rsplit("_", 1)[0]
-    return REGISTRY[base].kind
-
-
-ESTATICOS = [i for i, c in enumerate(IGNITION_CHANNELS) if _tipo(c) is Kind.STATIC]
-# is_holiday viene del cubo (DYNAMIC en el registro), pero es calendario.
-CALENDARIO = [i for i, c in enumerate(IGNITION_CHANNELS)
-              if _tipo(c) is Kind.CALENDAR or c == "is_holiday"]
-DINAMICOS = [i for i in range(C) if i not in ESTATICOS and i not in CALENDARIO]
 PRESION = IGNITION_CHANNELS.index("surface_pressure_mean")
-
-
-def columnas(canales, instantes=(2,), bloques=("centro",)) -> list[int]:
-    """Indices de columna para esos canales, instantes (0=t-2, 2=t0) y bloques."""
-    return [BLOQUES.index(b) * T * C + t * C + c
-            for b in bloques for t in instantes for c in canales]
 
 
 CONFIGURACIONES = {

@@ -26,7 +26,8 @@ from src.metrics import PREVALENCIA_MEDIDA, precision_a_prevalencia
 from src.data.data_ignition_improved import (PrecomputedIgnitionDataset,
                                              build_channel_stats_arrays)
 from src.features import IGNITION_FEATURES
-from src.train import cargar_checkpoint, cargar_stats, indices_existentes
+from src.train import (cargar_checkpoint, cargar_stats, indices_del_pliegue,
+                       indices_existentes)
 
 
 def main():
@@ -40,6 +41,10 @@ def main():
                     help="Que conjunto evaluar. El umbral sigue siendo el del "
                          "checkpoint, elegido en validacion.")
     ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "test_results_v2.json"))
+    ap.add_argument("--pliegues-pixel", default=None,
+                    help="Pixeles disjuntos: evalua solo las filas del pliegue "
+                         "(el mismo .npz con el que se entreno el modelo).")
+    ap.add_argument("--pliegue", type=int, default=0)
     args = ap.parse_args()
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -49,6 +54,10 @@ def main():
 
     test_dir = Path(args.data_dir) / args.split
     idx = indices_existentes(test_dir)
+    if args.pliegues_pixel:
+        # Fuera de train, indices_del_pliegue se queda solo con las filas del
+        # pliegue: negativos de pixeles que el modelo no vio al entrenar.
+        idx = indices_del_pliegue(idx, args.split, args.pliegues_pixel, args.pliegue)
     if not idx:
         raise SystemExit(f"No hay parches de {args.split} en {test_dir}")
 
@@ -88,6 +97,9 @@ def main():
         "tp": tp, "fp": fp, "fn": fn, "tn": tn,
         "prevalencia_del_conjunto": float(y_true.mean()),
     }
+    if args.pliegues_pixel:
+        res["pixeles_disjuntos"] = {"fichero": str(args.pliegues_pixel),
+                                    "pliegue": args.pliegue}
 
     # El punto de operacion elegido maximizando F1 sobre un conjunto remuestreado
     # 2:1 no es el punto de operacion del dominio real, que es 35.000 veces mas
