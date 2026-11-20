@@ -247,10 +247,10 @@ Las variables direccionales merecen una nota. Un ángulo es una magnitud circula
 
 \subsection{Variables para la tarea de propagación}
 
-El conjunto de propagación comprende \textbf{23 variables} más el estado actual del fuego, que suman \textbf{24 canales}:
+El conjunto de propagación comprende \textbf{29 variables} más el estado del fuego, que suman \textbf{30 canales}:
 
 \begin{quote}\small
-\texttt{elevation\_mean}, \texttt{slope\_mean}, \texttt{aspect\_4}, \texttt{aspect\_5}, \texttt{aspect\_6}, \\
+\texttt{elevation\_mean}, \texttt{slope\_mean}, \texttt{aspect\_1} a \texttt{aspect\_8}, \texttt{aspect\_NODATA}, \\
 \texttt{CLC\_current\_forest\_proportion}, \texttt{CLC\_current\_scrub\_proportion}, \texttt{CLC\_current\_agricultural\_proportion}, \\
 \texttt{dist\_to\_roads\_mean}, \texttt{dist\_to\_waterways\_mean}, \texttt{is\_waterbody}, \\
 \texttt{t2m\_mean}, \texttt{t2m\_max}, \texttt{RH\_min}, \texttt{wind\_speed\_max}, \texttt{wind\_u}, \texttt{wind\_v}, \texttt{total\_precipitation\_mean}, \\
@@ -262,7 +262,9 @@ Tres diferencias respecto al conjunto de ignición son deliberadas y conviene ju
 
 \textbf{El viento entra en componentes, no en módulo y ángulo.} En propagación interesa la dirección del transporte de calor y brasas, no su magnitud escalar. Las componentes zonal y meridional \texttt{wind\_u} y \texttt{wind\_v} conservan esa información vectorial de forma continua y sin discontinuidad angular, y permiten a las convoluciones aprender anisotropía direccional.
 
-\textbf{Se incorpora la orientación del terreno} (\texttt{aspect\_4}, \texttt{aspect\_5}, \texttt{aspect\_6}), ausente en ignición. La interacción entre la orientación de la ladera y la dirección del viento es determinante para el avance del frente, tal y como se ha expuesto en la Sección~\ref{subsec:terreno}. La variable de orientación del datacubo está discretizada en ocho intervalos de $45^\circ$, y los tres seleccionados cubren $[135^\circ,180^\circ)$, $[180^\circ,225^\circ)$ y $[225^\circ,270^\circ)$: el arco sureste--suroeste, que es el de mayor exposición solar en el hemisferio norte y, por tanto, el de combustible más seco. Esa convención no se dio por supuesta: se verificó contra el gradiente de la elevación sobre el propio datacubo, y el procedimiento y su resultado se detallan en la Sección~\ref{subsec:res_ablacion}.
+\textbf{Se incorpora la orientación del terreno completa}, ausente en ignición: los ocho intervalos de $45^\circ$ en que la discretiza el datacubo (\texttt{aspect\_1} a \texttt{aspect\_8}) y el indicador de terreno sin orientación (\texttt{aspect\_NODATA}). La interacción entre la orientación de la ladera y la dirección del viento es determinante para el avance del frente, tal y como se ha expuesto en la Sección~\ref{subsec:terreno}. Una primera versión usaba solo tres intervalos, los del arco sureste--suroeste; con los nueve canales, la augmentación por espejo puede representarse de forma exacta. La convención de los intervalos no se dio por supuesta: se verificó contra el gradiente de la elevación sobre el propio datacubo, y el procedimiento y su resultado se detallan en la Sección~\ref{subsec:res_ablacion}.
+
+\textbf{El estado del fuego} (\texttt{fire\_state}) procede de las detecciones de satélite de FIRMS y no de la variable \texttt{is\_fire} del datacubo, por la razón expuesta en la Sección~\ref{sec:propagacion}.
 
 \textbf{Se emplea la cobertura del suelo vigente} (\texttt{CLC\_current\_*}) en lugar de la de 2018. Un incendio modifica la cobertura del terreno que atraviesa: usar la clasificación vigente en cada fecha evita atribuir combustible a celdas que ya ardieron en años anteriores.
 
@@ -404,10 +406,23 @@ es decir, \textbf{perdía contra copiar el fuego del día anterior}. La auditor�
 se recoge en el Anexo~\ref{anx:auditoria}, y la reformulación adoptada ---predecir
 únicamente las celdas \emph{nuevas}--- se describe en la Sección~\ref{sec:propagacion}.
 
-\subsection{Qué se deriva de ambas}
+\subsection{Fuga 3: el estado del fuego y la etiqueta salían del mismo polígono}
 
-Las dos fugas comparten la misma estructura: \emph{la etiqueta estaba contenida en la
-entrada}. Presentadas por separado serían dos anécdotas; juntas constituyen el criterio
+La reformulación sobre celdas nuevas tomaba el estado del fuego de la variable
+\texttt{is\_fire} del datacubo. Esa variable no son detecciones de satélite, sino los
+polígonos \emph{finales} de EFFIS marcados en cada día del incendio: contiene el interior
+completo del polígono y parte de su borde desde el primer día. Restarla a la huella de
+EFFIS dejaba, por tanto, solo el borde en el que discrepan dos rasterizaciones del mismo
+polígono: el $99{,}2\,\%$ de las celdas nuevas caían en él. El modelo obtenía un AUPRC
+de $0{,}5547$ y pasaba todas las comprobaciones de coherencia, pero aprendía geometría de
+rasterización. El estado del fuego se toma ahora de FIRMS (Sección~\ref{sec:propagacion}),
+y el análisis completo se recoge en la Sección~\ref{subsec:res_artefacto}.
+
+\subsection{Qué se deriva de las tres}
+
+Las tres fugas comparten la misma estructura: \emph{la etiqueta estaba contenida en la
+entrada}, de forma directa en las dos primeras y a través de una fuente común en la
+tercera. Presentadas por separado serían anécdotas; juntas constituyen el criterio
 metodológico que ordena el resto del trabajo, y que puede enunciarse así: \textbf{ninguna
 cifra se acepta hasta que se ha comprobado qué la produce}. De ahí la escalera de líneas
 base descrita en las Secciones~\ref{sec:ignicion} y~\ref{sec:propagacion}, la exigencia
@@ -600,39 +615,29 @@ La consecuencia se midió de forma explícita: el modelo entrenado bajo esa form
 
 \subsection{Formulación adoptada: las celdas nuevas}
 
-La corrección consiste en desplazar la etiqueta para que mida exactamente lo que se quiere predecir. En lugar de la huella completa del incendio, la etiqueta es \textbf{la huella de EFFIS menos las celdas que ya ardían en el instante de partida}: es decir, únicamente las \textbf{celdas nuevas}.
+La corrección consiste en desplazar la etiqueta para que mida exactamente lo que se quiere predecir. En lugar de la huella completa del incendio, la etiqueta es \textbf{la huella de EFFIS menos las celdas en las que ya se ha detectado fuego}: es decir, únicamente las \textbf{celdas nuevas}.
 
 \[
-Y = \text{huella}_{\text{EFFIS}} \setminus \{\text{celdas con } F_{t_0} = 1\}
+Y = \text{huella}_{\text{EFFIS}} \setminus \{\text{celdas con } F_{t} = 1 \text{ para algún } t \in \{t_0-2,\, t_0-1,\, t_0\}\}
 \]
 
-Con esta definición, copiar el estado actual del fuego produce una puntuación equivalente al azar, y cualquier rendimiento por encima de esa referencia es atribuible al aprendizaje de la dinámica de expansión.
+\textbf{El estado del fuego $F_t$ se toma de las detecciones de satélite de FIRMS}, no de la variable \texttt{is\_fire} del datacubo. La razón es una segunda auditoría, que se expone en la Sección~\ref{subsec:res_artefacto}: \texttt{is\_fire} contiene el interior completo de los polígonos \emph{finales} de EFFIS y parte de su borde en todos los días del incendio, de modo que restarla a la huella de EFFIS dejaba únicamente el borde en el que discrepan dos rasterizaciones del mismo polígono. Una primera versión de esta formulación, construida sobre \texttt{is\_fire}, medía ese artefacto.
 
-La unidad de muestra también cambia. En lugar de considerar el territorio completo cada día, \textbf{una muestra es un incendio}: se toma una ventana de $32\times32$ celdas centrada en las detecciones dentro del perímetro, con los tres pasos temporales previos y los 24 canales descritos en la Sección~\ref{sec:seleccion_variables}. Cada muestra es, por tanto, un tensor de dimensiones $(3, 24, 32, 32)$ acompañado de su etiqueta, su máscara de evaluación y el identificador del incendio.
+Una celda que ardió en cualquiera de los tres días del contexto, y no solo en $t_0$, queda fuera de la etiqueta y de la máscara de evaluación: con detecciones de satélite, una celda vista en $t_0-1$ y no en $t_0$ ya ardió, y contarla como nueva premiaría al modelo por recordar la entrada. Con esta definición, copiar el estado actual del fuego produce una puntuación equivalente al azar, y cualquier rendimiento por encima de esa referencia es atribuible al aprendizaje de la dinámica de expansión.
+
+La unidad de muestra también cambia. En lugar de considerar el territorio completo cada día, \textbf{una muestra es un incendio}: se toma una ventana de $32\times32$ celdas centrada en las detecciones de FIRMS dentro del perímetro en $t_0$, con los tres pasos temporales previos y los 30 canales descritos en la Sección~\ref{sec:seleccion_variables}. Cada muestra es, por tanto, un tensor de dimensiones $(3, 30, 32, 32)$ acompañado de su etiqueta, su máscara de evaluación y el identificador del incendio. Los ejes temporales de FIRMS y del datacubo no coinciden, y la correspondencia se hace por fecha.
 
 \subsection{Generación del conjunto de muestras}
 
-A partir del registro de eventos de EFFIS se construye el conjunto de muestras mediante una partición estrictamente temporal. La Tabla~\ref{tab:muestras_spread} recoge la medición previa sobre el registro de eventos, y la Tabla~\ref{tab:generadas_spread} el conjunto finalmente generado en disco.
+A partir del registro de eventos de EFFIS se construye el conjunto de muestras con una partición estrictamente temporal: entrenamiento hasta 2020, validación 2021--2022 y prueba 2023--2024. De los \textbf{3\,533 incendios} del registro, \textbf{2\,001 resultan utilizables}. Los descartes se contabilizan por motivo:
 
-\begin{table}[tb]
-    \centering
-    \begin{tabular}{|l|c|c|c|}
-    \hline
-    & \textbf{Entrenamiento} & \textbf{Validación} & \textbf{Prueba} \\
-    & ($\leq$2020) & (2021--2022) & (2023--2024) \\
-    \hline
-    Incendios                   & 2\,147  & 801    & 585    \\
-    Huella total (celdas)       & 18\,531 & 8\,652 & 3\,986 \\
-    Celdas que ya ardían        & 13\,660 & 6\,750 & 2\,829 \\
-    \textbf{Celdas nuevas}      & \textbf{4\,871} & \textbf{1\,902} & \textbf{1\,157} \\
-    Incendios con $\geq1$ nueva & 1\,844 (86\,\%) & 704 (88\,\%) & 496 (85\,\%) \\
-    \hline
-    \end{tabular}
-    \caption{Medición previa sobre el registro de eventos de EFFIS, empleada para dimensionar la tarea antes de generar las muestras.}
-    \label{tab:muestras_spread}
-\end{table}
+\begin{itemize}
+    \item 994 incendios sin ninguna detección de FIRMS dentro de su huella en $t_0$;
+    \item 525 cuyo contexto empieza antes del primer día de FIRMS (enero de 2012);
+    \item 9 cuya ventana no cabe en el dominio y 4 fuera del raster.
+\end{itemize}
 
-De los \textbf{3\,533 incendios} del registro, \textbf{3\,496 resultan utilizables}. Los 37 descartes se contabilizan por motivo: 27 incendios sin ninguna detección dentro del perímetro, 6 fuera del raster y 4 cuya ventana no cabe en el dominio. El reparto final es el de la Tabla~\ref{tab:generadas_spread}.
+El reparto final es el de la Tabla~\ref{tab:generadas_spread}.
 
 \begin{table}[tb]
     \centering
@@ -640,57 +645,53 @@ De los \textbf{3\,533 incendios} del registro, \textbf{3\,496 resultan utilizabl
     \hline
     & \textbf{Entrenamiento} & \textbf{Validación} & \textbf{Prueba} \\
     \hline
-    Muestras generadas & 2\,141 & 771 & 584 \\
+    Muestras generadas & 1\,216 & 458 & 327 \\
+    Prevalencia de celdas nuevas & 0,57\,\% & 0,97\,\% & 0,49\,\% \\
     \hline
     \end{tabular}
-    \caption{Muestras efectivamente generadas, según el manifiesto del conjunto (\texttt{manifiesto.json}, \textit{commit} \texttt{71b99ce}).}
+    \caption{Muestras de propagación generadas con el estado tomado de FIRMS, según el manifiesto del conjunto (\texttt{manifiesto.json}, \textit{commit} \texttt{fe20d0a}).}
     \label{tab:generadas_spread}
 \end{table}
 
-Sobre el conjunto de prueba, las cifras exactas de evaluación son \textbf{543\,093 celdas evaluables} de las cuales \textbf{1\,124 son celdas nuevas positivas}, lo que arroja una \textbf{prevalencia del $0{,}207\,\%$}. Las celdas nuevas por incendio presentan una mediana de 2, un percentil 90 de 4 y un máximo de 29, y entre el 85 y el 88\,\% de los incendios aportan al menos una: la tarea no queda dominada por un puñado de eventos grandes.
+Sobre el conjunto de prueba, las cifras exactas de evaluación son \textbf{309\,293 celdas evaluables} de las cuales \textbf{1\,527 son celdas nuevas positivas}, lo que arroja una \textbf{prevalencia del $0{,}494\,\%$}.
 
-Dos comprobaciones acompañan a esta generación. La primera es el \textbf{control de fuga}: se verificó cuántas celdas etiquetadas como positivas eran ya visibles como fuego en la entrada, resultando 34 de 7\,442, un $0{,}5\,\%$ residual atribuible a la resolución temporal de las detecciones. La segunda es el tratamiento de valores ausentes: las celdas con dato faltante se rellenan con la media del canal, se excluyen de la máscara de evaluación, y cada muestra registra cuántas celdas se le rellenaron, de modo que el umbral de descarte funcione como detector de corrupción y no como filtro silencioso de calidad.
+Dos comprobaciones acompañan a esta generación. La primera es el \textbf{control de fuga}: ninguna celda positiva puede ser visible como fuego en la entrada, porque toda celda detectada en el contexto queda excluida por construcción, y se verifica que la línea base que copia el fuego detectado puntúa exactamente la prevalencia. La segunda es el tratamiento de valores ausentes: las celdas con dato faltante se rellenan con la media del canal, se excluyen de la máscara de evaluación, y cada muestra registra cuántas celdas se le rellenaron, de modo que el umbral de descarte funcione como detector de corrupción y no como filtro silencioso de calidad. Ninguna muestra se descartó por ese motivo.
 
-\subsection{Un hallazgo físico sobre el alcance de la propagación}
+\subsection{El alcance de la propagación a esta resolución}
 \label{subsec:alcance}
 
-El análisis del conjunto generado arrojó un resultado con implicaciones directas para el diseño del modelo: a la resolución de trabajo, \textbf{el fuego no salta más de una celda}. La Tabla~\ref{tab:alcance} recoge la probabilidad de que una celda arda en función de su distancia al frente.
+La distancia de las celdas nuevas al fuego detectado en $t_0$ indica qué contexto necesita el modelo. La Tabla~\ref{tab:alcance} la recoge.
 
 \begin{table}[tb]
     \centering
     \begin{tabular}{|l|c|}
     \hline
-    \textbf{Distancia al frente} & \textbf{$p$(arder)} \\
+    \textbf{Distancia al fuego detectado} & \textbf{Fracción de las celdas nuevas} \\
     \hline
-    1 celda (contigua)      & 0,1196 \\
-    $\sqrt{2}$ (diagonal)   & 0,0224 \\
-    $\geq 2$ celdas         & \textbf{0,0000} \\
+    1 celda              & 56\,\% \\
+    2 celdas             & 16\,\% \\
+    3 a 5 celdas         & 16\,\% \\
+    Más de 5 celdas      & 11\,\% \\
     \hline
     \end{tabular}
-    \caption{Alcance de la propagación medido sobre el conjunto de entrenamiento. A partir de 2~km la probabilidad es exactamente nula.}
+    \caption{Distancia de las celdas nuevas al fuego detectado por FIRMS en $t_0$, sobre los 2\,014 incendios con detección (14\,817 celdas nuevas).}
     \label{tab:alcance}
 \end{table}
 
-Este hallazgo justifica \emph{a posteriori} la elección de una arquitectura convolucional: el sesgo inductivo de las convoluciones —que las cosas fluyen hacia el vecino— coincide con la física observada del fenómeno a esta escala. También delimita el problema: a 1~km de resolución diaria, la propagación es un fenómeno estrictamente local, y los mecanismos de salto a larga distancia (\textit{spotting}) quedan por debajo del poder de resolución de los datos.
+Más de la mitad de las celdas nuevas son contiguas al fuego, lo que justifica el sesgo inductivo local de una arquitectura convolucional; pero el $44\,\%$ restante está más lejos, de modo que el modelo necesita un entorno de varias celdas y no solo la vecindad inmediata. Esa cola mezcla dos fenómenos que los datos no permiten separar: avance real a lo largo del día, y omisiones de FIRMS en $t_0$ por nubes, humo o el horario de las pasadas.
 
 \subsection{Arquitectura, entrenamiento y evaluación}
 
-% CORREGIDO: tu borrador decia "ConvLSTM--U-Net" y una perdida
-% "BCE + lambda * DiceLoss". El codigo instancia RobustFireSpreadModel desde
-% src/models/prop.py, que NO es una U-Net, y la perdida es
-% nn.BCEWithLogitsLoss(pos_weight=...) sin termino Dice alguno.
-El modelo empleado es \texttt{RobustFireSpreadModel}, una \textbf{ConvLSTM multiescala} que combina celdas ConvLSTM con normalización por grupos y conexiones residuales, un módulo de atención orientado a los bordes del fuego, bloques de convolución direccional, y un decodificador con convoluciones transpuestas que reconstruye la resolución original. El modelo entregado cuenta con \textbf{360\,407 parámetros}.
+El modelo principal es \texttt{RobustFireSpreadModel}, una \textbf{ConvLSTM multiescala} que combina celdas ConvLSTM con normalización por grupos y conexiones residuales, un módulo de atención orientado a los bordes del fuego, bloques de convolución direccional, y un decodificador con convoluciones transpuestas que reconstruye la resolución original. Con dimensiones ocultas $[32, 64]$ cuenta con unos \textbf{368\,000 parámetros}. Se entrenan además las dos ablaciones descritas en la Sección~\ref{subsec:ablaciones_arquitectura}: \texttt{SpreadCNN}, que sustituye las celdas recurrentes por convoluciones sobre el último día, y \texttt{SpreadLSTM}, estrictamente por píxel.
 
-La función de pérdida es la \textbf{entropía cruzada binaria sobre \textit{logits} con \texttt{pos\_weight}}, ponderada según la prevalencia medida en entrenamiento. La métrica de selección es el \textbf{AUPRC agregado sobre celdas}, y no el IoU a un umbral fijo, por las razones expuestas en la Sección~\ref{sct:metricas_teoria} y confirmadas por la auditoría del Anexo~\ref{anx:auditoria}. El modelo entregado corresponde a la \textbf{época 35}, con un AUPRC de validación de $0{,}5707$.
+La función de pérdida es la \textbf{entropía cruzada binaria sobre \textit{logits} con \texttt{pos\_weight}}, ponderada según la prevalencia medida en entrenamiento. La métrica de selección es el \textbf{AUPRC agregado sobre celdas}, y no el IoU a un umbral fijo, por las razones expuestas en la Sección~\ref{sct:metricas_teoria} y confirmadas por la auditoría del Anexo~\ref{anx:auditoria}. Cada arquitectura se entrena con \textbf{cuatro semillas} (42, 1, 2 y 3), hasta 40 épocas con parada temprana de paciencia 8; el umbral de operación se elige en validación y viaja en el \textit{checkpoint}.
 
-El entrenamiento emplea una \textbf{augmentación por espejo horizontal}, que duplica el número de vistas por muestra. La transformación no es un volteo sin más: reflejar el parche en el eje este--oeste obliga a invertir el signo de la componente zonal del viento \texttt{wind\_u} y a permutar entre sí los canales de orientación simétricos respecto del eje norte--sur. La restricción a la reflexión, descartando las rotaciones que completarían el grupo diédrico, es deliberada: rotar el parche giraría la orientación del terreno pero no la temperatura de superficie, el NDVI ni la humedad del suelo, que dependen de esa misma orientación por exposición solar.
-
-La verificación de la convención del aspecto realizada con posterioridad reveló que \textbf{la permutación aplicada es incorrecta}: intercambia \texttt{aspect\_4} con \texttt{aspect\_6} cuando la convención medida exige \texttt{aspect\_4} con \texttt{aspect\_5}. El defecto, sus consecuencias y la ablación que lo mide se documentan en la Sección~\ref{subsec:res_ablacion}.
+El entrenamiento emplea una \textbf{augmentación por espejo horizontal}, que duplica el número de vistas por muestra. La transformación no es un volteo sin más: reflejar el parche en el eje este--oeste obliga a invertir el signo de la componente zonal del viento \texttt{wind\_u} y a permutar entre sí los canales de orientación simétricos respecto del eje norte--sur, según la convención medida en la Sección~\ref{subsec:res_ablacion}. La restricción a la reflexión, descartando las rotaciones que completarían el grupo diédrico, es deliberada: rotar el parche giraría la orientación del terreno pero no la temperatura de superficie, el NDVI ni la humedad del suelo, que dependen de esa misma orientación por exposición solar.
 
 \subsection{Líneas base}
 
 Siguiendo el mismo criterio aplicado a la ignición, el modelo de propagación se
-contrasta con cinco referencias explícitas, ordenadas de menor a mayor exigencia:
+contrasta con seis referencias explícitas, ordenadas de menor a mayor exigencia:
 
 \begin{itemize}
     \item \textbf{Quemar lo detectado:} marcar como positivas las celdas donde hay
@@ -711,9 +712,11 @@ contrasta con cinco referencias explícitas, ordenadas de menor a mayor exigenci
       media $3\times3$ de cada canal en el instante actual. Es el equivalente en
       propagación de la vista de parche de la ignición, y por la misma razón: entregar a
       un modelo tabular la información espacio--temporal ya resumida.
+    \item \textbf{Bosque aleatorio, vista rica} (100 descriptores, 400 árboles): el mismo
+      rival que en ignición, para que el bosque aleatorio figure en las dos tareas.
 \end{itemize}
 
-Los dos modelos de refuerzo de gradiente emplean \textbf{los mismos hiperparámetros} que
+Los modelos de árboles emplean \textbf{los mismos hiperparámetros} que
 sus homólogos de ignición, de modo que la comparación entre las dos tareas ---que el
 Capítulo~\ref{chp:resultados} desarrolla--- no queda contaminada por un ajuste distinto
 en cada una.
@@ -722,7 +725,7 @@ Los valores obtenidos se presentan en el Capítulo~\ref{chp:resultados}.
 
 \subsection{Limitación pendiente: la calibración}
 
-El modelo entregado no incluye calibración: el campo correspondiente del \textit{checkpoint} está vacío. Esto significa que su salida \textbf{ordena correctamente} el riesgo de que una celda arda —de ahí su AUPRC— pero su valor numérico \textbf{no es una probabilidad literal}. La regresión isotónica y la curva de fiabilidad correspondientes quedan como trabajo pendiente, y se recogen como tal en el capítulo de conclusiones.
+Los modelos de propagación no incluyen calibración: el campo correspondiente del \textit{checkpoint} está vacío. Esto significa que su salida \textbf{ordena correctamente} el riesgo de que una celda arda —de ahí su AUPRC— pero su valor numérico \textbf{no es una probabilidad literal}. La regresión isotónica y la curva de fiabilidad correspondientes quedan como trabajo pendiente, y se recogen como tal en el capítulo de conclusiones.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % SECCION PENDIENTE: no me has pasado texto sobre la parte de sistema.
