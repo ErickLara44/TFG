@@ -96,7 +96,9 @@ def main():
     # activo. Medido ya sin tope: 2019 da 8.499 parches = 14,4 GB en un solo anyo,
     # asi que 2009-2024 pide del orden de 230 GB. Un guardia de 60 GB habria dejado
     # arrancar un trabajo de 24 h que muere con el disco lleno a mitad. [R45]
-    require_free_space(260, output_dir_base.parent)
+    # Al reanudar ya hay parte escrita: exigir otra vez los 260 GB enteros
+    # impediria terminar una generacion que si cabe. Se pide un margen.
+    require_free_space(260 if not args.resume else 20, output_dir_base.parent)
 
     # Estado para reanudar. Una generacion completa son ~145.000 parches y
     # varias horas; sin esto, cualquier corte (y ya hubo uno por memoria)
