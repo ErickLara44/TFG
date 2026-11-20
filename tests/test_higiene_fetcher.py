@@ -76,7 +76,7 @@ def _fake_climate_records(end_date_str: str, n: int = 7) -> list[dict]:
     for i in range(n):
         d = end - datetime.timedelta(days=n - 1 - i)
         records.append({
-            "date": d.isoformat(),
+            "date": d.isoformat(), "fuente": "archivo",
             "t2m_mean": 18.0, "t2m_max": 24.0, "t2m_range": 9.0,
             "RH_min": 35.0, "RH_max": 70.0,
             "wind_speed_mean": 4.0, "wind_speed_max": 9.0,

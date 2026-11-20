@@ -7,14 +7,7 @@ import pytest
 
 from src import features as F
 from src.api import data_fetcher as df
-from src.api.data_fetcher import _coalesce, _circular_mean_deg, _paired_hourly, _calendar_block
-
-
-def test_coalesce_keeps_a_real_zero():
-    """`x or default` convierte 0.0 grados en 20 grados. [V-D]"""
-    assert _coalesce(0.0, 20.0) == 0.0
-    assert _coalesce(None, 20.0) == 20.0
-    assert _coalesce(13.5, 20.0) == 13.5
+from src.api.data_fetcher import _circular_mean_deg, _paired_hourly, _calendar_block
 
 
 def test_circular_mean_of_350_and_10_is_zero_not_180():
@@ -125,7 +118,7 @@ def _fake_climate_records(end_date_str: str, n: int = 7) -> list[dict]:
     for i in range(n):
         d = end - datetime.timedelta(days=n - 1 - i)
         records.append({
-            "date": d.isoformat(),
+            "date": d.isoformat(), "fuente": "archivo",
             "t2m_mean": 18.0, "t2m_max": 24.0, "t2m_range": 9.0,
             "RH_min": 35.0, "RH_max": 70.0,
             "wind_speed_mean": 4.0, "wind_speed_max": 9.0,

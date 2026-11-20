@@ -103,14 +103,6 @@ def get_datacube():
 # --- CLIMATE FETCHING ---
 
 
-def _coalesce(value, default):
-    """Devuelve `default` solo si `value` es None. Un 0.0 real se conserva.
-
-    `value or default` trataba 0.0 grados como falso y lo sustituía por 20. [V-D]
-    """
-    return default if value is None else value
-
-
 def _paired_hourly(speeds, dirs):
     """Empareja velocidad y dirección hora a hora; descarta la hora entera
     si a cualquiera de las dos le falta el dato.
@@ -140,67 +132,154 @@ def _circular_mean_deg(angles_deg):
     return float((mean % 360.0) % 360.0)
 
 
-async def fetch_climate_window(lat: float, lon: float, end_date: str, n_days: int = 7) -> list[dict]:
-    target = datetime.date.fromisoformat(end_date)
-    start = target - datetime.timedelta(days=n_days - 1)
-    today = datetime.date.today()
-    url = "https://archive-api.open-meteo.com/v1/archive" if target <= today else "https://api.open-meteo.com/v1/forecast"
+URL_ARCHIVO = "https://archive-api.open-meteo.com/v1/archive"
+URL_PRONOSTICO = "https://api.open-meteo.com/v1/forecast"
+
+# Hasta donde llega hacia atras el endpoint de pronostico. Medido el
+# 20-11-2026: acepta `start_date` desde hoy - 93 dias, pero mas alla de las
+# ultimas semanas contesta HTTP 200 con todos los valores en null. Por eso el
+# limite no basta y cada dia se comprueba campo a campo.
+DIAS_ATRAS_PRONOSTICO = 92
+
+_DIARIAS = (
+    "temperature_2m_mean", "temperature_2m_max", "temperature_2m_min",
+    "relative_humidity_2m_min", "relative_humidity_2m_max",
+    "precipitation_sum", "surface_pressure_mean",
+)
+
+# Horas con velocidad Y direccion que hacen falta para dar por bueno el viento
+# de un dia. Es el mismo criterio que `FRACCION_MINIMA_DE_HORAS` de
+# src/ingesta/clms.py (un cuarto del dia): una media de una sola hora tiene la
+# misma pinta que la de 24 y no significa lo mismo.
+HORAS_MINIMAS_DE_VIENTO = 6
+
+
+class MeteoIncompleta(ValueError):
+    """Open-Meteo no tiene todos los datos de algun dia de la ventana.
+
+    Hereda de `ValueError` porque es lo que la API ya convierte en un aviso
+    para el usuario. Antes este caso no existia: cada hueco se sustituia por
+    un valor verosimil (20 grados, 40 % de humedad, 5 m/s) y la prediccion
+    salia con datos que nadie habia medido.
+    """
+
+
+async def _pedir_open_meteo(url: str, lat: float, lon: float,
+                            inicio: datetime.date, fin: datetime.date) -> dict:
+    """Una peticion a Open-Meteo. Separada para poder sustituirla en los tests."""
     params = {
-        "latitude": lat, "longitude": lon, "start_date": start.isoformat(), "end_date": target.isoformat(),
-        "daily": [
-            "temperature_2m_mean", "temperature_2m_max", "temperature_2m_min",
-            "relative_humidity_2m_min", "relative_humidity_2m_max",
-            "precipitation_sum", "surface_pressure_mean",
-        ],
-        "hourly": ["wind_speed_10m", "wind_direction_10m"], "wind_speed_unit": "ms", "timezone": "Europe/Madrid"
+        "latitude": lat, "longitude": lon,
+        "start_date": inicio.isoformat(), "end_date": fin.isoformat(),
+        "daily": list(_DIARIAS),
+        "hourly": ["wind_speed_10m", "wind_direction_10m"],
+        "wind_speed_unit": "ms", "timezone": "Europe/Madrid",
     }
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.get(url, params=params)
         resp.raise_for_status()
-        data = resp.json()
+        return resp.json()
 
-    daily = data.get("daily", {})
-    hourly = data.get("hourly", {})
-    dates = daily.get("time", [])
-    t_mean = daily.get("temperature_2m_mean", [])
-    t_max = daily.get("temperature_2m_max", [])
-    t_min = daily.get("temperature_2m_min", [])
-    rh_min = daily.get("relative_humidity_2m_min", [])
-    rh_max = daily.get("relative_humidity_2m_max", [])
-    precip = daily.get("precipitation_sum", [])
-    press = daily.get("surface_pressure_mean", [])
-    h_spd = hourly.get("wind_speed_10m", [])
-    h_dir = hourly.get("wind_direction_10m", [])
 
-    records = []
-    for i, d in enumerate(dates):
-        spd, dirs = _paired_hourly(
-            h_spd[i * 24:(i + 1) * 24], h_dir[i * 24:(i + 1) * 24]
-        )
-        tmax = _coalesce(t_max[i], 25.0)
-        tmin = _coalesce(t_min[i], 15.0)
-        records.append({
-            "date": d,
-            "t2m_mean": _coalesce(t_mean[i], 20.0),
+def _registros_completos(data: dict, fuente: str) -> dict:
+    """`{dia ISO: registro}` solo para los dias que llegan ENTEROS.
+
+    Un dia al que le falta cualquier campo diario, o que no llega a
+    `HORAS_MINIMAS_DE_VIENTO` horas de viento emparejadas, no sale: quien
+    llama decide si lo pide a otro endpoint o si se para.
+    """
+    daily = data.get("daily") or {}
+    hourly = data.get("hourly") or {}
+    dias = daily.get("time") or []
+
+    # El viento se agrupa por la fecha de cada hora, no por bloques de 24: un
+    # dia de cambio de hora no tiene 24, y cortar a ciegas desplazaria todos
+    # los dias siguientes.
+    viento = {}
+    for marca, vel, direccion in zip(hourly.get("time") or [],
+                                     hourly.get("wind_speed_10m") or [],
+                                     hourly.get("wind_direction_10m") or []):
+        viento.setdefault(marca[:10], ([], []))
+        viento[marca[:10]][0].append(vel)
+        viento[marca[:10]][1].append(direccion)
+
+    salida = {}
+    for i, dia in enumerate(dias):
+        diario = {}
+        for campo in _DIARIAS:
+            serie = daily.get(campo) or []
+            diario[campo] = serie[i] if i < len(serie) else None
+        if any(valor is None for valor in diario.values()):
+            continue
+        spd, dirs = _paired_hourly(*viento.get(dia, ([], [])))
+        if len(spd) < HORAS_MINIMAS_DE_VIENTO:
+            continue
+        tmax, tmin = diario["temperature_2m_max"], diario["temperature_2m_min"]
+        salida[dia] = {
+            "date": dia,
+            # "archivo" o "pronóstico": viaja hasta la hoja de condiciones.
+            "fuente": fuente,
+            "t2m_mean": diario["temperature_2m_mean"],
             "t2m_max": tmax,
             "t2m_range": tmax - tmin,
-            "RH_min": _coalesce(rh_min[i], 40.0),
-            "RH_max": _coalesce(rh_max[i], 80.0),
-            "wind_speed_mean": float(np.mean(spd)) if spd else 5.0,
-            "wind_speed_max": float(np.max(spd)) if spd else 8.0,
-            "wind_direction_mean": _coalesce(_circular_mean_deg(dirs), 0.0),
-            "wind_direction_at_max_speed": (
-                float(dirs[int(np.argmax(spd))]) if spd else 0.0
-            ),
+            "RH_min": diario["relative_humidity_2m_min"],
+            "RH_max": diario["relative_humidity_2m_max"],
+            "wind_speed_mean": float(np.mean(spd)),
+            "wind_speed_max": float(np.max(spd)),
+            "wind_direction_mean": _circular_mean_deg(dirs),
+            "wind_direction_at_max_speed": float(dirs[int(np.argmax(spd))]),
             # Open-Meteo devuelve hPa. El datacubo también: ver
             # surface_pressure_mean en src/features.py (mediana medida
             # 947.4 hPa). Ya coinciden en unidades -- NO multiplicar por
             # 100 aquí, eso convertiría hPa en Pa y desalinearía el canal
             # respecto a lo que el entrenamiento vio. [F-07, Amendment 2]
-            "surface_pressure_mean": _coalesce(press[i] if press else None, 1013.25),
-            "total_precipitation_mean": _coalesce(precip[i], 0.0),
-        })
-    return records
+            "surface_pressure_mean": diario["surface_pressure_mean"],
+            "total_precipitation_mean": diario["precipitation_sum"],
+        }
+    return salida
+
+
+async def fetch_climate_window(lat: float, lon: float, end_date: str, n_days: int = 7,
+                               hoy: datetime.date | None = None) -> list[dict]:
+    """La meteo de los `n_days` dias que acaban en `end_date`, uno por dia.
+
+    Primero el archivo (reanalisis). Los dias que el archivo no tenga enteros
+    se piden al endpoint de pronostico, y cada registro dice de cual de los
+    dos sale. Si despues de eso falta algo, se lanza `MeteoIncompleta`: aqui
+    no se rellena nada con un valor supuesto.
+
+    Medido el 20-11-2026 a las 18:30 sobre (40,0 N, 4,0 O): el archivo
+    devolvia los 13 dias pedidos completos, hasta el propio dia 20 incluido,
+    y rechaza con HTTP 400 un `end_date` posterior a hoy. O sea que el
+    respaldo de pronostico casi nunca hara falta, pero cuando haga falta el
+    fallo del archivo es silencioso (HTTP 200 con null), y por eso se mira.
+    """
+    hoy = hoy or datetime.date.today()
+    fin = datetime.date.fromisoformat(end_date)
+    inicio = fin - datetime.timedelta(days=n_days - 1)
+    dias = [(inicio + datetime.timedelta(days=i)).isoformat() for i in range(n_days)]
+
+    por_dia = {}
+    if inicio <= hoy:
+        datos = await _pedir_open_meteo(URL_ARCHIVO, lat, lon, inicio, min(fin, hoy))
+        por_dia.update(_registros_completos(datos, "archivo"))
+
+    faltan = [d for d in dias if d not in por_dia]
+    limite = hoy - datetime.timedelta(days=DIAS_ATRAS_PRONOSTICO)
+    if faltan and datetime.date.fromisoformat(faltan[0]) >= limite:
+        datos = await _pedir_open_meteo(
+            URL_PRONOSTICO, lat, lon,
+            datetime.date.fromisoformat(faltan[0]), datetime.date.fromisoformat(faltan[-1]))
+        for dia, registro in _registros_completos(datos, "pronóstico").items():
+            por_dia.setdefault(dia, registro)
+
+    faltan = [d for d in dias if d not in por_dia]
+    if faltan:
+        legibles = ", ".join(datetime.date.fromisoformat(d).strftime("%d/%m/%Y") for d in faltan)
+        raise MeteoIncompleta(
+            f"Open-Meteo no tiene la meteorología completa del {legibles}. "
+            "No se rellena con un valor supuesto: sin esos días no hay predicción."
+        )
+    return [por_dia[d] for d in dias]
 
 def compute_fwi_window(climate_window: list[dict]) -> float:
     p_ffmc, p_dmc, p_dc = 85.0, 6.0, 15.0
@@ -445,7 +524,7 @@ def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
                 "decimales": decimales, "grupo": grupo, "respaldo": False}
         if origen == "clima":
             valor = clima[var]
-            fila.update(fuente="Open-Meteo · archivo", fecha_dato=clima["date"],
+            fila.update(fuente="Open-Meteo · " + clima["fuente"], fecha_dato=clima["date"],
                         antiguedad_dias=(fin - datetime.date.fromisoformat(clima["date"])).days)
         elif origen == "estatica":
             valor = crudo[var]

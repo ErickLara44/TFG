@@ -26,7 +26,7 @@ def registros_de_clima(ultimo_dia: str, n: int = 7, **cambios) -> list[dict]:
     for i in range(n):
         dia = fin - datetime.timedelta(days=n - 1 - i)
         registro = {
-            "date": dia.isoformat(),
+            "date": dia.isoformat(), "fuente": "archivo",
             "t2m_mean": 18.0, "t2m_max": 24.0, "t2m_range": 9.0,
             "RH_min": 35.0, "RH_max": 70.0,
             "wind_speed_mean": 4.0, "wind_speed_max": 9.0,
