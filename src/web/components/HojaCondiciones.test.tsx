@@ -33,21 +33,35 @@ describe("HojaCondiciones", () => {
         expect(valores).toEqual(["34,2", "1.041,5", "1.240", "0,41", "sin dato"]);
     });
 
-    it("pone al lado de cada lectura de donde sale", () => {
+    it("nombra cada lectura para quien no conoce las siglas", () => {
         const { container } = render(<HojaCondiciones variables={VARIABLES} />);
-        const origenes = Array.from(container.querySelectorAll(".procedencia")).map((p) => p.textContent);
-        expect(origenes[0]).toBe("Open-Meteo · archivo · 19/11/2026");
-        expect(origenes[2]).toBe("IberFire · dato fijo");
-        expect(origenes[3]).toBe("CLMS · 01/09/2026 · 79 días antes");
+        const nombres = Array.from(container.querySelectorAll(".pareja-nombre")).map((n) => n.textContent);
+        expect(nombres).toEqual([
+            "Temperatura", "Viento", "Elevación", "Vegetación (NDVI)", "Temperatura de superficie (LST)",
+        ]);
     });
 
-    it("resalta solo los datos viejos", () => {
+    it("agrupa las lecturas bajo el rotulo que manda la API, en su orden", () => {
         const { container } = render(<HojaCondiciones variables={VARIABLES} />);
-        const antiguas = Array.from(container.querySelectorAll(".procedencia-antigua")).map(
-            (p) => p.textContent,
-        );
-        expect(antiguas).toHaveLength(2);
-        expect(antiguas[0]).toContain("79 días antes");
+        const rotulos = Array.from(container.querySelectorAll(".grupo-titulo")).map((r) => r.textContent);
+        expect(rotulos).toEqual(["Meteorología", "Terreno", "Satélite e índices"]);
+    });
+
+    it("la procedencia comun de un grupo se escribe una vez, junto a su nombre", () => {
+        const { container } = render(<HojaCondiciones variables={VARIABLES} />);
+        const grupos = Array.from(container.querySelectorAll(".hoja-grupo"));
+        expect(grupos[0].querySelector(".grupo-procedencia")?.textContent).toBe("Open-Meteo, archivo, 19 nov 2026");
+        expect(grupos[0].querySelectorAll(".procedencia").length).toBe(0);
+        expect(grupos[1].querySelector(".grupo-procedencia")?.textContent).toBe("IberFire, dato fijo");
+    });
+
+    it("un dato viejo se marca en su propia fila, nunca en el encabezado", () => {
+        const { container } = render(<HojaCondiciones variables={VARIABLES} />);
+        const satelite = container.querySelectorAll(".hoja-grupo")[2];
+        expect(satelite.querySelector(".grupo-procedencia")).toBeNull();
+        const antiguas = Array.from(satelite.querySelectorAll(".procedencia-antigua")).map((p) => p.textContent);
+        expect(antiguas).toEqual(["CLMS, 1 sept 2026, hace 79 días", "CLMS, 21 sept 2026, hace 59 días"]);
+        expect(container.querySelectorAll(".procedencia-antigua").length).toBe(2);
     });
 
     it("un hueco se escribe «sin dato», sin unidad y sin cero", () => {
@@ -56,15 +70,5 @@ describe("HojaCondiciones", () => {
         const lst = filas[filas.length - 1];
         expect(lst.querySelector(".pareja-valor")?.textContent).toBe("sin dato");
         expect(lst.querySelector(".pareja-unidad")?.textContent).toBe("");
-        // Y sigue diciendo de que fecha es el fichero en el que falta.
-        expect(lst.querySelector(".procedencia")?.textContent).toContain("21/09/2026");
-    });
-
-    it("agrupa las lecturas bajo el rotulo que manda la API, en su orden", () => {
-        const { container } = render(<HojaCondiciones variables={VARIABLES} />);
-        const rotulos = Array.from(container.querySelectorAll(".hoja-grupo > .rotulo")).map(
-            (r) => r.textContent,
-        );
-        expect(rotulos).toEqual(["meteorología", "terreno", "satélite e índices"]);
     });
 });

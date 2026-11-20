@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordenadaDesde, fecha, fechaCorta, fechaLarga, numero } from "./formato";
+import { coordenadaDesde, fecha, fechaCompleta, fechaCorta, fechaLarga, numero } from "./formato";
 
 describe("numero", () => {
     it("usa coma decimal", () => {
@@ -58,5 +58,11 @@ describe("fechaCorta", () => {
     it("dia, mes abreviado y anyo, sin ceros delante", () => {
         expect(fechaCorta("2024-08-09")).toBe("9 ago 2024");
         expect(fechaCorta("2024-12-31")).toBe("31 dic 2024");
+    });
+});
+
+describe("fechaCompleta", () => {
+    it("dia, mes entero y anyo, para dentro de una frase", () => {
+        expect(fechaCompleta("2024-08-09")).toBe("9 de agosto de 2024");
     });
 });

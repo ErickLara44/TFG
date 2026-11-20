@@ -1,20 +1,16 @@
 import type { Metadata } from "next";
-import { Archivo } from "next/font/google";
+import { Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 
 /**
- * Una sola familia, con el eje `wdth` usado como significado: ancho normal
- * para las lecturas, condensado (75) para rotulos de margen y metadatos. Es
- * como rotula un mapa -- estrecho donde no cabe.
- *
- * Comprobado el 21-09-2026: Google Fonts sirve Archivo como variable con
- * `font-stretch: 62% 125%`, y next/font la declara con el eje `wdth` (62-125).
- * El plan B de `Archivo` + `Archivo Narrow` como dos familias no hace falta.
+ * Source Sans 3, en tres pesos. Sustituye a Archivo (20-11-2026): Erick rechazó
+ * el aspecto anterior por oscuro, poco legible y por la fuente. Es una humanista
+ * de trazo abierto, pensada para leer texto de interfaz a tamaño de cuerpo.
  */
-const archivo = Archivo({
+const fuente = Source_Sans_3({
     subsets: ["latin"],
-    axes: ["wdth"],
-    variable: "--font-archivo",
+    weight: ["400", "600", "700"],
+    variable: "--font-source",
     display: "swap",
 });
 
@@ -26,7 +22,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
     return (
-        <html lang="es" className={archivo.variable}>
+        <html lang="es" className={fuente.variable}>
             <body>{children}</body>
         </html>
     );

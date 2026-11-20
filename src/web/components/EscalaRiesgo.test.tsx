@@ -19,72 +19,62 @@ function escala(probabilidad = 0.67, nivel: "bajo" | "moderado" | "alto" | "extr
 }
 
 describe("EscalaRiesgo", () => {
-    it("con 0,67 y los cortes del checkpoint sale «moderado»", () => {
+    it("con 0,67 y los cortes del checkpoint sale «Moderado»", () => {
         // La consulta real del 16-11-2026. Con 0,25 / 0,50 / 0,75 escritos en
         // el frontend esto habria salido «alto» mientras la API decia moderado.
         const { container } = escala();
         expect(screen.getByText("0,670")).not.toBeNull();
-        expect(container.querySelector(".lectura-nivel")?.textContent).toBe("moderado");
-        const opacidades = Array.from(container.querySelectorAll(".escala-banda")).map(
-            (b) => (b as HTMLElement).style.opacity,
-        );
-        expect(opacidades).toEqual(["0.18", "1", "0.18", "0.18"]);
+        expect(container.querySelector(".lectura-nivel")?.textContent).toBe("Moderado");
+        expect(container.querySelector(".escalon-activo")?.textContent).toContain("Moderado");
     });
 
-    it("dibuja las bandas con el ancho que dan los cortes de la respuesta", () => {
+    it("los cuatro niveles se leen siempre, cada uno con su umbral", () => {
+        // Antes eran bandas a escala y solo cabian dos rotulos («bajo» y «mod»).
         const { container } = escala();
-        const anchos = Array.from(container.querySelectorAll(".escala-banda")).map((b) =>
-            Number((b as HTMLElement).style.flexGrow),
-        );
-        expect(anchos[0]).toBeCloseTo(0.3248, 4);
-        expect(anchos[1]).toBeCloseTo(0.9238 - 0.3248, 3);
-        expect(anchos[2]).toBeCloseTo(0.9895 - 0.9238, 3);
-        expect(anchos[3]).toBeCloseTo(1 - 0.9895, 3);
+        const escalones = Array.from(container.querySelectorAll(".escalon")).map((e) => e.textContent);
+        expect(escalones).toEqual([
+            "Bajohasta 0,325",
+            "Moderadodesde 0,325",
+            "Altodesde 0,924",
+            "Extremodesde 0,989",
+        ]);
     });
 
-    it("el nivel es el que dice la API, aunque la cifra este en el borde", () => {
-        // El frontend no recalcula el nivel: si lo hiciera, un redondeo en el
-        // corte podria pintar un color y escribir otro nombre.
-        const { container } = escala(0.9238260984420776, "alto");
-        expect(container.querySelector(".lectura-nivel")?.textContent).toBe("alto");
+    it("solo un escalon esta activo, y es el del nivel que dice la API", () => {
+        // 0,9238 esta en el borde de «alto»; el nivel no se recalcula aqui.
+        const { container } = escala(0.9238, "alto");
+        const activos = container.querySelectorAll(".escalon-activo");
+        expect(activos.length).toBe(1);
+        expect(activos[0].textContent).toContain("Alto");
+        expect(activos[0].getAttribute("aria-current")).toBe("true");
+        expect(container.querySelector(".lectura-nivel")?.textContent).toBe("Alto");
     });
 
-    it("con tres decimales, la cifra y los cortes no se contradicen", () => {
-        // Con dos, 0,987 se leia «0,99 alto» junto a «extremo desde 0,99», y
-        // 0,921 «0,92 moderado» junto a «alto desde 0,92».
+    it("con tres decimales, la cifra y los umbrales no se contradicen", () => {
         const alto = escala(0.987, "alto").container;
         expect(alto.querySelector(".lectura-cifra")?.textContent).toBe("0,987");
-        expect(alto.querySelector(".escala-cortes")?.textContent).toContain("extremo desde 0,989");
+        expect(alto.querySelector(".escala")?.textContent).toContain("Extremodesde 0,989");
         cleanup();
         const moderado = escala(0.921, "moderado").container;
         expect(moderado.querySelector(".lectura-cifra")?.textContent).toBe("0,921");
-        expect(moderado.querySelector(".escala-cortes")?.textContent).toContain("alto desde 0,924");
+        expect(moderado.querySelector(".escala")?.textContent).toContain("Altodesde 0,924");
     });
 
-    it("dice para que dia es la probabilidad", () => {
+    it("dice para que dia es la probabilidad, con la fecha escrita entera", () => {
         const { container } = escala();
-        expect(container.textContent).toContain("probabilidad de ignición el 15/08/2024");
+        expect(container.textContent).toContain("Probabilidad de ignición");
+        expect(container.textContent).toContain("jueves, 15 de agosto de 2024");
     });
 
-    it("escribe los tres cortes, que en las bandas estrechas no caben", () => {
-        const { container } = escala();
-        expect(container.querySelector(".escala-cortes")?.textContent).toBe(
-            "moderado desde 0,325 · alto desde 0,924 · extremo desde 0,989",
-        );
-        const pie = Array.from(container.querySelectorAll(".escala-pie span")).map(
-            (s) => s.textContent,
-        );
-        expect(pie).toEqual(["bajo", "mod", "", ""]);
+    it("el color del nivel sale de su variable, no de un color escrito aqui", () => {
+        const { container } = escala(0.99, "extremo");
+        const nivel = container.querySelector(".lectura-nivel") as HTMLElement;
+        expect(nivel.className).toContain("nivel-extremo");
+        expect(container.querySelector(".escalon-activo")?.className).toContain("nivel-extremo");
     });
 
     it("nunca escribe un porcentaje: la lectura es la probabilidad", () => {
         const { container } = escala();
         expect(container.textContent).not.toContain("%");
-    });
-
-    it("coloca la aguja donde cae la probabilidad", () => {
-        const { container } = escala();
-        const aguja = container.querySelector(".escala-aguja") as HTMLElement;
-        expect(aguja.style.left).toBe("67%");
     });
 });

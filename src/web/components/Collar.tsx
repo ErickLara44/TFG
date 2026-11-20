@@ -1,5 +1,5 @@
 import type { Ignicion } from "@/lib/api";
-import { fecha as fechaLegible } from "@/lib/formato";
+import { fechaCompleta } from "@/lib/formato";
 import { resumenAntiguedad } from "@/lib/procedencia";
 import Aviso from "./Aviso";
 import Consulta from "./Consulta";
@@ -17,28 +17,23 @@ interface CollarProps {
 }
 
 /**
- * El collar de una hoja cartografica lleva leyenda, escala, proyeccion y
- * fuente en el margen. Esta columna es ese collar.
+ * El panel: la consulta arriba, el resultado debajo y, al final, los datos con
+ * los que se ha calculado.
  *
- * Cuando no hay consulta hecha, la mitad inferior queda vacia. Es correcto y
- * no se rellena: no hay nada que decir todavia.
- *
- * Solo ignicion. El bloque de avance del diseno del 21-09 no esta (decision
- * M1 del 20-11-2026): iria debajo de la hoja de condiciones, tras otro filete,
- * sin tocar nada de lo de arriba.
+ * Solo ignicion. El bloque de avance no esta (decision M1 del 20-11-2026): iria
+ * debajo de la hoja de condiciones, sin tocar nada de lo de arriba.
  */
 export default function Collar(props: CollarProps) {
     const { ignicion } = props;
     const antiguedad = ignicion ? resumenAntiguedad(ignicion.variables) : null;
+    const sinConsulta = !ignicion && !props.aviso && !props.consultando;
 
     return (
         <aside className="collar">
             <header className="marca">
                 <h1>IberFire</h1>
-                <p className="rotulo">riesgo de ignición</p>
+                <p className="lema">Riesgo de ignición de incendios forestales</p>
             </header>
-
-            <hr className="filete" />
 
             <Consulta
                 fecha={props.fecha}
@@ -47,11 +42,18 @@ export default function Collar(props: CollarProps) {
                 onPunto={props.onPunto}
             />
 
-            <hr className="filete" />
-
-            {props.consultando && <p className="rotulo">consultando el modelo…</p>}
-
+            {props.consultando && (
+                <p className="estado" role="status">
+                    Consultando el modelo…
+                </p>
+            )}
             {props.aviso && <Aviso mensaje={props.aviso} />}
+            {sinConsulta && (
+                <p className="invitacion">
+                    Pincha un punto del mapa o escribe sus coordenadas para ver la probabilidad de
+                    ignición de esa celda.
+                </p>
+            )}
 
             {ignicion && (
                 <>
@@ -61,23 +63,26 @@ export default function Collar(props: CollarProps) {
                         cortes={ignicion.cortes}
                         fechaObjetivo={ignicion.fecha_objetivo}
                     />
-                    {/* Qué ruta ha usado la API, y hasta qué día llegan los
+                    {/* Qué ruta ha usado la API y hasta qué día llegan los
                         datos: la predicción es para el día siguiente. */}
-                    <p className="rotulo ruta">
-                        {ignicion.ruta === "cubo" ? "datos del cubo" : "datos en vivo"} · ventana
-                        hasta el {fechaLegible(ignicion.ultimo_dia_ventana)}
+                    <p className="origen">
+                        {ignicion.ruta === "cubo"
+                            ? "Datos del datacubo IberFire."
+                            : "Datos en vivo: meteorología de Open-Meteo y el último dato disponible de cada índice."}{" "}
+                        El modelo ha visto los tres días anteriores, hasta el{" "}
+                        {fechaCompleta(ignicion.ultimo_dia_ventana)}.
                     </p>
-                    {/* «datos en vivo» no puede leerse sin que se vea, junto a
+                    {/* «Datos en vivo» no puede leerse sin que se vea, junto a
                         la cifra, que parte de las lecturas tienen meses. */}
-                    {antiguedad && (
-                        <p className="procedencia procedencia-antigua antiguedad">{antiguedad}</p>
-                    )}
-                    <hr className="filete" />
+                    {antiguedad && <p className="antiguedad">{antiguedad}</p>}
                     <HojaCondiciones variables={ignicion.variables} />
                 </>
             )}
 
-            <div className="vacio" />
+            <p className="pie">
+                La rejilla es la del modelo: celdas de 1 km en la proyección europea LAEA
+                (EPSG:3035). Por eso se ve girada.
+            </p>
         </aside>
     );
 }

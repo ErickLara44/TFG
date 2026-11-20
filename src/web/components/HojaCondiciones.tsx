@@ -1,19 +1,15 @@
 import type { Variable } from "@/lib/api";
 import { numero } from "@/lib/formato";
-import { procedencia } from "@/lib/procedencia";
+import { nombreDe } from "@/lib/nombres";
+import { procedencia, procedenciaDeGrupo } from "@/lib/procedencia";
 
 /**
- * La hoja de condiciones: cada lectura con su procedencia al lado.
+ * Las lecturas de la celda consultada, agrupadas como las manda la API.
  *
- * Valores alineados por la coma y unidades en columna propia, para escanearla
- * en vertical como un parte de observacion. Debajo de cada lectura, de donde
- * sale y de que fecha es; cuando el dato tiene mas de unos dias, la antigüedad
- * se ve sin buscarla.
- *
- * La hoja no sabe que variables hay ni en que unidad van: pinta lo que manda
- * la API, en el orden en que lo manda. Un hueco (`valor: null`) se escribe
- * «sin dato»: no se rellena con un cero ni se esconde la fila, porque el
- * modelo tambien ha visto ese hueco.
+ * Son los datos con los que se ha calculado la cifra, cada uno con su
+ * procedencia. Si todo un grupo sale de la misma fuente y del mismo día, la
+ * procedencia se escribe una vez junto al nombre del grupo; si no, en cada
+ * fila. Un dato viejo se marca siempre en su fila.
  */
 export default function HojaCondiciones({ variables }: { variables: Variable[] }) {
     const grupos: { nombre: string; filas: Variable[] }[] = [];
@@ -24,37 +20,52 @@ export default function HojaCondiciones({ variables }: { variables: Variable[] }
     }
 
     return (
-        <section className="bloque hoja">
-            {grupos.map((grupo) => (
-                <div className="hoja-grupo" key={grupo.nombre}>
-                    <p className="rotulo">{grupo.nombre}</p>
-                    {grupo.filas.map((variable) => {
-                        const origen = procedencia(variable);
-                        return (
-                            <div className="lectura-fila" key={variable.clave}>
-                                <div className="pareja">
-                                    <span className="pareja-nombre">{variable.etiqueta}</span>
-                                    <span className="pareja-valor">
-                                        {variable.valor === null
-                                            ? "sin dato"
-                                            : numero(variable.valor, variable.decimales)}
-                                    </span>
-                                    <span className="pareja-unidad">
-                                        {variable.valor === null ? "" : variable.unidad}
-                                    </span>
-                                </div>
-                                <p
-                                    className={
-                                        origen.antigua ? "procedencia procedencia-antigua" : "procedencia"
-                                    }
-                                >
-                                    {origen.texto}
-                                </p>
-                            </div>
-                        );
-                    })}
-                </div>
-            ))}
+        <section className="hoja">
+            <h2 className="hoja-titulo">Condiciones de la celda</h2>
+            {grupos.map((grupo) => {
+                const comun = procedenciaDeGrupo(grupo.filas);
+                return (
+                    <div className="hoja-grupo" key={grupo.nombre}>
+                        <h3 className="grupo-cabecera">
+                            <span className="grupo-titulo">
+                                {grupo.nombre.charAt(0).toUpperCase() + grupo.nombre.slice(1)}
+                            </span>
+                            {comun && <span className="grupo-procedencia">{comun}</span>}
+                        </h3>
+                        <dl className="hoja-filas">
+                            {grupo.filas.map((variable) => {
+                                const origen = procedencia(variable);
+                                return (
+                                    <div className="lectura-fila" key={variable.clave}>
+                                        <dt className="pareja-nombre">{nombreDe(variable)}</dt>
+                                        <dd className="pareja">
+                                            <span className="pareja-valor">
+                                                {variable.valor === null
+                                                    ? "sin dato"
+                                                    : numero(variable.valor, variable.decimales)}
+                                            </span>{" "}
+                                            <span className="pareja-unidad">
+                                                {variable.valor === null ? "" : variable.unidad}
+                                            </span>
+                                        </dd>
+                                        {!comun && (
+                                            <dd
+                                                className={
+                                                    origen.antigua
+                                                        ? "procedencia procedencia-antigua"
+                                                        : "procedencia"
+                                                }
+                                            >
+                                                {origen.texto}
+                                            </dd>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </dl>
+                    </div>
+                );
+            })}
         </section>
     );
 }

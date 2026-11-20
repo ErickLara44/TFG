@@ -45,6 +45,11 @@ export function fechaLarga(iso: string): string {
     return escrita(iso, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
+/** `9 de agosto de 2024`: para dentro de una frase. */
+export function fechaCompleta(iso: string): string {
+    return escrita(iso, { day: "numeric", month: "long", year: "numeric" });
+}
+
 /** `9 ago 2024`: la fecha de un dato, en su procedencia. */
 export function fechaCorta(iso: string): string {
     return escrita(iso, { day: "numeric", month: "short", year: "numeric" });

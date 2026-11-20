@@ -40,9 +40,9 @@ export default function Consulta({ fecha, onFecha, punto, onPunto }: ConsultaPro
     }
 
     return (
-        <form className="bloque" onSubmit={enviar}>
-            <label className="consulta-fila">
-                <span className="pareja-nombre">fecha</span>
+        <form className="consulta" onSubmit={enviar}>
+            <label className="consulta-campo">
+                <span className="consulta-etiqueta">Fecha</span>
                 <input
                     className="campo"
                     type="date"
@@ -50,37 +50,34 @@ export default function Consulta({ fecha, onFecha, punto, onPunto }: ConsultaPro
                     min={FECHA_MIN}
                     max={fechaMaxima()}
                     onChange={(e) => {
-                        // Al borrar el campo el navegador manda "": no es una fecha.
                         if (e.target.value) onFecha(e.target.value);
                     }}
                 />
             </label>
-
-            <div className="consulta-fila">
-                <span className="pareja-nombre">celda</span>
-                <div className="consulta-coords">
+            <div className="consulta-coords">
+                <label className="consulta-campo">
+                    <span className="consulta-etiqueta">Latitud</span>
                     <input
                         className="campo"
                         inputMode="decimal"
-                        aria-label="latitud"
                         value={lat}
                         onChange={(e) => setLat(e.target.value)}
                     />
+                </label>
+                <label className="consulta-campo">
+                    <span className="consulta-etiqueta">Longitud</span>
                     <input
                         className="campo"
                         inputMode="decimal"
-                        aria-label="longitud"
                         value={lon}
                         onChange={(e) => setLon(e.target.value)}
                     />
-                </div>
+                </label>
             </div>
-
-            {/* El envio va por Enter; el boton existe para que el formulario
-                sea usable con teclado y lector de pantalla. */}
             <button className="accion" type="submit">
-                consultar
+                Consultar
             </button>
+            <p className="consulta-pista">También puedes pinchar en el mapa.</p>
         </form>
     );
 }
