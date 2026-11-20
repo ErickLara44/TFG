@@ -713,3 +713,20 @@ def test_un_entero_sin_desempaquetar_se_para_aunque_su_mediana_quepa(tmp_path, r
                   descarga_sin_atributos)
 
     assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == []
+
+
+def test_una_pasada_de_lst_no_deja_mas_de_un_parcial_vivo(tmp_path, rejilla):
+    """Un parcial son ~10 MB y cuenta para el tope: los dias se cierran segun avanza la pasada."""
+    items = _lst([D(2025, 1, d) for d in range(1, 7)], horas=2)
+    vivos = []
+    base = _descargador([])
+
+    def espia(item, destino):
+        vivos.append(len(list((tmp_path / "recorte" / "LST" / ".parcial").glob("*.npz")))
+                     if (tmp_path / "recorte" / "LST" / ".parcial").exists() else 0)
+        return base(item, destino)
+
+    _procesar(tmp_path, rejilla, "LST", items, espia)
+
+    assert max(vivos) <= 1, vivos
+    assert len(recorte.fechas_disponibles(tmp_path / "recorte", "LST")) == 5

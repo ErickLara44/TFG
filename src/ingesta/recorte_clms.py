@@ -292,9 +292,15 @@ def procesar_producto(producto: Producto, items: list, rejilla: Rejilla, almacen
     queda y la API sigue sirviendo el ultimo dato que tenga de cada variable.
     """
     hechos = 0
+    anterior = None
     for item in pendientes(producto, items, almacen):
         if limite is not None and hechos >= limite:
             break
+        # Un parcial de LST son ~10 MB y cuenta para el tope: se cierra cada
+        # dia en cuanto la pasada se mueve al siguiente, no al final.
+        if producto.horario and anterior is not None and item["fecha"] != anterior:
+            cerrar_dias_completos(items, almacen, rejilla)
+        anterior = item["fecha"]
         ocupado = recorte.tamanyo_total(almacen)
         if ocupado >= tope_bytes:
             avisar(f"{producto.nombre}: el recorte ocupa {ocupado / 1e9:.2f} GB y el tope "
