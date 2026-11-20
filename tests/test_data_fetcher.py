@@ -337,3 +337,19 @@ def test_get_ignition_tensor_reports_todays_precipitation(monkeypatch, tmp_path,
     n_dias_ventana = 3  # el que pasa get_ignition_tensor a fetch_climate_window
     precipitacion = next(v for v in meta["variables"] if v["clave"] == "precipitacion")
     assert precipitacion["valor"] == pytest.approx(12.5 * n_dias_ventana)
+
+
+def test_get_tensor_for_point_delega_en_get_ignition_tensor(monkeypatch):
+    """La importan guiones de depuracion de la raiz del repo (debug_*.py,
+    verify_*.py): borrarla los rompe con ImportError."""
+    llamadas = []
+
+    async def falso(lat, lon, date):
+        llamadas.append((lat, lon, date))
+        return "tensor", {"k": 1}
+
+    monkeypatch.setattr(df, "get_ignition_tensor", falso)
+    resultado = asyncio.run(df.get_tensor_for_point(40.0, -3.7, "2024-08-15"))
+
+    assert resultado == ("tensor", {"k": 1})
+    assert llamadas == [(40.0, -3.7, "2024-08-15")]

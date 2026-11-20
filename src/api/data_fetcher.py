@@ -983,5 +983,9 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
     }
 
 # Main exports remain but point to specialized engines
+# Sigue aqui porque la importan guiones de depuracion de la raiz del repo (debug_*.py, verify_*.py).
+async def get_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
+    return await get_ignition_tensor(lat, lon, date)
+
 async def get_spread_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
     return await get_spread_tensor(lat, lon, date)
