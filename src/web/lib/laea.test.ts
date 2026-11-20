@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORIGEN_X, ORIGEN_Y, RES, a4326, aLAEA, bordesCelda, indiceCelda } from "./laea";
+import { ORIGEN_X, ORIGEN_Y, RES, a4326, aLAEA, bordesCelda, indiceCelda, pasoParaZoom } from "./laea";
 
 // Punto de referencia: 40,2534 N / 5,14 O, dentro del dominio del datacubo.
 const LAT = 40.2534;
@@ -69,5 +69,34 @@ describe("bordesCelda", () => {
         const [lonDesviado, latDesviado] = a4326(centroX + 400, centroY - 400);
         expect(indiceCelda(latDesviado, lonDesviado)).toEqual({ col: 361, fil: 456 });
         expect(bordesCelda(latDesviado, lonDesviado)).toEqual(bordesCelda(LAT, LON));
+    });
+});
+
+describe("pasoParaZoom", () => {
+    it.each([
+        [16, 1000],
+        [13, 1000],
+        [12, 5000],
+        [11, 5000],
+        [10, 25000],
+        [9, 25000],
+        [8, null],
+        [5, null],
+    ])("z%i usa paso %s", (zoom, esperado) => {
+        expect(pasoParaZoom(zoom)).toBe(esperado);
+    });
+
+    it("los pasos grandes son multiplos del pequeno", () => {
+        // Asi las lineas de 5 km y 25 km son un subconjunto de las de 1 km y
+        // la malla no "salta" al cambiar de zoom. Se comprueba sobre lo que
+        // devuelve la funcion en todo el rango de zoom del mapa (5 a 16).
+        const pasos = Array.from({ length: 12 }, (_, i) => pasoParaZoom(5 + i)).filter(
+            (p): p is number => p !== null,
+        );
+        const fino = Math.min(...pasos);
+        expect(new Set(pasos).size).toBeGreaterThan(1);
+        for (const paso of pasos) {
+            expect(paso % fino).toBe(0);
+        }
     });
 });

@@ -20,3 +20,16 @@ export function fecha(iso: string): string {
     const [anyo, mes, dia] = iso.split("-");
     return `${dia}/${mes}/${anyo}`;
 }
+
+/**
+ * Texto de un campo a coordenada.
+ *
+ * Acepta coma —que es como se escribe un decimal en español— y punto, que es
+ * lo que pega quien copia de otro mapa. Devuelve `null` y no `NaN`: un `NaN`
+ * viaja callado hasta la petición y vuelve como un error del backend sobre
+ * coordenadas fuera de la Península, que no es lo que ha pasado.
+ */
+export function coordenadaDesde(texto: string): number | null {
+    const valor = Number.parseFloat(texto.trim().replace(",", "."));
+    return Number.isFinite(valor) ? valor : null;
+}

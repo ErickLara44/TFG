@@ -82,3 +82,19 @@ export function bordesCelda(lat: number, lon: number): [number, number][] {
 
     return [...esquinas, esquinas[0]];
 }
+
+/**
+ * Paso de la malla según el zoom, en metros.
+ *
+ * Por debajo de z9 no se dibuja: a esa escala 25 km son unos pocos píxeles y
+ * la malla deja de ser una rejilla para ser una trama gris encima del mapa.
+ * Los tres pasos son múltiplos entre sí y comparten origen, así que las líneas
+ * de 5 km son un subconjunto de las de 1 km y la malla no salta al cambiar de
+ * zoom: sólo se aclara.
+ */
+export function pasoParaZoom(zoom: number): number | null {
+    if (zoom >= 13) return 1000;
+    if (zoom >= 11) return 5000;
+    if (zoom >= 9) return 25000;
+    return null;
+}

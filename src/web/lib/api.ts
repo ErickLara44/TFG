@@ -10,35 +10,166 @@
  */
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:8000";
 
-/** Primer día con datos climáticos y topográficos. Lo valida src/api/main.py:53. */
-export const FECHA_MIN = "2008-01-01";
+/**
+ * Primera fecha que se puede consultar. La valida src/api/consulta.py.
+ *
+ * La fecha de una consulta es el día PARA EL QUE se predice, y la ventana de
+ * entrada del modelo son los tres días anteriores: con el 2 de enero de 2008
+ * empieza el 30-12-2007, dentro del datacubo.
+ */
+export const FECHA_MIN = "2008-01-02";
 
 /**
- * Último día de `ds.time` en IberFire.nc.
+ * Fecha local en ISO (`2026-11-20`).
  *
- * El selector tenía `max={new Date()}` — o sea hoy, que cae fuera del
- * datacubo. El límite del selector es el dato, no el calendario.
+ * No `toISOString()`: esa da la fecha en UTC, y entre medianoche y la una o
+ * las dos de la madrugada en España todavía es "ayer". La API compara contra
+ * `date.today()`, que es hora local, y las dos tienen que contar igual.
  */
-export const FECHA_MAX = "2024-12-31";
-
-export interface Condiciones {
-    temperature?: number;
-    humidity?: number;
-    wind_speed?: number;
-    wind_direction?: number;
-    elevation?: number;
-    forest_prop?: number;
-    precipitation?: number;
-    FWI?: number;
+export function isoLocal(dia: Date): string {
+    const mes = String(dia.getMonth() + 1).padStart(2, "0");
+    const d = String(dia.getDate()).padStart(2, "0");
+    return `${dia.getFullYear()}-${mes}-${d}`;
 }
 
+export function fechaDeHoy(ahora: Date = new Date()): string {
+    return isoLocal(ahora);
+}
+
+/**
+ * Última fecha que se puede consultar: mañana.
+ *
+ * El modelo predice el día siguiente al último con datos, y el último con
+ * datos es hoy. Hasta el 20-11-2026 esto era la constante `2024-12-31`, el
+ * final del datacubo; después de esa fecha la API usa la ruta en vivo.
+ */
+export function fechaMaxima(ahora: Date = new Date()): string {
+    return isoLocal(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1));
+}
+
+export type NombreNivel = "bajo" | "moderado" | "alto" | "extremo";
+const NIVELES: readonly string[] = ["bajo", "moderado", "alto", "extremo"];
+
+/** Dónde empieza cada nivel, en probabilidad. Los fija el checkpoint y los manda la API. */
+export interface Cortes {
+    moderado: number;
+    alto: number;
+    extremo: number;
+}
+
+/** Una lectura de la hoja de condiciones, con su procedencia. */
+export interface Variable {
+    clave: string;
+    etiqueta: string;
+    /** En la unidad que se enseña. `null` es un hueco en el dato, no un cero. */
+    valor: number | null;
+    unidad: string;
+    decimales: number;
+    grupo: string;
+    /** `Open-Meteo · archivo`, `Open-Meteo · pronóstico`, `IberFire`, `CLMS`, `CEMS`… */
+    fuente: string;
+    /** ISO. `null` en las estáticas, que no tienen fecha. */
+    fecha_dato: string | null;
+    /** Días entre el dato y el último día de la ventana. `null` en las estáticas. */
+    antiguedad_dias: number | null;
+    /** El dato es el último día del datacubo, usado porque no hay nada más nuevo. */
+    respaldo: boolean;
+}
+
+export interface Celda {
+    fil: number;
+    col: number;
+    /** Anillo cerrado de 5 puntos `[lat, lon]`, como `bordesCelda` de lib/laea. */
+    bordes: [number, number][];
+}
+
+export type Ruta = "cubo" | "en vivo";
+
+/** La respuesta de `POST /predict/ignition`. El contrato está en el plan del 20-11-2026. */
 export interface Ignicion {
-    probability: number;
-    risk_level: string;
-    cell_bounds: [number, number][];
-    features: Condiciones;
-    x_3035: number;
-    y_3035: number;
+    probabilidad: number;
+    nivel: NombreNivel;
+    cortes: Cortes;
+    /** El día para el que se predice: la fecha que se pidió. */
+    fecha_objetivo: string;
+    /** El último día de la ventana de entrada: la víspera. */
+    ultimo_dia_ventana: string;
+    ruta: Ruta;
+    celda: Celda;
+    variables: Variable[];
+}
+
+function esNumero(valor: unknown): valor is number {
+    return typeof valor === "number" && Number.isFinite(valor);
+}
+
+const VERTICES_CELDA = 5;
+
+function esTexto(valor: unknown): valor is string {
+    return typeof valor === "string";
+}
+
+function esNumeroONull(valor: unknown): boolean {
+    return valor === null || esNumero(valor);
+}
+
+/** Una lectura entera: todos los campos de `Variable`, con su tipo y su nulabilidad. */
+function esVariable(dato: unknown): boolean {
+    if (typeof dato !== "object" || dato === null) return false;
+    const v = dato as Record<string, unknown>;
+    return (
+        esTexto(v.clave) &&
+        esTexto(v.etiqueta) &&
+        esNumeroONull(v.valor) &&
+        esTexto(v.unidad) &&
+        esNumero(v.decimales) &&
+        esTexto(v.grupo) &&
+        esTexto(v.fuente) &&
+        (v.fecha_dato === null || esTexto(v.fecha_dato)) &&
+        esNumeroONull(v.antiguedad_dias) &&
+        typeof v.respaldo === "boolean"
+    );
+}
+
+/** Un anillo cerrado de 5 pares `[lat, lon]`. */
+function esAnilloDeCelda(bordes: unknown): boolean {
+    return (
+        Array.isArray(bordes) &&
+        bordes.length === VERTICES_CELDA &&
+        bordes.every(
+            (par) => Array.isArray(par) && par.length === 2 && esNumero(par[0]) && esNumero(par[1]),
+        )
+    );
+}
+
+/**
+ * ¿Es esto una respuesta de ignición entera?
+ *
+ * Se comprueba campo a campo lo que la interfaz va a pintar. Un 200 con el
+ * cuerpo a medias no puede llegar a un componente: saldría `undefined` donde
+ * va una cifra, o una escala sin cortes.
+ */
+function esIgnicion(d: Record<string, unknown>): boolean {
+    const cortes = d.cortes as Record<string, unknown> | null | undefined;
+    const celda = d.celda as Record<string, unknown> | null | undefined;
+    return (
+        esNumero(d.probabilidad) &&
+        typeof d.nivel === "string" &&
+        NIVELES.includes(d.nivel) &&
+        typeof cortes === "object" &&
+        cortes !== null &&
+        esNumero(cortes.moderado) &&
+        esNumero(cortes.alto) &&
+        esNumero(cortes.extremo) &&
+        typeof d.fecha_objetivo === "string" &&
+        typeof d.ultimo_dia_ventana === "string" &&
+        (d.ruta === "cubo" || d.ruta === "en vivo") &&
+        typeof celda === "object" &&
+        celda !== null &&
+        esAnilloDeCelda(celda.bordes) &&
+        Array.isArray(d.variables) &&
+        d.variables.every(esVariable)
+    );
 }
 
 export interface Avance {
@@ -110,7 +241,7 @@ export function consultarIgnicion(
     return pedir<Ignicion>(
         "/predict/ignition",
         envio({ lat, lon, date: fecha }),
-        (d) => typeof d.probability === "number",
+        esIgnicion,
     );
 }
 
@@ -127,4 +258,29 @@ export function consultarAvance(
         envio({ lat, lon, date: fecha }),
         (d) => typeof d.area_hectares === "number" && typeof d.horizon_days === "number",
     );
+}
+
+export interface Foco {
+    lat: number;
+    lon: number;
+    frp: number;
+    /** `n` o `h`, la confianza categórica de VIIRS. */
+    confianza: string;
+    fecha: string;
+}
+
+export interface Focos {
+    focos: Foco[];
+    sensor: string;
+    ventana_horas: number;
+    /**
+     * Lo decide el backend, que es quien sabe qué filtros ha podido aplicar.
+     * Hoy dice «anomalías térmicas», no «incendios activos», porque el filtro
+     * de fuego de vegetación no existe en los productos NRT.
+     */
+    rotulo: string;
+}
+
+export function consultarFocos(): Promise<Respuesta<Focos>> {
+    return pedir<Focos>("/fires/active", { method: "GET" }, (d) => Array.isArray(d.focos));
 }
