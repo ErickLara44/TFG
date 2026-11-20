@@ -211,3 +211,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - 2022 es el único año con negativos en píxeles nuevos.
   - iberfire-ff reevalúa los tabulares con píxeles disjuntos.
   - En `resultados.tex` hay notas % REVISAR junto a la tabla de ignición y la comparativa. Decide Erick.
+- 20-11 (noche): **Erick decide regenerar los negativos (opción C).** Hechos sin disco:
+  - `50bd0e3`: semilla de `_generate_spatial_samples` = `[42, día del primer día válido]`, con test (el mismo cubo desplazado un año compartía el 100 % de los píxeles negativos).
+  - `ad5e32b`: `precompute_data.py` ya no borra el directorio de salida sin `--sobrescribir`; `--out_dir` nuevo. Antes, relanzarlo habría borrado `patches_temporal_strict_FULL`.
+  - `scripts/exploracion/regenerar_ignicion_v3.sh`: parches en `patches_temporal_strict_FULL_v3` (~1 día, necesita 260 GB libres) y líneas base sobre ellos. Comprobación: con `--all_fires` deben salir 94.365 / 24.309 / 13.059 o muy cerca.
+  - Orden cuando acabe el pxd0 de iberfire-ff: espacio libre → parches → líneas base → repetición de píxeles con `ignicion_negativos_fijos.py` → ConvLSTM, CNN, LSTM.
