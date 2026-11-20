@@ -1,0 +1,94 @@
+{
+  "causa": "np.random.default_rng(42) dentro de _generate_spatial_samples, llamado una vez por mes desde scripts/precompute_data.py",
+  "identificador_de_pixel": "las 14 variables estaticas del pixel central",
+  "recuento": {
+    "train": {
+      "positivos": 31455,
+      "pixeles_de_los_positivos": 25709,
+      "negativos": 62910,
+      "pixeles_de_los_negativos": 5507,
+      "negativos_en_pixel_negativo_de_train": 1.0,
+      "positivos_en_pixel_positivo_de_train": 1.0
+    },
+    "val": {
+      "positivos": 8103,
+      "pixeles_de_los_positivos": 7571,
+      "negativos": 16206,
+      "pixeles_de_los_negativos": 6469,
+      "negativos_en_pixel_negativo_de_train": 0.919967913118598,
+      "positivos_en_pixel_positivo_de_train": 0.2133777613229668
+    },
+    "test": {
+      "positivos": 4353,
+      "pixeles_de_los_positivos": 3972,
+      "negativos": 8706,
+      "pixeles_de_los_negativos": 2909,
+      "negativos_en_pixel_negativo_de_train": 0.9997702733746842,
+      "positivos_en_pixel_positivo_de_train": 0.2857799218929474
+    }
+  },
+  "negativos_en_pixel_nuevo_por_anyo": {
+    "2021": {
+      "negativos": 5154,
+      "en_pixel_nuevo": 10
+    },
+    "2022": {
+      "negativos": 11052,
+      "en_pixel_nuevo": 1287
+    },
+    "2023": {
+      "negativos": 5152,
+      "en_pixel_nuevo": 0
+    },
+    "2024": {
+      "negativos": 3554,
+      "en_pixel_nuevo": 2
+    }
+  },
+  "repeticion_entre_anyos": {
+    "pares_de_meses": 91,
+    "mediana": 0.40930232558139534,
+    "p10": 0.002702702702702703,
+    "p90": 0.7992957746478874
+  },
+  "validacion_pixel_visto_frente_a_nuevo": {
+    "anyo": 2022,
+    "positivos": 5526,
+    "pixel_visto": {
+      "negativos": 9765,
+      "xgboost_parche": {
+        "auroc": 0.8647560876396995,
+        "auprc_a_1_2": 0.7840891580433988
+      },
+      "convlstm": {
+        "auroc": 0.8189071019111999,
+        "auprc_a_1_2": 0.7166875504953709
+      },
+      "auroc_convlstm_menos_xgboost": {
+        "media": -0.04579307760604388,
+        "ic95": [
+          -0.05105632124191006,
+          -0.040397245373034234
+        ]
+      }
+    },
+    "pixel_nuevo": {
+      "negativos": 1287,
+      "xgboost_parche": {
+        "auroc": 0.7433525375979231,
+        "auprc_a_1_2": 0.6111346078508096
+      },
+      "convlstm": {
+        "auroc": 0.7728346973732425,
+        "auprc_a_1_2": 0.6654169921337004
+      },
+      "auroc_convlstm_menos_xgboost": {
+        "media": 0.029167513198186373,
+        "ic95": [
+          0.017702207210893432,
+          0.04007852193248502
+        ]
+      }
+    }
+  }
+}
