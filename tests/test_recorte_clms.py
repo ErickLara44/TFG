@@ -252,6 +252,194 @@ def test_lst_va_el_ultimo():
     assert set(C.ORDEN) == set(C.PRODUCTOS)
 
 
+# --- El guion ---
+
+def test_el_proceso_diario_pregunta_desde_lo_ultimo_que_tiene(tmp_path, rejilla):
+    from scripts import recorte_clms as G
+
+    desde = D(2025, 1, 1)
+    assert G.inicio_de(C.PRODUCTOS["SWI"], tmp_path / "recorte", desde, diario=True) == desde
+
+    _procesar(tmp_path, rejilla, "SWI", _items("c_gls_SWI", [D(2025, 3, 4), D(2025, 3, 5)]),
+              _descargador([]))
+    assert G.inicio_de(C.PRODUCTOS["SWI"], tmp_path / "recorte", desde, diario=True) == D(2025, 3, 5)
+    assert G.inicio_de(C.PRODUCTOS["SWI"], tmp_path / "recorte", desde, diario=False) == desde
+
+
+def test_la_copia_del_cubo_no_cuenta_como_ultimo_dato_del_proceso_diario(tmp_path, rejilla):
+    """El respaldo del 2024-12-31 esta en el mismo almacen, pero es anterior a
+    `desde`: el diario tiene que empezar en 2025-01-01, no saltarse el anyo."""
+    from scripts import recorte_clms as G
+
+    recorte.escribir_item(tmp_path, "SWI_001", "2024-12-31", np.zeros((2, 3)),
+                          rejilla.y, rejilla.x, recorte.FUENTE_CUBO)
+    assert G.inicio_de(C.PRODUCTOS["SWI"], tmp_path, D(2025, 1, 1), diario=True) == D(2025, 1, 1)
+
+
+def test_medir_baja_dias_enteros_de_lst():
+    """Tres HORAS de LST no cierran ningun dia, y sin fichero no hay tamanyo
+    que proyectar: la medida diria que LST no ocupa nada."""
+    from scripts import recorte_clms as G
+
+    assert G.limite_de(C.PRODUCTOS["LST"], 3) == 72
+    assert G.limite_de(C.PRODUCTOS["SWI"], 3) == 3
+    assert G.limite_de(C.PRODUCTOS["LST"], None) is None
+
+
+def _pasada(tmp_path, rejilla, items, descargar, **kw):
+    from scripts import recorte_clms as G
+
+    return G.procesar_pasada(C.PRODUCTOS["SWI"], items, rejilla, tmp_path / "recorte",
+                             tmp_path / "paso", descargar, avisar=lambda _: None, **kw)
+
+
+def test_un_item_que_falla_se_apunta_y_la_pasada_sigue(tmp_path, rejilla):
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2), D(2025, 1, 3)])
+    bien = _descargador([])
+
+    def descargar(item, destino):
+        if item["fecha"] == D(2025, 1, 2):
+            raise ConnectionError("se cayo la red")
+        return bien(item, destino)
+
+    r = _pasada(tmp_path, rejilla, items, descargar)
+
+    assert r.hechos == 2 and r.parada is None
+    assert [i for i, _ in r.fallos] == ["c_gls_SWI_20250102_00"]
+    assert "se cayo la red" in r.fallos[0][1]
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == [D(2025, 1, 1), D(2025, 1, 3)]
+    assert list((tmp_path / "paso").iterdir()) == []
+    # Al relanzar solo se pide lo que fallo.
+    pedidos = []
+    r2 = _pasada(tmp_path, rejilla, items, _descargador(pedidos))
+    assert pedidos == ["c_gls_SWI_20250102_00"] and r2.fallos == []
+
+
+def test_se_para_antes_de_llenar_el_disco(tmp_path, rejilla, monkeypatch):
+    from collections import namedtuple
+
+    from scripts import recorte_clms as G
+
+    Uso = namedtuple("Uso", "total used free")
+    monkeypatch.setattr(G.shutil, "disk_usage", lambda ruta: Uso(100e9, 99e9, 1e9))
+    pedidos = []
+    mensajes = []
+    r = G.procesar_pasada(C.PRODUCTOS["NDVI"], _items("c_gls_NDVI", [D(2025, 1, 1)]), rejilla,
+                          tmp_path / "recorte", tmp_path / "paso", _descargador(pedidos),
+                          gb_libres_necesarios=4.0, avisar=mensajes.append)
+
+    assert r.parada == "espacio" and r.hechos == 0 and pedidos == []
+    assert "1.0 GB libres" in mensajes[0] and "4.0" in mensajes[0]
+
+
+def test_se_para_al_llegar_al_tope_y_lo_dice(tmp_path, rejilla):
+    pedidos = []
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
+    r = _pasada(tmp_path, rejilla, items, _descargador(pedidos), tope_bytes=1)
+    assert r.hechos == 1 and r.parada == "tope" and len(pedidos) == 1
+
+
+def _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar, catalogo):
+    """Todo lo que `main` toca fuera del repo, en tmp_path y con dobles."""
+    from scripts import recorte_clms as G
+    from src.ingesta import cdse
+
+    monkeypatch.setattr(G, "local_dir", lambda: tmp_path)
+    monkeypatch.setattr(recorte, "directorio_por_defecto", lambda: tmp_path / "recorte")
+    monkeypatch.setattr(C.Rejilla, "del_cubo", classmethod(lambda cls, ruta=None: rejilla))
+    monkeypatch.setattr(cdse, "token_cdse_usuario", lambda: ("TOKEN-SECRETO", 600.0))
+    monkeypatch.setattr(cdse, "buscar_items",
+                        lambda coleccion, inicio, fin, **kw: catalogo.get(coleccion, []))
+    monkeypatch.setattr(cdse, "descargar_item", lambda item, destino, cache: descargar(item, destino))
+    return G
+
+
+def test_sin_credenciales_dice_las_dos_variables_y_no_escribe_nada(tmp_path, rejilla,
+                                                                   monkeypatch, capsys):
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, _descargador([]), {})
+    from src.ingesta import cdse
+
+    def no_debe_llamarse(*a, **k):
+        raise AssertionError("no se busca sin credenciales")
+
+    monkeypatch.setattr(cdse, "buscar_items", no_debe_llamarse)
+    monkeypatch.delenv("CDSE_USERNAME", raising=False)
+    monkeypatch.delenv("CDSE_PASSWORD", raising=False)
+
+    assert G.main(["--productos", "SWI"]) == 1
+
+    salida = capsys.readouterr().out
+    assert "CDSE_USERNAME" in salida and "CDSE_PASSWORD" in salida
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_una_pasada_con_un_fallo_sale_distinta_de_cero_y_lo_nombra_sin_secretos(
+        tmp_path, rejilla, monkeypatch, capsys):
+    from src.ingesta.clms import COLECCION_SWI
+
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
+    bien = _descargador([])
+
+    def descargar(item, destino):
+        if item["fecha"] == D(2025, 1, 1):
+            raise ConnectionError("fallo con la clave-muy-secreta de alguien@example.org")
+        return bien(item, destino)
+
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar, {COLECCION_SWI: items})
+    monkeypatch.setenv("CDSE_USERNAME", "alguien@example.org")
+    monkeypatch.setenv("CDSE_PASSWORD", "clave-muy-secreta")
+
+    assert G.main(["--productos", "SWI"]) == 2
+
+    salida = capsys.readouterr().out
+    assert "FALLARON 1" in salida and "c_gls_SWI_20250101_00" in salida
+    for secreto in ("clave-muy-secreta", "alguien@example.org", "TOKEN-SECRETO"):
+        assert secreto not in salida
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == [D(2025, 1, 2)]
+
+
+def test_ctrl_c_deja_lo_guardado_y_al_relanzar_no_se_repite(tmp_path, rejilla, monkeypatch, capsys):
+    from src.ingesta.clms import COLECCION_SWI
+
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2), D(2025, 1, 3)])
+    pedidos = []
+    bien = _descargador(pedidos)
+    cortar = {"si": True}
+
+    def descargar(item, destino):
+        if cortar["si"] and item["fecha"] == D(2025, 1, 2):
+            raise KeyboardInterrupt
+        return bien(item, destino)
+
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar, {COLECCION_SWI: items})
+    monkeypatch.setenv("CDSE_USERNAME", "u")
+    monkeypatch.setenv("CDSE_PASSWORD", "p")
+
+    assert G.main(["--productos", "SWI"]) == 130
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "SWI_001") == [D(2025, 1, 1)]
+    assert list((tmp_path / "crudos_clms").iterdir()) == []
+
+    cortar["si"] = False
+    pedidos.clear()
+    G.main(["--productos", "SWI"])
+    assert pedidos == ["c_gls_SWI_20250102_00", "c_gls_SWI_20250103_00"]
+
+
+def test_listar_no_pide_token_ni_escribe(tmp_path, rejilla, monkeypatch, capsys):
+    from src.ingesta import cdse
+    from src.ingesta.clms import COLECCION_SWI
+
+    G = _entorno_de_guion(tmp_path, rejilla, monkeypatch, _descargador([]),
+                          {COLECCION_SWI: _items("c_gls_SWI", [D(2025, 1, 1)])})
+    monkeypatch.setattr(cdse, "token_cdse_usuario",
+                        lambda: (_ for _ in ()).throw(AssertionError("no se pide token")))
+    monkeypatch.delenv("CDSE_USERNAME", raising=False)
+
+    assert G.main(["--listar", "--productos", "SWI"]) == 0
+    assert "SWI: 1 ítems" in capsys.readouterr().out
+    assert not (tmp_path / "recorte").exists()
+
+
 # --- El token de descarga ---
 
 def test_el_token_de_descarga_se_pide_con_usuario_y_el_cliente_publico(monkeypatch):
