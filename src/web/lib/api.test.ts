@@ -1,5 +1,29 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FECHA_MAX, consultarAvance, consultarIgnicion } from "./api";
+import {
+    FECHA_MIN,
+    consultarAvance,
+    consultarIgnicion,
+    fechaDeHoy,
+    fechaMaxima,
+} from "./api";
+
+/** Una respuesta buena, con la forma del contrato del plan del 20-11-2026. */
+const RESPUESTA = {
+    probabilidad: 0.67,
+    nivel: "moderado",
+    cortes: { moderado: 0.3247738182544708, alto: 0.9238260984420776, extremo: 0.9894728064537048 },
+    fecha_objetivo: "2024-08-15",
+    ultimo_dia_ventana: "2024-08-14",
+    ruta: "cubo",
+    celda: { fil: 456, col: 361, bordes: [[40.25229, -5.144188]] },
+    variables: [
+        {
+            clave: "temperatura", etiqueta: "temperatura", valor: 34.2, unidad: "°C",
+            decimales: 1, grupo: "meteorología", fuente: "Open-Meteo · archivo",
+            fecha_dato: "2024-08-14", antiguedad_dias: 0, respaldo: false,
+        },
+    ],
+};
 
 function respondeCon(cuerpo: unknown, status = 200) {
     vi.stubGlobal(
@@ -39,26 +63,41 @@ describe("consultarIgnicion", () => {
     });
 
     it("devuelve el resultado cuando la respuesta es buena", async () => {
-        respondeCon({
-            probability: 0.86,
-            risk_level: "Extreme",
-            cell_bounds: [[40.24, -5.14]],
-            features: { temperature: 34.2, FWI: 38.2 },
-            x_3035: 3036106.8,
-            y_3035: 2035245.8,
-        });
-        const r = await consultarIgnicion(40.25, -5.14, "2024-08-14");
+        respondeCon(RESPUESTA);
+        const r = await consultarIgnicion(40.25, -5.14, "2024-08-15");
         expect(r.ok).toBe(true);
         if (r.ok) {
-            expect(r.datos.probability).toBe(0.86);
-            expect(r.datos.features.temperature).toBe(34.2);
+            expect(r.datos.probabilidad).toBe(0.67);
+            expect(r.datos.nivel).toBe("moderado");
+            expect(r.datos.cortes.alto).toBe(0.9238260984420776);
+            expect(r.datos.variables[0].fuente).toBe("Open-Meteo · archivo");
         }
     });
 
-    it("rechaza una respuesta 200 sin probabilidad", async () => {
-        // Un 200 con el cuerpo cambiado no puede convertirse en "undefined%".
-        respondeCon({ risk_level: "Extreme" });
-        const r = await consultarIgnicion(40.25, -5.14, "2024-08-14");
+    it("manda la fecha tal cual: es el dia para el que se predice", async () => {
+        // El desplazamiento a la vispera lo hace la API (M6), no el frontend.
+        const espia = vi.fn(async (_url: string, _init: RequestInit) =>
+            new Response(JSON.stringify(RESPUESTA)),
+        );
+        vi.stubGlobal("fetch", espia);
+        await consultarIgnicion(40.25, -5.14, "2024-08-15");
+        const cuerpo = JSON.parse(espia.mock.calls[0][1].body as string);
+        expect(cuerpo).toEqual({ lat: 40.25, lon: -5.14, date: "2024-08-15" });
+    });
+
+    it.each([
+        ["sin probabilidad", { probabilidad: undefined }],
+        ["sin cortes", { cortes: undefined }],
+        ["con un corte que no es numero", { cortes: { moderado: 0.3, alto: null, extremo: 0.9 } }],
+        ["con un nivel desconocido", { nivel: "Extreme" }],
+        ["sin variables", { variables: undefined }],
+        ["sin celda", { celda: null }],
+        ["con una ruta desconocida", { ruta: "otra" }],
+    ])("rechaza una respuesta 200 %s", async (_caso, cambio) => {
+        // Un 200 con el cuerpo a medias no puede convertirse en "undefined"
+        // en pantalla, ni en una escala sin cortes.
+        respondeCon({ ...RESPUESTA, ...cambio });
+        const r = await consultarIgnicion(40.25, -5.14, "2024-08-15");
         expect(r.ok).toBe(false);
         if (!r.ok) expect(r.aviso).toContain("incompleta");
     });
@@ -98,9 +137,27 @@ describe("consultarAvance", () => {
     });
 });
 
-describe("FECHA_MAX", () => {
-    it("es el ultimo dia del datacubo, no hoy", () => {
-        expect(FECHA_MAX).toBe("2024-12-31");
-        expect(FECHA_MAX).not.toBe(new Date().toISOString().slice(0, 10));
+describe("el rango de fechas", () => {
+    it("empieza el 2 de enero de 2008", () => {
+        expect(FECHA_MIN).toBe("2008-01-02");
+    });
+
+    it("acaba mañana, no el ultimo dia del datacubo", () => {
+        const hoy = new Date(2026, 10, 20, 18, 30); // 20 de noviembre de 2026
+        expect(fechaDeHoy(hoy)).toBe("2026-11-20");
+        expect(fechaMaxima(hoy)).toBe("2026-11-21");
+    });
+
+    it("cruza bien el fin de mes y el fin de año", () => {
+        expect(fechaMaxima(new Date(2026, 10, 30))).toBe("2026-12-01");
+        expect(fechaMaxima(new Date(2026, 11, 31))).toBe("2027-01-01");
+        expect(fechaMaxima(new Date(2028, 1, 28))).toBe("2028-02-29");
+    });
+
+    it("usa la fecha local, no la UTC", () => {
+        // A las 00:30 de España todavia es "ayer" en UTC. `toISOString()`
+        // daria el 19 y el selector no dejaria elegir mañana.
+        const madrugada = new Date(2026, 10, 20, 0, 30);
+        expect(fechaDeHoy(madrugada)).toBe("2026-11-20");
     });
 });
