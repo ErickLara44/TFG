@@ -109,13 +109,42 @@ def centro_celda(mascara: Mascara, fil: int, col: int) -> tuple[float, float]:
     return lat, lon
 
 
-def filtrar(filas: list[dict], mascara: Mascara, minimo: int = GRUPO_MINIMO) -> list[dict]:
-    """Aplica los tres criterios que SI son aplicables en vivo.
+def comprobar_rejilla(mascara: Mascara, rejilla) -> None:
+    """La mascara y `is_spain` se indexan por la misma (fil, col): han de ser la misma rejilla."""
+    from src.grid import resolucion
 
-    Confianza (la columna viene), sitios fijos (la mascara esta embarcada) y
-    agrupacion minima de 2 celdas-dia. El cuarto --type == 0-- no existe en el
-    NRT; ver el docstring del modulo.
+    if not (
+        math.isclose(mascara.origen_x, float(rejilla.x[0]), abs_tol=1e-3)
+        and math.isclose(mascara.origen_y, float(rejilla.y[0]), abs_tol=1e-3)
+        and math.isclose(mascara.res, resolucion(rejilla), abs_tol=1e-6)
+    ):
+        raise RuntimeError(
+            "La rejilla de la mascara de sitios fijos no coincide con la de las "
+            "estaticas del cubo (origen o resolucion distintos): filtrar por "
+            "posicion daria celdas equivocadas. Regenera la mascara con "
+            "scripts/export_fixed_sites.py."
+        )
+
+
+def _en_la_rejilla_y_en_espanya(rejilla, fil: int, col: int) -> bool:
+    if not (0 <= fil < rejilla.sizes["y"] and 0 <= col < rejilla.sizes["x"]):
+        return False
+    from .data_fetcher import en_espanya
+
+    return en_espanya(rejilla, fil, col)
+
+
+def filtrar(filas: list[dict], mascara: Mascara, rejilla, minimo: int = GRUPO_MINIMO) -> list[dict]:
+    """Aplica los criterios que SI son aplicables en vivo.
+
+    Confianza (la columna viene), que la celda caiga dentro de la rejilla y sea
+    de Espanya (como `src.firms.a_rejilla`: el recuadro de descarga incluye
+    Francia, Argelia y Marruecos, y la mascara solo conoce celdas espanolas),
+    sitios fijos (la mascara esta embarcada) y agrupacion minima de 2
+    celdas-dia. El cuarto --type == 0-- no existe en el NRT; ver el docstring
+    del modulo.
     """
+    comprobar_rejilla(mascara, rejilla)
     utiles = []
     for fila in filas:
         confianza = str(fila.get("confidence", "")).strip().lower()
@@ -134,6 +163,8 @@ def filtrar(filas: list[dict], mascara: Mascara, minimo: int = GRUPO_MINIMO) -> 
             frp = 0.0
 
         celda = indice_celda(mascara, lat, lon)
+        if not _en_la_rejilla_y_en_espanya(rejilla, *celda):
+            continue
         if celda in mascara.celdas:
             continue
         utiles.append({
@@ -159,6 +190,13 @@ def filtrar(filas: list[dict], mascara: Mascara, minimo: int = GRUPO_MINIMO) -> 
 
 _cache: tuple[float, list[dict]] | None = None
 _mascara: Mascara | None = None
+
+
+def cargar_rejilla():
+    """Las estaticas locales del cubo (`is_spain` y la rejilla), sin el disco externo."""
+    from .data_fetcher import get_estaticas
+
+    return get_estaticas()
 
 
 def cargar_mascara() -> Mascara:
@@ -193,6 +231,15 @@ async def focos_activos() -> list[dict]:
         r.raise_for_status()
         texto = r.text
 
-    focos = filtrar(list(csv.DictReader(io.StringIO(texto))), mascara)
+    lector = csv.DictReader(io.StringIO(texto))
+    if not {"latitude", "longitude", "confidence"} <= set(lector.fieldnames or ()):
+        # Una clave invalida o caducada devuelve un 200 con un texto de error.
+        # Sin esto saldria "0 anomalias" y se cachearia 15 min. El cuerpo no se
+        # cita: podria repetir la clave.
+        raise RuntimeError(
+            "FIRMS respondio con algo que no es el CSV esperado (¿clave "
+            "FIRMS_MAP_KEY invalida o caducada?)."
+        )
+    focos = filtrar(list(lector), mascara, cargar_rejilla())
     _cache = (ahora, focos)
     return focos
