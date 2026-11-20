@@ -22,24 +22,48 @@ libre() { df -g / | awk 'NR==2{print $4}'; }
 [ "$(libre)" -ge 3 ] || { echo "PARO: solo $(libre) GB libres en el interno"; exit 2; }
 [ -f "$PL" ] || { echo "PARO: falta $PL (exportar_pliegues_de_pixel.py)"; exit 2; }
 
-if [ ! -f "$M/ignition_convlstm_v2$ET.pth" ]; then
-  echo "[$(date +%H:%M)] entrena convlstm, pixeles disjuntos, pliegue $K"
-  caffeinate -ims $PY -m src.train --arquitectura convlstm --modelos-dir "$M" \
-      --epochs 15 --paciencia 3 --semilla 42 --batch-size 16 --workers 4 \
-      --pliegues-pixel "$PL" --pliegue $K --etiqueta "$ET" \
-      > "$LOGS/train_convlstm$ET.log" 2>&1 &
+COMUN=(--arquitectura convlstm --modelos-dir "$M" --batch-size 16 --workers 4
+       --pliegues-pixel "$PL" --pliegue $K --etiqueta "$ET")
+PARCIAL="$M/ignition_convlstm_v2${ET}_parcial.pth"
+
+# El disco externo tiene apagones de segundos en los que deja de encontrar
+# ficheros que existen; el dataset los cuenta como ilegibles y aborta al pasar
+# del 1 %. El 20-11 tumbo el primer intento a los dos minutos. Por eso:
+#   - si falla sin haber guardado ninguna epoca, se reintenta (hasta 3 veces);
+#   - si falla con un parcial guardado, se cierra desde el parcial, que es como
+#     se cerro la ConvLSTM entregada. El JSON de metricas dice `interrumpida`.
+INTENTO=0
+while [ ! -f "$M/ignition_convlstm_v2$ET.pth" ]; do
+  INTENTO=$((INTENTO + 1))
+  [ "$(libre)" -ge 3 ] || { echo "PARO: solo $(libre) GB libres en el interno"; exit 2; }
+  echo "[$(date +%H:%M)] entrena convlstm, pixeles disjuntos, pliegue $K (intento $INTENTO)"
+  caffeinate -ims $PY -m src.train "${COMUN[@]}" --epochs 15 --paciencia 3 --semilla 42 \
+      > "$LOGS/train_convlstm${ET}_intento$INTENTO.log" 2>&1 &
   PID=$!
   while kill -0 $PID 2>/dev/null; do
     if [ "$(libre)" -lt 2 ]; then
       echo "[$(date +%H:%M)] PARO: $(libre) GB libres en el interno; se mata el entrenamiento"
       pkill -P $PID; kill $PID; wait $PID 2>/dev/null
-      echo "queda el parcial: $M/ignition_convlstm_v2${ET}_parcial.pth"; exit 3
+      echo "queda el parcial, si lo hay: $PARCIAL"; exit 3
     fi
     sleep 60
   done
-  wait $PID || { echo "FALLO entrenando (mirar el parcial)"; tr '\r' '\n' < "$LOGS/train_convlstm$ET.log" | tail -5; exit 1; }
-  tr '\r' '\n' < "$LOGS/train_convlstm$ET.log" | grep -E "🎯|⏹" | tail -2
-fi
+  if wait $PID; then
+    tr '\r' '\n' < "$LOGS/train_convlstm${ET}_intento$INTENTO.log" | grep -E "🎯|⏹" | tail -2
+    break
+  fi
+  echo "[$(date +%H:%M)] el intento $INTENTO fallo:"
+  tr '\r' '\n' < "$LOGS/train_convlstm${ET}_intento$INTENTO.log" | grep -E "Error|PARO" | tail -2
+  if [ -f "$PARCIAL" ]; then
+    echo "[$(date +%H:%M)] hay parcial: se cierra desde el"
+    $PY -m src.train "${COMUN[@]}" --epochs 15 --finalizar-desde "$PARCIAL" \
+        > "$LOGS/finalizar_convlstm$ET.log" 2>&1 || { echo "FALLO al cerrar desde el parcial"; exit 1; }
+    tr '\r' '\n' < "$LOGS/finalizar_convlstm$ET.log" | grep -E "🔁|🎯" | tail -2
+    break
+  fi
+  [ $INTENTO -lt 3 ] || { echo "FALLO: tres intentos sin llegar a guardar una epoca"; exit 1; }
+  sleep 120
+done
 
 for SPLIT in val test; do
   OUT="outputs/${SPLIT}_results_convlstm$ET.json"
