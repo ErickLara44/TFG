@@ -89,16 +89,44 @@ def _redondear(coordenadas, decimales):
     return [_redondear(c, decimales) for c in coordenadas]
 
 
+def _anillo_degenerado(anillo: list) -> bool:
+    """Menos de 4 puntos distintos (cierre incluido) o area nula."""
+    from shapely.geometry import Polygon
+
+    distintos = {tuple(p) for p in anillo}
+    return len(distintos) < 3 or Polygon(anillo).area == 0.0
+
+
+def _sin_agujeros_degenerados(poligono: list) -> list:
+    """`poligono` es [exterior, *agujeros]: se queda con el exterior y los agujeros que valgan."""
+    return [poligono[0]] + [a for a in poligono[1:] if not _anillo_degenerado(a)]
+
+
 def geometria_en_grados(geometria_3035: dict, tolerancia_m: float = TOLERANCIA_M,
-                        decimales: int = DECIMALES) -> dict:
-    """Simplifica en metros (EPSG:3035) y reproyecta a grados, [lon, lat] como GeoJSON."""
+                        decimales: int = DECIMALES) -> dict | None:
+    """Simplifica en metros (EPSG:3035) y reproyecta a grados, [lon, lat] como GeoJSON.
+
+    Tras redondear, un agujero que haya quedado degenerado (el redondeo a ~1 m
+    colapsa los de ese tamano) se quita: el incendio se publica con su anillo
+    exterior. Si la forma sigue vacia o invalida, devuelve None.
+    """
     from shapely.geometry import mapping, shape
     from shapely.ops import transform
 
     forma = shape(geometria_3035).simplify(tolerancia_m, preserve_topology=True)
+    if forma.is_empty:
+        return None
     en_grados = mapping(transform(_A_4326.transform, forma))
-    return {"type": en_grados["type"],
-            "coordinates": _redondear(en_grados["coordinates"], decimales)}
+    coordenadas = _redondear(en_grados["coordinates"], decimales)
+    if en_grados["type"] == "Polygon":
+        coordenadas = _sin_agujeros_degenerados(coordenadas)
+    else:
+        coordenadas = [_sin_agujeros_degenerados(p) for p in coordenadas]
+    resultado = {"type": en_grados["type"], "coordinates": coordenadas}
+    final = shape(resultado)
+    if final.is_empty or not final.is_valid:
+        return None
+    return resultado
 
 
 def construir(eventos: pd.DataFrame, poligonos: dict, rejilla,
@@ -109,7 +137,8 @@ def construir(eventos: pd.DataFrame, poligonos: dict, rejilla,
     eventos = eventos[eventos["year"].isin(anyos)]
 
     features = []
-    recuento = {"incendios": 0, "sin_poligono": 0, "sin_celda_en_espanya": 0}
+    recuento = {"incendios": 0, "sin_poligono": 0, "sin_celda_en_espanya": 0,
+                "geometria_invalida": 0}
     for fire_id, grupo in eventos.groupby("fire_id"):
         recuento["incendios"] += 1
         if fire_id not in por_id:
@@ -119,6 +148,10 @@ def construir(eventos: pd.DataFrame, poligonos: dict, rejilla,
         celda = celda_de_consulta(primer_dia[["y_idx", "x_idx"]].values, es_espanya)
         if celda is None:
             recuento["sin_celda_en_espanya"] += 1
+            continue
+        geometria = geometria_en_grados(por_id[fire_id])
+        if geometria is None:
+            recuento["geometria_invalida"] += 1
             continue
         lat, lon = centro_de_celda(rejilla, *celda)
         features.append({
@@ -130,7 +163,7 @@ def construir(eventos: pd.DataFrame, poligonos: dict, rejilla,
                 "fil": celda[0], "col": celda[1],
                 "lat": round(lat, 6), "lon": round(lon, 6),
             },
-            "geometry": geometria_en_grados(por_id[fire_id]),
+            "geometry": geometria,
         })
     features.sort(key=lambda f: (f["properties"]["inicio"], f["properties"]["id"]))
     coleccion = {
@@ -185,7 +218,8 @@ def main() -> int:
 
     print(f"{len(coleccion['features'])} incendios de {recuento['incendios']} "
           f"({recuento['sin_poligono']} sin polígono, "
-          f"{recuento['sin_celda_en_espanya']} sin celda en España) -> "
+          f"{recuento['sin_celda_en_espanya']} sin celda en España, "
+          f"{recuento['geometria_invalida']} con geometría inválida) -> "
           f"{args.salida} ({tamanyo / 1e6:.2f} MB)")
     return 0
 

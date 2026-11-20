@@ -101,7 +101,8 @@ def test_solo_salen_los_incendios_del_periodo_de_test(rejilla):
     coleccion, recuento = E.construir(eventos, poligonos, rejilla)
 
     assert [f["properties"]["id"] for f in coleccion["features"]] == [2, 3]
-    assert recuento == {"incendios": 2, "sin_poligono": 0, "sin_celda_en_espanya": 0}
+    assert recuento == {"incendios": 2, "sin_poligono": 0, "sin_celda_en_espanya": 0,
+                        "geometria_invalida": 0}
 
 
 def test_cada_incendio_lleva_su_fecha_su_area_y_su_celda(rejilla):
@@ -157,3 +158,51 @@ def test_el_fichero_es_json_compacto_y_tiene_tope(rejilla, tmp_path):
     with pytest.raises(RuntimeError, match="tope"):
         E.escribir(coleccion, tmp_path / "otro.json", tope_bytes=10)
     assert not (tmp_path / "otro.json").exists()
+
+
+# --- Geometrias que el redondeo estropea ---
+
+def _con_agujero_de_un_metro(rejilla, fid, fil, col):
+    """El cuadrado de `_poligono` (sin el escalon) con un agujero de unos centimetros, que el redondeo colapsa."""
+    x0, y0 = float(rejilla.x.values[col]), float(rejilla.y.values[fil])
+    x1, y1 = x0 + 2000.0, y0 - 2000.0
+    exterior = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
+    cx, cy = x0 + 1000.0, y0 - 1000.0
+    agujero = [[cx, cy], [cx + 0.3, cy], [cx + 0.3, cy + 0.3], [cx, cy + 0.3], [cx, cy]]
+    return {"type": "Feature", "properties": {"id": fid},
+            "geometry": {"type": "Polygon", "coordinates": [exterior, agujero]}}
+
+
+def test_un_agujero_diminuto_se_quita_y_el_incendio_sale(rejilla):
+    from shapely.geometry import shape
+
+    eventos = _eventos([(7, 200, 20, 20, "2023-07-15", 120.0)])
+    poligonos = _poligonos(_con_agujero_de_un_metro(rejilla, 7, 20, 20))
+
+    coleccion, recuento = E.construir(eventos, poligonos, rejilla)
+
+    assert len(coleccion["features"]) == 1
+    assert recuento["geometria_invalida"] == 0
+    geometria = coleccion["features"][0]["geometry"]
+    assert geometria["type"] in {"Polygon", "MultiPolygon"}
+    forma = shape(geometria)
+    assert forma.is_valid and not forma.is_empty
+    poligonos_de_salida = [forma] if geometria["type"] == "Polygon" else list(forma.geoms)
+    assert all(len(p.interiors) == 0 for p in poligonos_de_salida)
+
+
+def test_una_geometria_invalida_sin_remedio_no_se_publica_y_se_cuenta(rejilla):
+    x0, y0 = float(rejilla.x.values[20]), float(rejilla.y.values[20])
+    corbata = [[x0, y0], [x0 + 2000.0, y0 - 2000.0], [x0 + 2000.0, y0],
+               [x0, y0 - 2000.0], [x0, y0]]          # se cruza a si mismo
+    malo = {"type": "Feature", "properties": {"id": 7},
+            "geometry": {"type": "Polygon", "coordinates": [corbata]}}
+    eventos = _eventos([(7, 200, 20, 20, "2023-07-15", 120.0),
+                        (8, 210, 30, 30, "2023-07-25", 60.0)])
+
+    coleccion, recuento = E.construir(
+        eventos, _poligonos(malo, _poligono(rejilla, 8, 30, 30)), rejilla)
+
+    assert [f["properties"]["id"] for f in coleccion["features"]] == [8]
+    assert recuento == {"incendios": 2, "sin_poligono": 0, "sin_celda_en_espanya": 0,
+                        "geometria_invalida": 1}
