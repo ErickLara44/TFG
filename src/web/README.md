@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+La web de IberFire
+==================
 
-## Getting Started
+Una herramienta para probar el modelo de ignición: se pincha una celda de
+España, se elige un día, y se lee la probabilidad que da el modelo y con qué
+datos la ha calculado.
 
-First, run the development server:
+No es un panel de vigilancia. No hay alertas, ni estaciones, ni pronóstico a
+siete días, porque no hay datos para nada de eso. Y solo ignición: el modelo
+de propagación no se sirve.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Arrancar
+--------
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+    # API, desde la raíz del repo
+    IGNITION_MODEL_PATH=<ruta a ignition_convlstm_v2.pth> \
+      uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+    # Web, también desde la raíz del repo
+    (cd src/web && npm install && npm run dev)    # http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`NEXT_PUBLIC_API_BASE` cambia la dirección de la API (por defecto
+`http://127.0.0.1:8000`). `IGNITION_MODEL_PATH` solo hace falta si el
+checkpoint no está en `models/`.
 
-## Learn More
+Una consulta se puede traer escrita en la dirección:
+`/?lat=40.2534&lon=-5.14&fecha=2024-08-15`.
 
-To learn more about Next.js, take a look at the following resources:
+Qué día es «la fecha»
+---------------------
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+El día PARA EL QUE se predice. El modelo usa los tres días anteriores, así que
+la ventana de datos acaba la víspera, y el collar lo dice («ventana hasta
+el…»). Se puede elegir desde el 02/01/2008 hasta mañana.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+De dónde salen los datos
+------------------------
 
-## Deploy on Vercel
+- **Hasta el 01/01/2025** («datos del cubo»): del datacubo IberFire, que está
+  en el disco externo. Sin el disco, la API lo dice.
+- **Después** («datos en vivo»): no hace falta el disco. Las estáticas salen
+  de `data/datacube_static.nc`, la meteorología de Open-Meteo, y el satélite y
+  el FWI del recorte diario de `data/local/recorte/`. De cada variable se usa
+  el último dato publicado en o antes del día, y la hoja dice de qué fecha es.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Para que la ruta en vivo funcione hay que haber hecho una vez, con el disco
+conectado, `python scripts/copia_local_api.py`. El recorte se llena con
+`scripts/recorte_fwi.py` (FWI de CEMS) y `scripts/recorte_clms.py` (NDVI, LAI,
+SWI y LST; necesita `CDSE_USERNAME` y `CDSE_PASSWORD` en `.env`). Sin ellos,
+la web funciona igual y enseña datos del 31/12/2024, resaltados.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Capas del mapa
+--------------
+
+Todas son contexto: ninguna entra en la predicción, y todas se dibujan sin
+color, porque el color es de la salida del modelo.
+
+- **incendios registrados 2023-2024**: perímetros de EFFIS del periodo de
+  test. Al pinchar uno se consulta el modelo en su celda y en su fecha de
+  inicio. Se generan con `scripts/exportar_incendios_registrados.py`.
+- **anomalías térmicas 24 h**: detecciones de NASA FIRMS filtradas. No se
+  llaman «incendios activos»: el filtro de fuego de vegetación no existe en
+  los productos en tiempo casi real.
+- **rejilla**: la malla EPSG:3035 del datacubo, girada como cae sobre la
+  Península.
+
+Pruebas
+-------
+
+    (cd src/web && npm test)              # Vitest, una pasada
+    (cd src/web && npx tsc --noEmit)
+
+Se prueba lo que tiene lógica y puede mentir: que una respuesta de error nunca
+se convierta en una cifra, que la escala use los cortes de la respuesta, la
+celda LAEA, y cómo se escribe la procedencia. Lo puramente presentacional no
+lleva test.
+
+Dónde está cada cosa
+--------------------
+
+    lib/api.ts          el borde con la API y el contrato de la respuesta
+    lib/riesgo.ts       las bandas de la escala; sin números propios
+    lib/procedencia.ts  cómo se escribe de dónde sale un dato y cuándo se resalta
+    lib/laea.ts         la rejilla EPSG:3035 y la celda que evalúa el modelo
+    lib/incendios.ts    los incendios registrados
+    components/         Tablero (el estado), el collar y las capas del mapa
+
+Cuatro cosas que no se pueden tocar sin entenderlas
+---------------------------------------------------
+
+**El origen de la rejilla no cae en kilómetros redondos.** `ORIGEN_X` y
+`ORIGEN_Y` en `lib/laea.ts` son el borde oeste y el borde norte de la celda
+(0,0) de `IberFire.nc`, con sus decimales. Redondearlos desplaza la malla
+734 m en x y 196 m en y: saldría recta, bonita y falsa.
+
+**La API devuelve los errores con HTTP 200.** `{"error": "..."}` llega con
+código 200, así que `fetch` no lanza. Todo pasa por `lib/api.ts`, que lo
+comprueba.
+
+**Los cortes de la escala no viven aquí.** Los manda la API, que los saca del
+checkpoint. Si alguien vuelve a escribir un 0,5 en `lib/riesgo.ts`, la cifra y
+el color pueden contar cosas distintas sin que nada falle (hay un test que lo
+vigila).
+
+**La interfaz se monta solo en el navegador.** `app/page.tsx` carga `Tablero`
+con `ssr: false` porque la fecha inicial es la de hoy y porque Leaflet toca
+`window` al importarse.
