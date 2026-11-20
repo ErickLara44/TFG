@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MapContainer, Polygon, TileLayer, useMap, useMapEvent } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { bordesCelda } from "@/lib/laea";
+import { bordesCelda, pasoParaZoom } from "@/lib/laea";
+import { numero } from "@/lib/formato";
+import MallaLAEA from "./MallaLAEA";
 
 /**
  * Teselas Esri World Dark Gray Canvas.
@@ -58,10 +60,18 @@ function Encuadre({ punto }: { punto: MapaProps["punto"] }) {
     return null;
 }
 
+function Zoom({ onZoom }: { onZoom: (zoom: number) => void }) {
+    const mapa = useMapEvent("zoomend", () => onZoom(mapa.getZoom()));
+    return null;
+}
+
 export default function MapaContainer({ punto, onPunto }: MapaProps) {
     // La celda se dibuja con lib/laea, sin esperar a la API: aparece al
     // pinchar y es, por construccion, la casilla que evalua el modelo.
     const celda = punto ? bordesCelda(punto.lat, punto.lon) : null;
+    const [zoom, setZoom] = useState(6);
+    const [malla, setMalla] = useState(true);
+    const paso = pasoParaZoom(zoom);
 
     return (
         <div className="mapa">
@@ -81,6 +91,8 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
 
                 <Clicks onPunto={onPunto} />
                 <Encuadre punto={punto} />
+                <Zoom onZoom={setZoom} />
+                <MallaLAEA visible={malla} />
 
                 {celda && (
                     <Polygon
@@ -96,6 +108,15 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
 
             <div className="margen-mapa">
                 <span className="rotulo">proyección EPSG:3035 · LAEA</span>
+                <button
+                    className="conmutador"
+                    aria-pressed={malla}
+                    onClick={() => setMalla((v) => !v)}
+                >
+                    {paso === null
+                        ? "rejilla — acerca para verla"
+                        : `rejilla ${numero(paso / 1000, 0)} km`}
+                </button>
             </div>
         </div>
     );
