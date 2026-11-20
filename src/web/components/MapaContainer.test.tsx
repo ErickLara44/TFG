@@ -23,7 +23,7 @@ function montar(punto: { lat: number; lon: number } | null = PUNTO) {
 }
 
 describe("MapaContainer", () => {
-    // Leaflet pinta el trazo como atributo SVG, donde `var(--hueso)` no se
+    // Leaflet pinta el trazo como atributo SVG, donde `var(--tinta)` no se
     // resuelve: el color llega solo por la clase. Sin ella la celda sale en el
     // azul por defecto de Leaflet (#3388ff).
     it("la celda consultada lleva su clase", () => {
@@ -72,9 +72,47 @@ describe("MapaContainer", () => {
 
     it("el mapa de base es el del IGN y lo dice", () => {
         const { container } = montar(null);
-        expect(container.querySelector(".leaflet-control-attribution")?.textContent).toContain(
-            "Instituto Geográfico Nacional",
+        // La formula que piden las condiciones del servicio (CC BY 4.0 scne.es),
+        // y sin el prefijo de Leaflet, que trae un enlace azul y una bandera: el
+        // unico color de la pagina que no seria nivel de riesgo.
+        expect(container.querySelector(".leaflet-control-attribution")?.textContent).toBe(
+            "© Instituto Geográfico Nacional, CC BY 4.0 scne.es",
         );
+    });
+
+    // En jsdom el mapa mide 0 x 0 y Leaflet no pide teselas. Se le da tamaño
+    // para que las pida de verdad; lo que falla o carga son sus <img>.
+    function conTamanyo<T>(prueba: () => T): T {
+        const ancho = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+        const alto = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+        try {
+            return prueba();
+        } finally {
+            ancho.mockRestore();
+            alto.mockRestore();
+        }
+    }
+    const SIN_BASE = "El mapa de base del IGN no responde. Se puede consultar escribiendo las coordenadas.";
+
+    it("si el mapa de base no responde, lo dice y explica cómo seguir", () => {
+        conTamanyo(() => {
+            const { container } = montar(null);
+            const teselas = Array.from(container.querySelectorAll("img.leaflet-tile"));
+            expect(teselas.length).toBeGreaterThan(0);
+            expect(screen.queryByText(SIN_BASE)).toBeNull();
+            teselas.forEach((tesela) => fireEvent.error(tesela));
+            expect(screen.getByText(SIN_BASE).closest("button")).toBeNull();
+        });
+    });
+
+    it("una tesela suelta que falla no es que el mapa no responda", () => {
+        conTamanyo(() => {
+            const { container } = montar(null);
+            const teselas = Array.from(container.querySelectorAll("img.leaflet-tile"));
+            fireEvent.load(teselas[0]);
+            teselas.slice(1).forEach((tesela) => fireEvent.error(tesela));
+            expect(screen.queryByText(SIN_BASE)).toBeNull();
+        });
     });
 
     it("tiene mando de zoom", () => {
@@ -87,7 +125,7 @@ describe("MapaContainer", () => {
         expect(screen.getAllByRole("button").filter((b) => b.classList.contains("conmutador")).map((b) => b.textContent)).toEqual([
             "Rejilla (acerca el mapa para verla)",
             "Anomalías térmicas, 24 h",
-            "Incendios registrados, 2023 y 2024",
+            "Incendios de 2023 y 2024",
         ]);
         expect(screen.getByRole("button", { name: "Rejilla (acerca el mapa para verla)" }).getAttribute("aria-pressed")).toBe("true");
     });
@@ -126,6 +164,17 @@ describe("MapaContainer", () => {
         expect(container.querySelector("path.foco")).not.toBeNull();
     });
 
+    // Sobre el mapa claro, una detección de confianza nominal (la mayoría en
+    // VIIRS) al 38 % de tinta era un punto gris que no se veía.
+    it("una anomalía de confianza nominal se dibuja con relleno suficiente", async () => {
+        const foco = { lat: 40.2, lon: -5.1, frp: 12.4, confianza: "n", fecha: "2026-11-20" };
+        vi.mocked(consultarFocos).mockResolvedValue({ ok: true, datos: { ...FOCOS, focos: [foco] } });
+        const { container } = montar(null);
+        fireEvent.click(screen.getByRole("button", { name: "Anomalías térmicas, 24 h" }));
+        await waitFor(() => expect(container.querySelector("path.foco")).not.toBeNull());
+        expect(Number(container.querySelector("path.foco")?.getAttribute("fill-opacity"))).toBeGreaterThanOrEqual(0.6);
+    });
+
     // Un fallo no puede leerse como capa encendida y vacía.
     it("si la capa de anomalías falla, el conmutador queda apagado y el aviso aparte", async () => {
         vi.mocked(consultarFocos).mockResolvedValue({ ok: false, aviso: "Falta FIRMS_MAP_KEY." });
@@ -158,7 +207,7 @@ describe("MapaContainer", () => {
             },
         });
         const { container } = montar(null);
-        fireEvent.click(screen.getByRole("button", { name: "Incendios registrados, 2023 y 2024" }));
+        fireEvent.click(screen.getByRole("button", { name: "Incendios de 2023 y 2024" }));
         await waitFor(() => expect(container.querySelector("path.incendio")).not.toBeNull());
     });
 
@@ -166,10 +215,10 @@ describe("MapaContainer", () => {
     it("si la capa de incendios falla, el conmutador queda apagado y el aviso aparte", async () => {
         vi.mocked(cargarIncendios).mockResolvedValue({ ok: false, aviso: "No está el fichero de incendios registrados." });
         montar(null);
-        fireEvent.click(screen.getByRole("button", { name: "Incendios registrados, 2023 y 2024" }));
+        fireEvent.click(screen.getByRole("button", { name: "Incendios de 2023 y 2024" }));
         const aviso = await screen.findByText("No está el fichero de incendios registrados.");
         expect(aviso.closest("button")).toBeNull();
-        const boton = screen.getByRole("button", { name: "Incendios registrados, 2023 y 2024" });
+        const boton = screen.getByRole("button", { name: "Incendios de 2023 y 2024" });
         expect(boton.getAttribute("aria-pressed")).toBe("false");
     });
 });

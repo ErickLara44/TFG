@@ -54,7 +54,8 @@ describe("Collar", () => {
         const { container } = render(<Collar {...BASE} ignicion={IGNICION} />);
         expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,670");
         expect(container.querySelector(".origen")?.textContent).toBe(
-            "Datos del datacubo IberFire. El modelo ha visto los tres días anteriores, hasta el 14 de agosto de 2024.",
+            "Datos del datacubo IberFire; la meteorología, de Open-Meteo. " +
+                "El modelo ha visto los tres días anteriores, hasta el 14 de agosto de 2024.",
         );
         expect(container.querySelector(".grupo-procedencia")?.textContent).toBe("Open-Meteo, archivo, 14 ago 2024");
         expect(container.querySelector(".invitacion")).toBeNull();

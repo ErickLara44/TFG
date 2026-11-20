@@ -49,8 +49,17 @@ describe("fechaLarga", () => {
             expect(fechaLarga("2024-08-10")).toBe("sábado, 10 de agosto de 2024");
             expect(fechaCorta("2024-08-10")).toBe("10 ago 2024");
         } finally {
-            process.env.TZ = zona;
+            if (zona === undefined) delete process.env.TZ;
+            else process.env.TZ = zona;
         }
+    });
+});
+
+describe("una fecha que no lo es", () => {
+    it("se devuelve tal cual en vez de lanzar: sin barrera de errores, tumbaría la página", () => {
+        expect(fechaLarga("no-es-fecha")).toBe("no-es-fecha");
+        expect(fechaCorta("2024-13-45")).toBe("2024-13-45");
+        expect(fechaCompleta("")).toBe("");
     });
 });
 

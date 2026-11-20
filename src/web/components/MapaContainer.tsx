@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+    AttributionControl,
     CircleMarker,
     MapContainer,
     Polygon,
@@ -27,10 +28,13 @@ import MallaLAEA from "./MallaLAEA";
 const TESELAS =
     "https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible" +
     "&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}";
-const ATRIBUCION = "&copy; Instituto Geográfico Nacional";
+/** La fórmula que piden las condiciones de uso del servicio (CC BY 4.0 scne.es). */
+const ATRIBUCION = "&copy; Instituto Geográfico Nacional, CC BY 4.0 scne.es";
+const SIN_BASE =
+    "El mapa de base del IGN no responde. Se puede consultar escribiendo las coordenadas.";
 
 const ROTULO_FOCOS = "Anomalías térmicas, 24 h";
-const ROTULO_INCENDIOS = "Incendios registrados, 2023 y 2024";
+const ROTULO_INCENDIOS = "Incendios de 2023 y 2024";
 
 /** `VIIRS_NOAA20_NRT` se escribe «VIIRS NOAA20»: el sufijo es del producto, no del sensor. */
 function sensorLegible(sensor: string): string {
@@ -97,6 +101,14 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
     const celda = punto ? bordesCelda(punto.lat, punto.lon) : null;
     const centro = punto ? centroCelda(punto.lat, punto.lon) : null;
     const [zoom, setZoom] = useState(6);
+
+    // El mapa de base es un servicio ajeno. Si ninguna tesela ha cargado y
+    // alguna ha fallado, se dice: sin el aviso queda un rectángulo gris que
+    // nadie sabe leer. Una tesela suelta que falla, con otras cargadas, no
+    // cuenta. Dos booleanos y no dos contadores: no se vuelve a pintar el
+    // mapa por cada tesela.
+    const [hayTeselas, setHayTeselas] = useState(false);
+    const [hayFallos, setHayFallos] = useState(false);
     const [malla, setMalla] = useState(true);
     const paso = pasoParaZoom(zoom);
     const [verFocos, setVerFocos] = useState(false);
@@ -170,9 +182,21 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                 maxBoundsViscosity={1}
                 scrollWheelZoom
                 zoomControl
+                attributionControl={false}
                 style={{ height: "100%", width: "100%" }}
             >
-                <TileLayer url={TESELAS} attribution={ATRIBUCION} maxNativeZoom={16} />
+                {/* Sin el prefijo de Leaflet: trae un enlace azul y una
+                    bandera, el único color que no sería nivel de riesgo. */}
+                <AttributionControl prefix={false} />
+                <TileLayer
+                    url={TESELAS}
+                    attribution={ATRIBUCION}
+                    maxNativeZoom={16}
+                    eventHandlers={{
+                        tileload: () => setHayTeselas(true),
+                        tileerror: () => setHayFallos(true),
+                    }}
+                />
 
                 <Clicks onPunto={onPunto} />
                 <Encuadre punto={punto} />
@@ -216,6 +240,11 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
             </MapContainer>
 
             <div className="margen-mapa">
+                {hayFallos && !hayTeselas && (
+                    <span className="aviso-capa" role="status">
+                        {SIN_BASE}
+                    </span>
+                )}
                 <button
                     className="conmutador"
                     aria-pressed={malla}

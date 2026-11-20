@@ -18,7 +18,7 @@ interface ConsultaProps {
  * el modelo predice el dia siguiente al ultimo con datos, y ese es hoy. Hasta
  * la fecha objetivo 01-01-2025 (cuya ventana acaba el 31-12-2024, el ultimo dia
  * del cubo) la API responde con el datacubo; despues, con datos en vivo, y el
- * collar dice con cual de las dos.
+ * panel dice con cual de las dos.
  */
 export default function Consulta({ fecha, onFecha, punto, onPunto }: ConsultaProps) {
     const [lat, setLat] = useState("");

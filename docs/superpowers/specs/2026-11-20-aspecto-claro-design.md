@@ -80,8 +80,10 @@ cadenas unidas por puntos medios):
      otros, con la barra al 30 %. Los umbrales salen de los cortes de la respuesta.
      Desaparecen la barra continua y la aguja: con cortes tan desiguales solo cabían dos
      rótulos.
-   - Una frase de origen. Cubo: «Datos del datacubo IberFire. El modelo ha visto los tres
-     días anteriores, hasta el 9 de agosto de 2024.» En vivo: «Datos en vivo: meteorología
+   - Una frase de origen. Cubo: «Datos del datacubo IberFire; la meteorología, de
+     Open-Meteo. El modelo ha visto los tres días anteriores, hasta el 9 de agosto de
+     2024.» (La primera versión decía solo «Datos del datacubo IberFire.»; la revisión
+     la corrigió: en esa ruta la meteorología también se pide a Open-Meteo.) En vivo: «Datos en vivo: meteorología
      de Open-Meteo y el último dato disponible de cada índice. El modelo ha visto los tres
      días anteriores, hasta el 19 de noviembre de 2026.»
    - Si hay lecturas antiguas, un aviso con fondo ámbar claro y línea a la izquierda: «5 de
@@ -94,7 +96,8 @@ cadenas unidas por puntos medios):
    - **Procedencia.** Si todas las lecturas del grupo comparten procedencia y ninguna es
      antigua, se escribe una vez, a la derecha del nombre del grupo. Si no, bajo cada fila.
    - Se escribe «fuente, fecha»: «Open-Meteo, archivo, 9 ago 2024»; «IberFire, dato fijo»;
-     de respaldo, «IberFire, último día del cubo, 31 dic 2024, hace 688 días».
+     de respaldo, «IberFire, último día del cubo, 31 dic 2024, hace 688 días». La
+     antigüedad se escribe desde el primer día («hace 5 días») y se resalta pasados diez.
    - Nombres para quien no conoce las siglas: Temperatura, Humedad mínima, Viento,
      Dirección del viento, Precipitación, Elevación, Bosque, Riesgo meteorológico (FWI),
      Vegetación (NDVI), Área foliar (LAI), Humedad del suelo, 1 día (SWI), Humedad del
@@ -109,8 +112,10 @@ con línea roja a la izquierda y el texto en tinta.
 ### El mapa
 
 - Base: el mapa del Instituto Geográfico Nacional
-  (`https://www.ign.es/wmts/ign-base`, capa `IGNBaseTodo`), con la atribución «© Instituto
-  Geográfico Nacional». Se van las teselas oscuras de Esri.
+  (`https://www.ign.es/wmts/ign-base`, capa `IGNBaseTodo`), con la atribución que piden sus condiciones de uso, «© Instituto
+  Geográfico Nacional, CC BY 4.0 scne.es», y sin el prefijo de Leaflet. Si el servicio
+  no responde, un aviso lo dice: «El mapa de base del IGN no responde. Se puede consultar
+  escribiendo las coordenadas.» Se van las teselas oscuras de Esri.
 - Capas en tinta: la celda consultada, trazo de 2 px; el anillo que la marca con zoom
   bajo, de 11 px de radio con un halo blanco debajo; los incendios registrados, trazo de
   1,2 px y relleno de tinta al 30 %; las anomalías térmicas, puntos de tinta con borde

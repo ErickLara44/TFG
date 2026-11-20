@@ -64,10 +64,12 @@ export default function Collar(props: CollarProps) {
                         fechaObjetivo={ignicion.fecha_objetivo}
                     />
                     {/* Qué ruta ha usado la API y hasta qué día llegan los
-                        datos: la predicción es para el día siguiente. */}
+                        datos: la predicción es para el día siguiente. En la
+                        ruta del cubo la meteorología también es de Open-Meteo,
+                        y la frase lo dice: la hoja de abajo lo enseña. */}
                     <p className="origen">
                         {ignicion.ruta === "cubo"
-                            ? "Datos del datacubo IberFire."
+                            ? "Datos del datacubo IberFire; la meteorología, de Open-Meteo."
                             : "Datos en vivo: meteorología de Open-Meteo y el último dato disponible de cada índice."}{" "}
                         El modelo ha visto los tres días anteriores, hasta el{" "}
                         {fechaCompleta(ignicion.ultimo_dia_ventana)}.

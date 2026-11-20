@@ -30,6 +30,13 @@ describe("procedencia", () => {
         expect(procedencia({ ...BASE, antiguedad_dias: 11 }).antigua).toBe(true);
     });
 
+    it("de 1 a 10 días la antigüedad se escribe, pero no se resalta", () => {
+        const fwi = { ...BASE, clave: "fwi", fuente: "CEMS · intermedio", fecha_dato: "2026-11-14", antiguedad_dias: 5 };
+        expect(procedencia(fwi)).toEqual({ texto: "CEMS, intermedio, 14 nov 2026, hace 5 días", antigua: false });
+        expect(procedencia({ ...fwi, antiguedad_dias: 1 }).texto).toBe("CEMS, intermedio, 14 nov 2026, hace 1 día");
+        expect(procedencia({ ...fwi, antiguedad_dias: 0 }).texto).toBe("CEMS, intermedio, 14 nov 2026");
+    });
+
     it("el respaldo del datacubo se nombra como tal", () => {
         expect(procedencia(RESPALDO).texto).toBe("IberFire, último día del cubo, 31 dic 2024, hace 688 días");
     });

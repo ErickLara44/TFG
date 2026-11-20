@@ -66,7 +66,7 @@ const MallaGrid = L.GridLayer.extend({
         const bordeX = ORIGEN_X;
         const bordeY = ORIGEN_Y;
 
-        ctx.strokeStyle = "rgba(23, 32, 27, 0.35)";
+        ctx.strokeStyle = "rgba(23, 32, 27, 0.45)";
         ctx.lineWidth = 1;
 
         const traza = (puntos: [number, number][]) => {

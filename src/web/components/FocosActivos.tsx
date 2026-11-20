@@ -10,9 +10,12 @@ function radio(frp: number): number {
     return 3 + Math.min(6, Math.sqrt(Math.max(frp, 0)));
 }
 
-/** Opacidad según la confianza categórica de VIIRS. */
+/**
+ * Relleno según la confianza categórica de VIIRS. La nominal, que es la
+ * mayoría, no baja de 0,6: sobre el mapa claro, más tenue no se ve.
+ */
 function opacidad(confianza: string): number {
-    return confianza === "h" ? 0.85 : 0.45;
+    return confianza === "h" ? 0.9 : 0.6;
 }
 
 /**
@@ -37,7 +40,7 @@ export default function FocosActivos({ focos }: { focos: Foco[] }) {
                     radius: radio(foco.frp),
                     weight: 1.5,
                     opacity: 1,
-                    fillOpacity: opacidad(foco.confianza) * 0.85,
+                    fillOpacity: opacidad(foco.confianza),
                     interactive: false,
                 }),
             ),

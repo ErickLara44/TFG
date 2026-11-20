@@ -6,7 +6,8 @@
  * del modelo, y el objeto `{"error": ...}` con HTTP 200 que entraba en el
  * estado y salia como `undefined%`.
  *
- * No lleva cifra ni caja: un aviso no puede parecerse a un resultado.
+ * No lleva cifra: un aviso no puede parecerse a un resultado. Va en un recuadro
+ * con una línea roja a la izquierda.
  */
 export default function Aviso({ mensaje }: { mensaje: string }) {
     return (

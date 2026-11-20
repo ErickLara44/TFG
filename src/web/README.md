@@ -36,9 +36,10 @@ los tres días anteriores, hasta el…»). Se puede elegir desde el 02/01/2008 h
 De dónde salen los datos
 ------------------------
 
-- **Hasta el 01/01/2025** («datos del cubo»): del datacubo IberFire, que está
-  en el disco externo. Sin el disco, la API lo dice.
-- **Después** («datos en vivo»): no hace falta el disco. Las estáticas salen
+- **Hasta el 01/01/2025** («Datos del datacubo IberFire; la meteorología, de
+  Open-Meteo»): del datacubo IberFire, que está en el disco externo, salvo la
+  meteorología. Sin el disco, la API lo dice.
+- **Después** («Datos en vivo…»): no hace falta el disco. Las estáticas salen
   de `data/datacube_static.nc`, la meteorología de Open-Meteo, y el satélite y
   el FWI del recorte diario de `data/local/recorte/`. Del satélite y del FWI
   se usa el último dato cuyas observaciones no son posteriores al último día de
@@ -50,25 +51,25 @@ conectado, `python scripts/copia_local_api.py`. El recorte se llena con
 SWI y LST; necesita `CDSE_USERNAME` y `CDSE_PASSWORD` en `.env`). Sin ellos,
 la web funciona igual, pero los datos de satélite e índices (NDVI, LAI, SWI, LST
 y FWI) son los del último día del cubo, el 31/12/2024: la hoja los marca como
-antiguos, y bajo la cifra se dice cuántas lecturas lo son.
+antiguos, y un aviso bajo la cifra dice cuántas lecturas lo son.
 
 Capas del mapa
 --------------
 
-Todas son contexto: ninguna entra en la predicción, y todas se dibujan sin
-color, porque el color es de la salida del modelo.
+Todas son contexto: ninguna entra en la predicción, y todas se dibujan en
+tinta, porque el color es de la salida del modelo.
 
-- **incendios registrados 2023-2024**: perímetros de EFFIS del periodo de
+- **Incendios de 2023 y 2024**: perímetros de EFFIS del periodo de
   test. Al pinchar uno se consulta el modelo en su celda y en su fecha de
   inicio. Se generan con `scripts/exportar_incendios_registrados.py`.
-- **anomalías térmicas 24 h**: detecciones de NASA FIRMS filtradas. No se
+- **Anomalías térmicas, 24 h**: detecciones de NASA FIRMS filtradas. No se
   llaman «incendios activos»: el filtro de fuego de vegetación no existe en
   los productos en tiempo casi real. La API las pide con la clave de la
   variable `FIRMS_MAP_KEY` en `.env` (gratuita, en
   firms.modaps.eosdis.nasa.gov/api/map_key/); la clave no sale nunca de la
   API. Sin ella, al encender la capa el conmutador se vuelve a apagar, un aviso
   dice que falta la clave, y lo demás funciona igual.
-- **rejilla**: la malla EPSG:3035 del datacubo, girada como cae sobre la
+- **Rejilla de 1 km**: la malla EPSG:3035 del datacubo, girada como cae sobre la
   Península.
 
 Pruebas

@@ -52,8 +52,9 @@ el FWI de su fecha y no el de diciembre: el 20-11-2026, una misma celda de
 Zamora dio 0,074 para ese día (FWI de 0,0, del 14-11) y 0,747 para el
 10-08-2026. Las cuatro variables de satélite siguen siendo las de diciembre de
 2024. Por eso, lejos de esa fecha, la cifra de la ruta en vivo no es fiable. La
-interfaz no lo esconde: cada lectura enseña su fuente, la fecha del dato usado y
-su antigüedad, y la resalta a partir de diez días (`UMBRAL_ANTIGUEDAD_DIAS = 10`
+interfaz no lo esconde: de cada lectura enseña la fuente, la fecha del dato usado
+y su antigüedad (junto a la lectura o, si todo un grupo comparte procedencia,
+junto al nombre del grupo), y la resalta pasados diez días (`UMBRAL_ANTIGUEDAD_DIAS = 10`
 en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día del cubo,
 31 dic 2024, hace 688 días»). Además, junto a la cifra, un aviso las cuenta:
 «5 de las 13 lecturas tienen más de 10 días. La más antigua es de hace 688
@@ -235,7 +236,7 @@ En el momento de redactar, el relleno de los datos de satélite posteriores a
 2024 no se ha podido ejecutar: para cualquier fecha de 2025--2026 el modelo
 recibe NDVI, LAI, humedad del suelo y temperatura de superficie del 31 de
 diciembre de 2024, de modo que lejos de esa fecha la cifra no es fiable. La
-interfaz muestra junto a cada lectura su procedencia, la fecha del dato y su
+interfaz muestra de cada lectura su procedencia, la fecha del dato y su
 antigüedad, que resalta cuando supera los diez días. Aun con el relleno hecho,
 el catálogo de Copernicus no tiene satélite posterior a septiembre de 2026
 (NDVI y LAI hasta el 1, SWI hasta el 16 y LST hasta el 21). Ninguno de los resultados

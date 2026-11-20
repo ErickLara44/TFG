@@ -33,8 +33,11 @@ export function procedencia(variable: Variable): Procedencia {
     const origen = variable.respaldo ? `${fuente}, último día del cubo` : fuente;
     const base = `${origen}, ${fechaCorta(variable.fecha_dato)}`;
     const dias = variable.antiguedad_dias;
-    if (dias <= UMBRAL_ANTIGUEDAD_DIAS) return { texto: base, antigua: false };
-    return { texto: `${base}, hace ${numero(dias, 0)} días`, antigua: true };
+    if (dias <= 0) return { texto: base, antigua: false };
+    // La antigüedad se escribe desde el primer día; resaltarla, solo pasado
+    // el umbral.
+    const hace = dias === 1 ? "hace 1 día" : `hace ${numero(dias, 0)} días`;
+    return { texto: `${base}, ${hace}`, antigua: dias > UMBRAL_ANTIGUEDAD_DIAS };
 }
 
 /**
