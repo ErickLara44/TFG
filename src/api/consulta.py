@@ -74,6 +74,31 @@ def validar(lat: float, lon: float, fecha: str, hoy: datetime.date) -> datetime.
     return objetivo
 
 
+async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
+    """Situa la celda y construye el tensor: lo unico de la consulta que LEE datos.
+
+    Va aparte para poder traducir un fallo de lectura. El disco externo se
+    desconecta con la API en marcha, y la lectura que falla entonces sale de
+    las tripas de netCDF ("NetCDF: HDF error") sin nombrar el disco. Si la
+    fuente es el cubo y el cubo ya no esta, eso es lo que ha pasado: se dice,
+    y se suelta el cubo abierto para que la consulta siguiente lo reabra si el
+    disco ha vuelto. Cualquier otro fallo sigue su camino sin tocar.
+    """
+    try:
+        fil, col, _, _ = df.situar(fuente.rejilla, lat, lon)
+        if not df.en_espanya(fuente.rejilla, fil, col):
+            raise ValueError(
+                "Esa celda está fuera de España. El modelo solo se entrenó con "
+                "celdas españolas y fuera de ellas su salida no significa nada."
+            )
+        return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente)
+    except (OSError, RuntimeError) as exc:
+        if isinstance(fuente, df.FuenteCubo) and not df.cubo_accesible():
+            df.olvidar_cubo()
+            raise df.CuboNoDisponible(df.mensaje_sin_cubo()) from exc
+        raise
+
+
 async def responder_ignicion(lat: float, lon: float, fecha: str,
                              hoy: datetime.date | None = None) -> dict:
     """La respuesta de `POST /predict/ignition`. Nunca lanza: un fallo es un aviso."""
@@ -82,22 +107,16 @@ async def responder_ignicion(lat: float, lon: float, fecha: str,
         objetivo = validar(lat, lon, fecha, hoy)
         ultimo = ventana_de(objetivo)
         fuente = df.fuente_para(ultimo)
-        fil, col, _, _ = df.situar(fuente.rejilla, lat, lon)
-        if not df.en_espanya(fuente.rejilla, fil, col):
-            raise ValueError(
-                "Esa celda está fuera de España. El modelo solo se entrenó con "
-                "celdas españolas y fuera de ellas su salida no significa nada."
-            )
-        tensor, meta = await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente)
+        tensor, meta = await _tensor_de(fuente, lat, lon, ultimo)
         prediccion = await inference.predict_ignition(tensor, meta)
     except ValueError as exc:
         return {"error": str(exc)}
     except httpx.HTTPError as exc:
         print(f"[API ERROR] Open-Meteo no respondió (ignición): {exc!r}")
         return {"error": _SIN_METEO}
-    except RuntimeError as exc:
-        # Falta el checkpoint, las estadisticas o los cuantiles: el mensaje ya
-        # dice que falta y como se arregla. Un 500 lo taparia.
+    except (RuntimeError, OSError) as exc:
+        # Falta el cubo, el checkpoint, las estadisticas o los cuantiles: el
+        # mensaje ya dice que falta y como se arregla. Un 500 lo taparia.
         return {"error": str(exc)}
 
     return {

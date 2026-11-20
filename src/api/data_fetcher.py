@@ -15,7 +15,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from src.config import DATACUBE_PATH
 from src.api.fwi import compute_fwi
 from src.api.legacy_spread_config import SPREAD_CHANNELS, SPREAD_STATS
-from src.paths import processed_dir
+from src.paths import local_dir, processed_dir
 from src.features import (
     IGNITION_FEATURES, IGNITION_CHANNELS, N_IGNITION_CHANNELS,
     REGISTRY, Kind, Transform, apply_transform, nan_fill_values,
@@ -66,14 +66,15 @@ def _bordes_celda(ds, x_3035: float, y_3035: float) -> list[list[float]]:
     return bordes
 
 
-SCALER_PATH = processed_dir() / "scaler.pkl"
-
 # Estadísticas de normalización de ignición: el mismo archivo que usa el
-# entrenamiento (scripts/compute_ignition_stats.py), no una copia local.
-# `processed_dir()` respeta IBERFIRE_PROCESSED_DIR (.env), que en este
-# proyecto apunta a un disco externo -- una ruta relativa al repo aquí
-# resolvería al sitio equivocado. [F-07]
-IGNITION_STATS_PATH = processed_dir() / "ignition_stats.json"
+# entrenamiento (scripts/compute_ignition_stats.py). `None` significa "resolver
+# al usarlas" (ver `_ruta_de_estadisticas`); los tests la fijan a mano.
+#
+# Antes era `processed_dir() / "ignition_stats.json"` evaluado AL IMPORTAR, y
+# `processed_dir()` lanza si el disco externo no esta montado: la API no
+# arrancaba sin el disco ni siquiera para las fechas que no lo necesitan. [F-07]
+IGNITION_STATS_PATH = None
+NOMBRE_DE_ESTADISTICAS = "ignition_stats.json"
 
 # `SPREAD_CHANNELS` y `SPREAD_STATS` (arriba) son del modelo de propagación
 # heredado, no del registro: ver src/api/legacy_spread_config.py.
@@ -81,23 +82,63 @@ IGNITION_STATS_PATH = processed_dir() / "ignition_stats.json"
 __ignition_stats_cache = None
 
 
+class CuboNoDisponible(RuntimeError):
+    """IberFire.nc no se puede abrir. Casi siempre: el disco externo no esta montado.
+
+    Es un `RuntimeError` para que el borde de la API lo convierta en un aviso
+    con su propio texto. Antes `get_datacube` se tragaba el fallo, devolvia
+    `None`, y la consulta moria mas abajo con un `AttributeError` sobre `None`
+    que no decia nada del disco.
+    """
+
+
+def mensaje_sin_cubo() -> str:
+    return (
+        "El datacubo está en el disco externo y ahora no está conectado "
+        f"({DATACUBE_PATH}). Conecta el disco y repite la consulta."
+    )
+
+
+def cubo_accesible() -> bool:
+    return Path(DATACUBE_PATH).exists()
+
+
+def olvidar_cubo() -> None:
+    """Suelta el cubo abierto, para volver a abrirlo cuando el disco regrese.
+
+    El disco externo se desconecta con la API en marcha. El `Dataset` que
+    quedaba abierto apunta a un fichero que ya no esta: cada lectura falla, y
+    seguiria fallando despues de reconectar el disco si no se tirase.
+    """
+    global __datacube
+    if __datacube is not None:
+        try:
+            __datacube.close()
+        except Exception:   # noqa: BLE001 -- cerrar un fichero que ya no esta
+            pass
+    __datacube = None
+
+
 def get_scaler():
     global __scaler
     if __scaler is None:
-        if SCALER_PATH.exists():
-            with open(SCALER_PATH, "rb") as f:
+        ruta = processed_dir() / "scaler.pkl"
+        if ruta.exists():
+            with open(ruta, "rb") as f:
                 __scaler = pickle.load(f)
         else:
-            print(f"⚠️ Scaler not found at {SCALER_PATH}")
+            print(f"⚠️ Scaler not found at {ruta}")
     return __scaler
 
 def get_datacube():
     global __datacube
     if __datacube is None:
+        if not cubo_accesible():
+            raise CuboNoDisponible(mensaje_sin_cubo())
         try:
             __datacube = xr.open_dataset(DATACUBE_PATH)
-        except Exception as e:
-            print(f"Error loading Datacube: {e}")
+        except OSError as exc:
+            raise CuboNoDisponible(mensaje_sin_cubo()) from exc
     return __datacube
 
 # --- CLIMATE FETCHING ---
@@ -545,19 +586,51 @@ def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
     return salida
 
 
+def _ruta_de_estadisticas() -> Path:
+    """De donde se leen las estadisticas: el disco externo si esta, la copia si no.
+
+    El original (el que usa el entrenamiento) manda mientras se pueda leer.
+    La copia de `local_dir()` existe para que la API funcione sin el disco
+    externo, y por eso mismo puede quedarse vieja: si alguien recalcula las
+    estadisticas y no repite la copia, la API normalizaria con unas cifras y
+    el entrenamiento con otras. Cuando estan las dos se comparan, y si
+    difieren se para nombrando las dos rutas.
+    """
+    if IGNITION_STATS_PATH is not None:
+        return Path(IGNITION_STATS_PATH)
+
+    copia = local_dir() / NOMBRE_DE_ESTADISTICAS
+    try:
+        original = processed_dir() / NOMBRE_DE_ESTADISTICAS
+    except RuntimeError:
+        return copia          # el volumen de IBERFIRE_PROCESSED_DIR no esta montado
+    if not original.exists():
+        return copia
+    if copia.exists() and copia.read_bytes() != original.read_bytes():
+        raise RuntimeError(
+            f"Las estadísticas de normalización de {original} y su copia local "
+            f"{copia} no coinciden. Una de las dos está vieja. Repite la copia "
+            "con scripts/copia_local_api.py, o bórrala si ya no hace falta."
+        )
+    return original
+
+
 def _load_ignition_stats() -> dict:
     """Las mismas estadísticas que usó el entrenamiento. Si faltan, es un error."""
     global __ignition_stats_cache
     if __ignition_stats_cache is not None:
         return __ignition_stats_cache
-    if not IGNITION_STATS_PATH.exists():
+    ruta = _ruta_de_estadisticas()
+    if not ruta.exists():
         raise RuntimeError(
-            f"No están las estadísticas de normalización en {IGNITION_STATS_PATH}. "
+            f"No están las estadísticas de normalización en {ruta}. "
             "Sin ellas el modelo recibe valores crudos (elevación ~1000, presión "
             "~1013) y satura a p≈0,99 para cualquier punto. [F-07] "
-            "Genera con: python scripts/compute_ignition_stats.py --end-year 2020"
+            "Genera con: python scripts/compute_ignition_stats.py --end-year 2020. "
+            "Si existen pero están en el disco externo y no está conectado, hay "
+            "que copiarlas antes con scripts/copia_local_api.py."
         )
-    with open(IGNITION_STATS_PATH) as fh:
+    with open(ruta) as fh:
         __ignition_stats_cache = json.load(fh)
     return __ignition_stats_cache
 

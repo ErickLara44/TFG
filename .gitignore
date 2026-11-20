@@ -27,6 +27,7 @@ venv/
 
 # Pesados y Modelos (NO SUBIR)
 data/processed/
+data/local/
 /models/
 outputs_spread/
 *.png

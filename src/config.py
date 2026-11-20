@@ -34,11 +34,31 @@ for directory in [DATA_DIR, MODELS_DIR, OUTPUTS_DIR, REPORTS_DIR, FIGURES_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
 
 # Rutas específicas
+# Rutas específicas
 DATACUBE_PATH = os.getenv("DATACUBE_PATH", str(DATA_DIR / "IberFire.nc"))
-PROCESSED_DIR = processed_dir()
-STATS_PATH = PROCESSED_DIR / 'iberfire_normalization_stats.pkl'
 MODEL_SAVE_PATH = Path(os.getenv("IGNITION_MODEL_PATH",
                                  MODELS_DIR / "ignition_convlstm_v2.pth"))
+
+
+def __getattr__(nombre):
+    """`PROCESSED_DIR` y `STATS_PATH`, resueltos al USARLOS y no al importar.
+
+    Eran dos constantes de modulo: `PROCESSED_DIR = processed_dir()`. Como
+    `src/__init__.py` importa este fichero, y `processed_dir()` lanza si
+    IBERFIRE_PROCESSED_DIR apunta a un volumen sin montar, con el disco
+    externo desconectado no se podia importar NADA de `src` -- tampoco la
+    API, que para las fechas posteriores al cubo no necesita ese disco.
+
+    Con `__getattr__` de modulo (PEP 562) los dos nombres siguen existiendo
+    para quien los pide (`config.PROCESSED_DIR`, `from src.config import
+    STATS_PATH`) y siguen fallando igual de alto si el disco no esta, pero
+    solo le fallan a quien de verdad los usa.
+    """
+    if nombre == "PROCESSED_DIR":
+        return processed_dir()
+    if nombre == "STATS_PATH":
+        return processed_dir() / 'iberfire_normalization_stats.pkl'
+    raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
 
 # API KEYS
 ERA5_API_KEY = os.getenv("ERA5_API_KEY")

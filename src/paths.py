@@ -66,6 +66,27 @@ def processed_dir() -> Path:
     return path
 
 
+LOCAL_DIR_ENV = "IBERFIRE_LOCAL_DIR"
+
+
+def local_dir() -> Path:
+    """Datos pequenyos que la API necesita SIN el disco externo. Siempre interno.
+
+    Es lo contrario de `processed_dir()`: aquel puede irse a otro volumen
+    porque guarda decenas de GB; este guarda megas y existe justo para no
+    depender de ese volumen. Aqui viven la copia de `ignition_stats.json` y
+    el recorte diario de satelite y FWI (ver src/ingesta/recorte.py).
+
+    Por defecto `data/local` dentro del repo, que esta en .gitignore. Se puede
+    mover con IBERFIRE_LOCAL_DIR, por ejemplo para que un worktree y el arbol
+    principal compartan el mismo recorte.
+    """
+    raw = os.getenv(LOCAL_DIR_ENV)
+    path = Path(raw) if raw else PROJECT_ROOT / "data" / "local"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def require_free_space(gb: float, path: Path | None = None) -> None:
     """Falla si el volumen de `path` no tiene al menos `gb` gigabytes libres.
 
