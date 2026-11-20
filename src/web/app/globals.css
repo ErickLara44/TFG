@@ -148,6 +148,40 @@ body {
     color: var(--tenue);
 }
 
+/* Cada lectura lleva debajo su procedencia: de donde sale y de que fecha es.
+   Sin `text-transform`, al contrario que `.rotulo`: CLMS, CEMS e IberFire son
+   nombres propios. */
+.hoja {
+    gap: 12px;
+}
+
+.hoja-grupo {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.lectura-fila {
+    padding: 1px 0 3px;
+}
+
+.procedencia {
+    margin: 0;
+    font-stretch: 75%;
+    font-size: 10.5px;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+    color: var(--tenue);
+}
+
+/* Un dato viejo se ve sin buscarlo. Sin croma: el color es de la salida del
+   modelo, y la antigüedad de un dato es algo observado. Se resalta con el
+   valor del texto principal y con peso. */
+.procedencia-antigua {
+    font-weight: 600;
+    color: var(--hueso);
+}
+
 /* --- Consulta: fecha y coordenadas --------------------------------------- */
 
 .consulta-fila {
