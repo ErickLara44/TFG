@@ -16,6 +16,7 @@ from src.config import DATACUBE_PATH
 from src.api.fwi import compute_fwi
 from src.api.legacy_spread_config import SPREAD_CHANNELS, SPREAD_STATS
 from src.paths import local_dir, processed_dir
+from src.ingesta import recorte
 from src.features import (
     IGNITION_FEATURES, IGNITION_CHANNELS, N_IGNITION_CHANNELS,
     REGISTRY, Kind, Transform, apply_transform, nan_fill_values,
@@ -92,10 +93,42 @@ class CuboNoDisponible(RuntimeError):
     """
 
 
+# Las estaticas del cubo, en el repo: 113 MB versionados desde c60c032, con la
+# misma rejilla que IberFire.nc (x[0] = 2674734.3466, y[0] = 2492195.9911) y
+# sus atributos globales. De aqui salen las 14 estaticas del modelo,
+# `is_spain` y `AutonomousCommunities` cuando el disco externo no esta.
+RUTA_ESTATICAS = Path(__file__).resolve().parents[2] / "data" / "datacube_static.nc"
+__estaticas = None
+
+
+def get_estaticas():
+    global __estaticas
+    if __estaticas is None:
+        if not RUTA_ESTATICAS.exists():
+            raise RuntimeError(
+                f"No está {RUTA_ESTATICAS}. Es un fichero versionado: recupéralo "
+                "con `git checkout -- data/datacube_static.nc`."
+            )
+        __estaticas = xr.open_dataset(RUTA_ESTATICAS)
+    return __estaticas
+
+
+def ultimo_dia_cubo() -> datetime.date:
+    """El ultimo dia de IberFire.nc, leido del atributo `end_date` de las estaticas.
+
+    Decide la ruta de una consulta, y por eso no puede salir del cubo: hay
+    que poder decidir que NO hace falta el cubo sin abrirlo.
+    """
+    return datetime.date.fromisoformat(str(get_estaticas().attrs["end_date"])[:10])
+
+
 def mensaje_sin_cubo() -> str:
+    primer_dia_en_vivo = ultimo_dia_cubo() + datetime.timedelta(days=2)
     return (
         "El datacubo está en el disco externo y ahora no está conectado "
-        f"({DATACUBE_PATH}). Conecta el disco y repite la consulta."
+        f"({DATACUBE_PATH}). Conecta el disco y repite la consulta, o elige una "
+        f"fecha a partir del {primer_dia_en_vivo.strftime('%d/%m/%Y')}: esas se "
+        "calculan con datos en vivo y no lo necesitan."
     )
 
 
@@ -419,7 +452,7 @@ class FuenteCubo:
         if "time" not in ds[var].dims:
             spatial = ds[var].isel(y=slice(y_s, y_e), x=slice(x_s, x_e)).values
             valores = np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy()
-            return BloqueDinamico(valores, [None] * T, ["IberFire"] * T)
+            return BloqueDinamico(valores, [None] * T, [recorte.FUENTE_CUBO] * T)
 
         t_start = max(0, t_idx - (T - 1))
         pad_left = (T - 1) - (t_idx - t_start)
@@ -432,7 +465,58 @@ class FuenteCubo:
             slice_dc = np.concatenate([np.repeat(first, pad_left, axis=0), slice_dc], axis=0)
             indices = [t_start] * pad_left + indices
         fechas = [str(ds.time.values[i])[:10] for i in indices]
-        return BloqueDinamico(slice_dc, fechas, ["IberFire"] * T)
+        return BloqueDinamico(slice_dc, fechas, [recorte.FUENTE_CUBO] * T)
+
+
+class FuenteEnVivo:
+    """Dias posteriores al cubo. No toca el disco externo.
+
+    Las estaticas salen de `data/datacube_static.nc`: son una foto fija sin
+    eje temporal (CLC 2018, poblacion 2020, relieve), asi que el modelo las
+    vio identicas en 2008 y en 2024.
+
+    Las cinco de satelite y el FWI salen del recorte diario: para cada dia de
+    la ventana, el ultimo dato EN O ANTES de ese dia, nunca uno posterior
+    (decision U2 del diseno). Si no hay nada mas nuevo, ese ultimo dato es la
+    copia del ultimo dia del cubo, y la procedencia lo dice.
+
+    `is_holiday` no se puede leer de ningun sitio despues de 2024: se calcula
+    con la misma funcion con la que la ingesta reproduce el canal del cubo.
+    """
+    ruta = "en vivo"
+
+    def __init__(self, estaticas, almacen, ultimo_dia: str):
+        self.rejilla = estaticas
+        self._almacen = Path(almacen)
+        self._ultimo = datetime.date.fromisoformat(ultimo_dia)
+
+    def dinamica(self, var, T, y_s, y_e, x_s, x_e) -> BloqueDinamico:
+        dias = [self._ultimo - datetime.timedelta(days=T - 1 - t) for t in range(T)]
+
+        if var == "is_holiday":
+            from src.ingesta.calendario import construir_is_holiday
+
+            comunidades = self.rejilla["AutonomousCommunities"].isel(
+                y=slice(y_s, y_e), x=slice(x_s, x_e)).values
+            festivo = construir_is_holiday(dias, comunidades).astype(np.float32)
+            return BloqueDinamico(festivo, [d.isoformat() for d in dias], ["calendario"] * T)
+
+        valores = np.empty((T, y_e - y_s, x_e - x_s), dtype=np.float32)
+        fechas, fuentes = [], []
+        for t, dia in enumerate(dias):
+            fecha = recorte.ultimo_en_o_antes(self._almacen, var, dia)
+            if fecha is None:
+                raise RuntimeError(
+                    f"No hay ningún dato de {var} en o antes del "
+                    f"{dia.strftime('%d/%m/%Y')} en {self._almacen}. Falta la copia "
+                    "del último día del cubo: se hace una vez, con el disco externo "
+                    "conectado, con scripts/copia_local_api.py."
+                )
+            valores[t], fuente = recorte.leer_item(
+                self._almacen, var, fecha, y_s, y_e, x_s, x_e)
+            fechas.append(fecha.isoformat())
+            fuentes.append(fuente)
+        return BloqueDinamico(valores, fechas, fuentes)
 
 
 def situar(rejilla, lat: float, lon: float) -> tuple[int, int, float, float]:
@@ -466,8 +550,15 @@ def en_espanya(rejilla, fil: int, col: int) -> bool:
 
 
 def fuente_para(ultimo_dia: datetime.date):
-    """La fuente del tensor para una ventana que acaba en `ultimo_dia`."""
-    return FuenteCubo(get_datacube(), ultimo_dia.isoformat())
+    """La fuente del tensor para una ventana que acaba en `ultimo_dia`.
+
+    Si la ventana acaba dentro del cubo, todo sale del cubo, como siempre. Si
+    acaba despues, la ruta en vivo.
+    """
+    if ultimo_dia <= ultimo_dia_cubo():
+        return FuenteCubo(get_datacube(), ultimo_dia.isoformat())
+    return FuenteEnVivo(get_estaticas(), recorte.directorio_por_defecto(),
+                        ultimo_dia.isoformat())
 
 
 def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
@@ -541,7 +632,7 @@ _HOJA = (
     ("lst", "LST", "°C", 1, "satélite e índices", "dinamica", "LST", 1.0, -273.15),
 )
 
-FUENTE_CUBO = "IberFire"
+FUENTE_CUBO = recorte.FUENTE_CUBO
 
 
 def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,

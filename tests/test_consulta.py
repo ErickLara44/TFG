@@ -20,7 +20,8 @@ from src.api import data_fetcher as df
 from src.api import inference as inf
 from src.features import N_IGNITION_CHANNELS
 from src.models.ignition import RobustFireIgnitionModel
-from tests.ayudas_api import COL, FIL, LAT, LON, preparar_fetcher
+from src.paths import LOCAL_DIR_ENV
+from tests.ayudas_api import COL, FIL, LAT, LON, estaticas_de, preparar_fetcher
 
 HOY = datetime.date(2026, 11, 20)
 CORTES = {"moderado": 0.10, "alto": 0.30, "extremo": 0.70}
@@ -58,6 +59,10 @@ def api(monkeypatch, tmp_path, cubo, checkpoint):
     """Todo listo para llamar a `responder_ignicion`; devuelve los dias pedidos a la meteo."""
     pedidos = []
     preparar_fetcher(monkeypatch, tmp_path, cubo)
+    # El ultimo dia del cubo sale de las estaticas: las del cubo sintetico,
+    # para que la frontera entre rutas sea la suya (2020-07-10) y no la real.
+    monkeypatch.setattr(df, "get_estaticas", lambda: estaticas_de(cubo))
+    monkeypatch.setenv(LOCAL_DIR_ENV, str(tmp_path / "local"))
     original = df.fetch_climate_window
 
     async def espia(lat, lon, end_date, n_days=7):
@@ -183,11 +188,15 @@ def test_sin_checkpoint_el_aviso_dice_que_falta(api, monkeypatch, tmp_path):
     assert "IGNITION_MODEL_PATH" in r["error"]
 
 
-def test_una_ventana_posterior_al_cubo_avisa_en_vez_de_inventar(api):
-    """Hasta que exista la ruta en vivo, lo que no esta en el cubo no se sirve."""
-    r = _pedir("2020-07-12")   # la ventana acabaria el 11-07; el cubo sintetico llega al 10
+def test_la_frontera_entre_rutas_es_el_ultimo_dia_del_cubo(api):
+    """El cubo sintetico llega al 10-07-2020. La fecha del 11 tiene la ventana
+    hasta el 10: cubo. La del 12 la tiene hasta el 11: en vivo -- y aqui no
+    hay recorte, asi que avisa de que falta, en vez de inventar."""
+    assert _pedir("2020-07-11")["ruta"] == "cubo"
+
+    r = _pedir("2020-07-12")
     assert set(r) == {"error"}
-    assert "fuera del datacubo" in r["error"]
+    assert "copia_local_api" in r["error"]
 
 
 # --- El endpoint es un envoltorio fino ---

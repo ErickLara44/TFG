@@ -172,6 +172,10 @@ def test_una_consulta_del_cubo_sin_disco_es_un_aviso_claro(monkeypatch):
     assert "disco externo" in r["error"]
     assert "NoneType" not in r["error"]
 
+    # Y ofrece la salida: el cubo real acaba el 31-12-2024, asi que desde el
+    # 02-01-2025 (ventana hasta el 01-01) la consulta ya no lo necesita.
+    assert "02/01/2025" in r["error"]
+
 
 def test_si_el_disco_se_va_con_el_cubo_abierto_se_dice_y_se_suelta(
         monkeypatch, synthetic_datacube):

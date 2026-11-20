@@ -55,3 +55,26 @@ def preparar_fetcher(monkeypatch, tmp_path, ds, registros=registros_de_clima):
         return registros(end_date, n_days)
 
     monkeypatch.setattr(df, "fetch_climate_window", clima_falso)
+
+
+def estaticas_de(ds):
+    """Lo que seria `data/datacube_static.nc` para el cubo sintetico `ds`.
+
+    Las variables sin eje temporal, con el atributo `end_date` del que la API
+    saca el ultimo dia del cubo para decidir la ruta.
+    """
+    sin_tiempo = [v for v in ds.data_vars if "time" not in ds[v].dims]
+    estaticas = ds[sin_tiempo].drop_vars("time", errors="ignore")
+    estaticas.attrs["end_date"] = str(ds.time.values[-1])[:10]
+    return estaticas
+
+
+def sembrar(almacen, ds, variable, fecha, valor, fuente="CLMS"):
+    """Un item del recorte sobre la rejilla de `ds`, con el mismo `valor` en todas las celdas."""
+    import numpy as np
+
+    from src.ingesta import recorte
+
+    campo = np.full((ds.sizes["y"], ds.sizes["x"]), valor, dtype=np.float32)
+    return recorte.escribir_item(almacen, variable, fecha, campo,
+                                 ds.y.values, ds.x.values, fuente)
