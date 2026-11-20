@@ -178,6 +178,38 @@ def test_el_temporal_se_vuelca_a_disco_antes_de_renombrarlo(tmp_path, monkeypatc
     assert "fsync" in eventos[:-1], "el temporal tiene que volcarse antes del replace"
 
 
+def test_si_el_volcado_falla_no_queda_ni_el_item_ni_el_temporal(tmp_path, monkeypatch):
+    import os
+
+    def revienta(fd):
+        raise OSError("fallo de disco")
+
+    monkeypatch.setattr(os, "fsync", revienta)
+    with pytest.raises(OSError, match="fallo de disco"):
+        _guardar(tmp_path, "NDVI", "2025-03-01")
+
+    assert list((tmp_path / "NDVI").iterdir()) == []
+
+
+def test_un_sistema_de_ficheros_sin_fullfsync_no_impide_guardar(tmp_path, monkeypatch):
+    """F_FULLFSYNC falla con ENOTSUP en exFAT, SMB y algunos discos externos:
+    el `fsync` ya hecho es el minimo y la escritura sigue."""
+    fcntl = pytest.importorskip("fcntl")
+
+    def no_soportado(fd, orden, *args):
+        raise OSError(45, "Operation not supported")
+
+    monkeypatch.setattr(R, "fcntl", fcntl)
+    monkeypatch.setattr(fcntl, "F_FULLFSYNC", 51, raising=False)
+    monkeypatch.setattr(fcntl, "fcntl", no_soportado)
+
+    _guardar(tmp_path, "NDVI", "2025-03-01", 0.25)
+
+    leido, _ = R.leer_item(tmp_path, "NDVI", "2025-03-01")
+    assert leido == pytest.approx(0.25, abs=0.0006)
+    assert [p.name for p in (tmp_path / "NDVI").iterdir()] == ["2025-03-01.nc"]
+
+
 # --- Guardas ---
 
 def test_una_variable_que_no_es_del_recorte_se_rechaza(tmp_path):

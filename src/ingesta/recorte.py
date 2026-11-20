@@ -131,13 +131,17 @@ def _volcar_a_disco(ruta: Path) -> None:
 
     Sin esto, un apagado puede dejar el renombrado ya en disco y los datos
     sin llegar: un .nc vacio o truncado con nombre valido. En macOS `fsync`
-    no basta y se pide `F_FULLFSYNC`; donde no existe, se queda en `fsync`.
+    no basta y se pide `F_FULLFSYNC`; donde no existe o el sistema de
+    ficheros no lo admite, se queda en `fsync`.
     """
     fd = os.open(ruta, os.O_RDONLY)
     try:
         os.fsync(fd)
         if fcntl is not None and hasattr(fcntl, "F_FULLFSYNC"):
-            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            try:
+                fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            except OSError:
+                pass   # ese sistema de ficheros no lo admite: vale el fsync de arriba
     finally:
         os.close(fd)
 
@@ -179,11 +183,11 @@ def escribir_item(raiz, variable: str, fecha, valores, y, x, fuente: str) -> Pat
     temporal.unlink(missing_ok=True)
     try:
         ds.to_netcdf(temporal, encoding=codificacion)
+        _volcar_a_disco(temporal)
+        os.replace(temporal, ruta)
     except BaseException:
         temporal.unlink(missing_ok=True)
         raise
-    _volcar_a_disco(temporal)
-    os.replace(temporal, ruta)
     return ruta
 
 
