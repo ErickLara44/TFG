@@ -34,7 +34,6 @@ for directory in [DATA_DIR, MODELS_DIR, OUTPUTS_DIR, REPORTS_DIR, FIGURES_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
 
 # Rutas específicas
-# Rutas específicas
 DATACUBE_PATH = os.getenv("DATACUBE_PATH", str(DATA_DIR / "IberFire.nc"))
 MODEL_SAVE_PATH = Path(os.getenv("IGNITION_MODEL_PATH",
                                  MODELS_DIR / "ignition_convlstm_v2.pth"))

@@ -53,9 +53,10 @@ en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día ·
 31/12/2024 · 688 días antes»).
 
 El relleno no resuelve del todo el problema. El catálogo de Copernicus, medido
-el 16-11-2026, llega solo hasta el 01-09-2026 para NDVI y LAI, el 16-09-2026
-para SWI y el 21-09-2026 para LST, y lleva parado desde entonces: son las
-mismas fechas que ya tenía el 28-09-2026. Aunque el relleno se haga, una consulta
+el 20-11-2026 con `scripts/recorte_clms.py --listar`, llega solo hasta el
+01-09-2026 para NDVI y LAI y el 16-09-2026 para SWI; para LST, hasta el
+21-09-2026. Lleva parado desde entonces: son prácticamente las mismas fechas que
+ya tenía el 28-09-2026 (el SWI, un día más). Aunque el relleno se haga, una consulta
 de finales de 2026 seguirá usando satélite de septiembre de 2026 o anterior, y
 cuanto más se aleje la fecha, más antiguo será el dato. La interfaz declara esa
 antigüedad en cada lectura.
@@ -74,7 +75,7 @@ son sus diferencias, una por una.
 | Entrada | En el entrenamiento (cubo) | En la ruta en vivo |
 |---|---|---|
 | Estáticas (14) | CLC 2018, población 2020, relieve, distancias | las mismas: `data/datacube_static.nc` es una copia comprobada de las del cubo (las 16 variables, los ejes y `end_date` coinciden) |
-| Meteorología (13 canales) | ERA5-Land (en la ruta del cubo la API ya la pide a Open-Meteo) | Open-Meteo: su archivo de reanálisis y, para los días que el archivo no tenga completos, su pronóstico (que llega hasta 92 días atrás). Cada registro dice de cuál de los dos sale. Si falta algún dato, la API lo dice y no rellena |
+| Meteorología (13 canales) | ERA5-Land (en la ruta del cubo la API ya la pide a Open-Meteo) | Open-Meteo: su archivo de reanálisis y, para los días que el archivo no tenga completos, su pronóstico (acepta fechas de hasta 92 días atrás, pero, medido el 20-11-2026, más allá de las últimas semanas devuelve los valores vacíos; la API comprueba cada día campo a campo). Cada registro dice de cuál de los dos sale. Si falta algún dato, la API lo dice y no rellena |
 | FWI | CEMS, consolidado | el mismo producto de CEMS, descargado del servicio de datos de emergencias de Copernicus (EWDS) con su retraso de publicación: se sirve el último dato en o antes del día, con su fecha. Nunca un FWI calculado con la meteorología de la consulta |
 | NDVI y LAI | CLMS 300 m, decadal. El cubo los expandió a diario por vecino más próximo desde el inicio de la decena, lo que puede dar un valor con observaciones posteriores al día | en el almacén se fechan por el ÚLTIMO día de su decena (10, 20 o fin de mes) y se sirve el último en o antes del día consultado, es decir, el último compuesto ya terminado. Va con 0 a 10 días de retraso o más; es lo correcto para servir, pero desplaza la variable respecto a cómo se entrenó |
 | SWI | CLMS V3 | CLMS V4, recalibrado: mismo dinamismo, y entre 0,4 y 0,7 desviaciones típicas de diferencia en el extremo seco |
@@ -131,7 +132,7 @@ Cambios respecto al diseño por decisiones tomadas al construir
   Comprobado contra la API real con el disco externo desmontado: esa consulta
   predice (0,4972, «moderado», antigüedad 1 día).
 - **La capa de focos de calor enseña solo los que caen en España.** Los 15
-  focos de un día cualquiera eran todos de dos complejos industriales, en
+  focos del 20-11-2026 eran todos de dos complejos industriales, en
   Fos-sur-Mer (Francia) y Arzew (Argelia); enseñarlos como anomalías térmicas
   iba contra la premisa de la capa, y el modelo solo cubre España. Coste: los
   focos de Portugal tampoco se enseñan. La capa se rotula «anomalías térmicas
@@ -172,7 +173,9 @@ Borrador
 
 El modelo de ignición se puede consultar desde el navegador: se elige una celda
 de la rejilla de 1~km y un día, y la interfaz devuelve la probabilidad de
-ignición para ese día junto con los datos con los que se ha calculado. La fecha
+ignición para ese día junto con trece de sus entradas, leídas en la celda
+consultada (el modelo recibe además las de las celdas de alrededor, en un parche
+de $64 \times 64$~km). La fecha
 que se elige es el día para el que se predice; como el modelo predice el día
 siguiente al último de su ventana de entrada, esa ventana acaba la víspera. Los
 niveles de la escala no son cortes arbitrarios: «moderado» empieza en el umbral
@@ -185,7 +188,9 @@ de sus celdas y en su fecha de inicio, lo que equivale a preguntar qué
 probabilidad le asignaba con los datos disponibles hasta el día anterior. La
 interfaz muestra también las anomalías térmicas de las últimas 24 horas
 detectadas por satélite en España. No se incluyen los incendios de 2025--2026,
-porque el servicio público de EFFIS devuelve imágenes vacías para ese periodo,
+porque las cuatro peticiones de mapa (\texttt{GetMap}) que se hicieron al
+servicio público de EFFIS el 20 de noviembre de 2026, sobre un recuadro del
+noroeste peninsular con incendios de agosto de 2025, devolvieron imágenes vacías;
 ni el avance del fuego, porque el modelo de propagación necesita un estado
 inicial que no existe en una consulta real.
 
@@ -212,8 +217,9 @@ interfaz muestra junto a cada lectura su procedencia, la fecha del dato y su
 antigüedad, que resalta cuando supera los diez días. Aun con el relleno hecho,
 el catálogo de Copernicus no tiene satélite posterior a septiembre de 2026
 (NDVI y LAI hasta el 1, SWI hasta el 16 y LST hasta el 21). Ninguno de los resultados
-de este trabajo se ha obtenido por esta ruta: es una herramienta de
-demostración, no un experimento.
+de este trabajo se ha obtenido con la interfaz, por ninguna de sus dos rutas
+(tampoco la del cubo reproduce el experimento, porque su meteorología viene de
+Open-Meteo): es una herramienta de demostración, no un experimento.
 ```
 
 Lo que queda para el autor
@@ -226,7 +232,8 @@ Lo que queda para el autor
    2025-2026 tampoco puede bajar CLMS sin ellas.
 2. **Las cuatro observaciones de la revisión de aspecto de la interfaz.** (1) Al zoom
    inicial la celda consultada es un punto de 1 px y no se ve dónde se ha
-   preguntado; propuesta: acercar a la celda o marcarla. (2) La insignia «N» en
+   preguntado; ya resuelto: por debajo de z12 un anillo de 6 px, sin color,
+   marca el centro de la celda, y el mapa no se mueve solo. (2) La insignia «N» en
    modo desarrollo (ver las capturas). (3) El pie de la escala solo rotula
    «bajo» y «mod». (4) El límite de fondo de arriba.
 3. **Advertencias marcadas «PARA ERICK» en el registro**, antes de lanzar el

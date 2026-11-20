@@ -40,14 +40,17 @@ De dónde salen los datos
   en el disco externo. Sin el disco, la API lo dice.
 - **Después** («datos en vivo»): no hace falta el disco. Las estáticas salen
   de `data/datacube_static.nc`, la meteorología de Open-Meteo, y el satélite y
-  el FWI del recorte diario de `data/local/recorte/`. De cada variable se usa
-  el último dato publicado en o antes del día, y la hoja dice de qué fecha es.
+  el FWI del recorte diario de `data/local/recorte/`. Del satélite y del FWI
+  se usa el último dato cuyas observaciones no son posteriores al último día de
+  la ventana, y la hoja dice de qué fecha es.
 
 Para que la ruta en vivo funcione hay que haber hecho una vez, con el disco
 conectado, `python scripts/copia_local_api.py`. El recorte se llena con
 `scripts/recorte_fwi.py` (FWI de CEMS) y `scripts/recorte_clms.py` (NDVI, LAI,
 SWI y LST; necesita `CDSE_USERNAME` y `CDSE_PASSWORD` en `.env`). Sin ellos,
-la web funciona igual y enseña datos del 31/12/2024, resaltados.
+la web funciona igual, pero los datos de satélite e índices (NDVI, LAI, SWI, LST
+y FWI) son los del último día del cubo, el 31/12/2024: la hoja los marca como
+antiguos, y bajo la cifra se dice cuántas lecturas lo son.
 
 Capas del mapa
 --------------
@@ -60,7 +63,11 @@ color, porque el color es de la salida del modelo.
   inicio. Se generan con `scripts/exportar_incendios_registrados.py`.
 - **anomalías térmicas 24 h**: detecciones de NASA FIRMS filtradas. No se
   llaman «incendios activos»: el filtro de fuego de vegetación no existe en
-  los productos en tiempo casi real.
+  los productos en tiempo casi real. La API las pide con la clave de la
+  variable `FIRMS_MAP_KEY` en `.env` (gratuita, en
+  firms.modaps.eosdis.nasa.gov/api/map_key/); la clave no sale nunca de la
+  API. Sin ella, al encender la capa el conmutador se vuelve a apagar, un aviso
+  dice que falta la clave, y lo demás funciona igual.
 - **rejilla**: la malla EPSG:3035 del datacubo, girada como cae sobre la
   Península.
 
