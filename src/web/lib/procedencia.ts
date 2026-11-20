@@ -1,5 +1,5 @@
 import type { Variable } from "./api";
-import { fecha, numero } from "./formato";
+import { fechaCorta, numero } from "./formato";
 
 /**
  * A partir de cuántos días se resalta la antigüedad de un dato.
@@ -21,17 +21,36 @@ export interface Procedencia {
  * La procedencia corta que va al lado de cada lectura.
  *
  * No calcula nada: la fuente, la fecha y la antigüedad vienen en la respuesta.
- * Aquí solo se decide cómo se escribe y cuándo se resalta.
+ * Aquí solo se decide cómo se escribe y cuándo se resalta. Se escribe como una
+ * frase, con comas: la API une las partes de la fuente con un punto medio
+ * («Open-Meteo · archivo»), que en pantalla se lee como ruido.
  */
 export function procedencia(variable: Variable): Procedencia {
+    const fuente = variable.fuente.replaceAll(" · ", ", ");
     if (variable.fecha_dato === null || variable.antiguedad_dias === null) {
-        return { texto: `${variable.fuente} · dato fijo`, antigua: false };
+        return { texto: `${fuente}, dato fijo`, antigua: false };
     }
-    const fuente = variable.respaldo ? `${variable.fuente}, último día` : variable.fuente;
-    const base = `${fuente} · ${fecha(variable.fecha_dato)}`;
+    const origen = variable.respaldo ? `${fuente}, último día del cubo` : fuente;
+    const base = `${origen}, ${fechaCorta(variable.fecha_dato)}`;
     const dias = variable.antiguedad_dias;
     if (dias <= UMBRAL_ANTIGUEDAD_DIAS) return { texto: base, antigua: false };
-    return { texto: `${base} · ${dias} días antes`, antigua: true };
+    return { texto: `${base}, hace ${numero(dias, 0)} días`, antigua: true };
+}
+
+/**
+ * La procedencia común de un grupo de lecturas, o `null` si hay que escribirla
+ * fila a fila.
+ *
+ * Cinco lecturas de meteorología con la misma fuente y el mismo día repetían
+ * la misma línea cinco veces. Se escribe una sola vez, junto al nombre del
+ * grupo, solo si TODAS coinciden y ninguna es antigua: un dato viejo se marca
+ * siempre en su propia fila, nunca se disuelve en el encabezado.
+ */
+export function procedenciaDeGrupo(variables: Variable[]): string | null {
+    if (variables.length === 0) return null;
+    const origenes = variables.map(procedencia);
+    if (origenes.some((origen) => origen.antigua)) return null;
+    return origenes.every((origen) => origen.texto === origenes[0].texto) ? origenes[0].texto : null;
 }
 
 /**
@@ -47,10 +66,10 @@ export function resumenAntiguedad(variables: Variable[]): string | null {
         .filter((variable) => procedencia(variable).antigua)
         .map((variable) => variable.antiguedad_dias as number);
     if (dias.length === 0) return null;
-    const total = `${numero(dias.length, 0)} de ${numero(variables.length, 0)} lecturas`;
+    const total = `${numero(dias.length, 0)} de las ${numero(variables.length, 0)} lecturas`;
     const umbral = `más de ${numero(UMBRAL_ANTIGUEDAD_DIAS, 0)} días`;
     const maximo = numero(Math.max(...dias), 0);
     return dias.length === 1
-        ? `${total} tiene ${umbral} (${maximo}): ver abajo`
-        : `${total} tienen ${umbral} (hasta ${maximo}): ver abajo`;
+        ? `${total} tiene ${umbral} (${maximo}). Está marcada más abajo.`
+        : `${total} tienen ${umbral}. La más antigua es de hace ${maximo} días. Están marcadas más abajo.`;
 }

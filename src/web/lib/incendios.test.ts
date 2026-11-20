@@ -9,7 +9,7 @@ const INCENDIO = { id: 7, inicio: "2023-07-15", area_ha: 1842.4, fil: 20, col: 2
 
 describe("rotuloIncendio", () => {
     it("dice la fecha de inicio y el area, con el formato de la interfaz", () => {
-        expect(rotuloIncendio(INCENDIO)).toBe("incendio del 15/07/2023 · 1.842 ha");
+        expect(rotuloIncendio(INCENDIO)).toBe("Incendio del 15 jul 2023, 1.842 ha");
     });
 });
 

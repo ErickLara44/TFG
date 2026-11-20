@@ -1,24 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { Variable } from "./api";
-import { UMBRAL_ANTIGUEDAD_DIAS, procedencia } from "./procedencia";
+import { UMBRAL_ANTIGUEDAD_DIAS, procedencia, procedenciaDeGrupo, resumenAntiguedad } from "./procedencia";
 
 const BASE: Variable = {
     clave: "ndvi", etiqueta: "NDVI", valor: 0.41, unidad: "", decimales: 2,
     grupo: "satélite e índices", fuente: "CLMS", fecha_dato: "2026-09-01",
     antiguedad_dias: 79, respaldo: false,
 };
+const METEO: Variable = {
+    ...BASE, clave: "temperatura", fuente: "Open-Meteo · archivo", fecha_dato: "2026-11-19", antiguedad_dias: 0,
+};
+const RESPALDO: Variable = {
+    ...BASE, clave: "lst", fuente: "IberFire", fecha_dato: "2024-12-31", antiguedad_dias: 688, respaldo: true,
+};
+const ESTATICA: Variable = { ...BASE, clave: "elevacion", fuente: "IberFire", fecha_dato: null, antiguedad_dias: null };
 
 describe("procedencia", () => {
     it("un dato viejo dice de que fecha es y cuanto tiene, y se resalta", () => {
-        expect(procedencia(BASE)).toEqual({
-            texto: "CLMS · 01/09/2026 · 79 días antes",
-            antigua: true,
-        });
+        expect(procedencia(BASE)).toEqual({ texto: "CLMS, 1 sept 2026, hace 79 días", antigua: true });
     });
 
-    it("un dato del dia no lleva antigüedad", () => {
-        const meteo = { ...BASE, fuente: "Open-Meteo · archivo", fecha_dato: "2026-11-19", antiguedad_dias: 0 };
-        expect(procedencia(meteo)).toEqual({ texto: "Open-Meteo · archivo · 19/11/2026", antigua: false });
+    it("un dato del dia no lleva antigüedad, y la fuente se escribe con comas", () => {
+        expect(procedencia(METEO)).toEqual({ texto: "Open-Meteo, archivo, 19 nov 2026", antigua: false });
     });
 
     it("hasta el umbral no se resalta: una decena es la cadencia normal de NDVI", () => {
@@ -28,12 +31,48 @@ describe("procedencia", () => {
     });
 
     it("el respaldo del datacubo se nombra como tal", () => {
-        const respaldo = { ...BASE, fuente: "IberFire", fecha_dato: "2024-12-31", antiguedad_dias: 688, respaldo: true };
-        expect(procedencia(respaldo).texto).toBe("IberFire, último día · 31/12/2024 · 688 días antes");
+        expect(procedencia(RESPALDO).texto).toBe("IberFire, último día del cubo, 31 dic 2024, hace 688 días");
     });
 
     it("una estatica no tiene fecha y no se resalta", () => {
-        const estatica = { ...BASE, fuente: "IberFire", fecha_dato: null, antiguedad_dias: null };
-        expect(procedencia(estatica)).toEqual({ texto: "IberFire · dato fijo", antigua: false });
+        expect(procedencia(ESTATICA)).toEqual({ texto: "IberFire, dato fijo", antigua: false });
+    });
+});
+
+describe("procedenciaDeGrupo", () => {
+    it("si todas las lecturas comparten procedencia, se escribe una vez", () => {
+        const grupo = [METEO, { ...METEO, clave: "viento" }, { ...METEO, clave: "humedad" }];
+        expect(procedenciaDeGrupo(grupo)).toBe("Open-Meteo, archivo, 19 nov 2026");
+    });
+
+    it("con una lectura distinta va fila a fila", () => {
+        expect(procedenciaDeGrupo([METEO, { ...METEO, clave: "fwi", fuente: "CEMS", antiguedad_dias: 5, fecha_dato: "2026-11-14" }])).toBeNull();
+    });
+
+    it("una antigua no se esconde arriba aunque todas coincidan", () => {
+        expect(procedenciaDeGrupo([RESPALDO, { ...RESPALDO, clave: "ndvi" }])).toBeNull();
+    });
+
+    it("un grupo vacio no tiene procedencia", () => {
+        expect(procedenciaDeGrupo([])).toBeNull();
+    });
+});
+
+describe("resumenAntiguedad", () => {
+    it("cuenta las antiguas y dice cuanto tiene la mas vieja", () => {
+        const lecturas = [METEO, ESTATICA, BASE, RESPALDO, { ...RESPALDO, clave: "lai" }, { ...METEO, clave: "viento" }];
+        expect(resumenAntiguedad(lecturas)).toBe(
+            "3 de las 6 lecturas tienen más de 10 días. La más antigua es de hace 688 días. Están marcadas más abajo.",
+        );
+    });
+
+    it("con una sola, en singular", () => {
+        expect(resumenAntiguedad([METEO, ESTATICA, BASE])).toBe(
+            "1 de las 3 lecturas tiene más de 10 días (79). Está marcada más abajo.",
+        );
+    });
+
+    it("sin antiguas no dice nada", () => {
+        expect(resumenAntiguedad([METEO, ESTATICA])).toBeNull();
     });
 });

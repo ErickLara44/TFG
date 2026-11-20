@@ -29,6 +29,27 @@ export function fecha(iso: string): string {
  * viaja callado hasta la petición y vuelve como un error del backend sobre
  * coordenadas fuera de la Península, que no es lo que ha pasado.
  */
+/**
+ * Las fechas escritas. Se formatean en UTC a proposito: un ISO sin hora es un
+ * dia, no un instante, y leido en la zona del navegador se corre al dia
+ * anterior al oeste de Greenwich.
+ */
+function escrita(iso: string, opciones: Intl.DateTimeFormatOptions): string {
+    return new Intl.DateTimeFormat(LOCALE, { ...opciones, timeZone: "UTC" }).format(
+        new Date(`${iso}T00:00:00Z`),
+    );
+}
+
+/** `sábado, 10 de agosto de 2024`: la fecha de la prediccion, junto a la cifra. */
+export function fechaLarga(iso: string): string {
+    return escrita(iso, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+/** `9 ago 2024`: la fecha de un dato, en su procedencia. */
+export function fechaCorta(iso: string): string {
+    return escrita(iso, { day: "numeric", month: "short", year: "numeric" });
+}
+
 export function coordenadaDesde(texto: string): number | null {
     const valor = Number.parseFloat(texto.trim().replace(",", "."));
     return Number.isFinite(valor) ? valor : null;

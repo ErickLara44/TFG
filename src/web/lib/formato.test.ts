@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordenadaDesde, fecha, numero } from "./formato";
+import { coordenadaDesde, fecha, fechaCorta, fechaLarga, numero } from "./formato";
 
 describe("numero", () => {
     it("usa coma decimal", () => {
@@ -33,5 +33,30 @@ describe("coordenadaDesde", () => {
     it("devuelve null en vez de NaN cuando no hay numero", () => {
         expect(coordenadaDesde("")).toBeNull();
         expect(coordenadaDesde("norte")).toBeNull();
+    });
+});
+
+describe("fechaLarga", () => {
+    it("escribe la fecha entera, con el dia de la semana", () => {
+        expect(fechaLarga("2024-08-10")).toBe("sábado, 10 de agosto de 2024");
+        expect(fechaLarga("2026-11-20")).toBe("viernes, 20 de noviembre de 2026");
+    });
+
+    it("no se corre un dia en un navegador al oeste de Greenwich", () => {
+        const zona = process.env.TZ;
+        process.env.TZ = "America/Los_Angeles";
+        try {
+            expect(fechaLarga("2024-08-10")).toBe("sábado, 10 de agosto de 2024");
+            expect(fechaCorta("2024-08-10")).toBe("10 ago 2024");
+        } finally {
+            process.env.TZ = zona;
+        }
+    });
+});
+
+describe("fechaCorta", () => {
+    it("dia, mes abreviado y anyo, sin ceros delante", () => {
+        expect(fechaCorta("2024-08-09")).toBe("9 ago 2024");
+        expect(fechaCorta("2024-12-31")).toBe("31 dic 2024");
     });
 });

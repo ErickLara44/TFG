@@ -1,6 +1,6 @@
 import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import type { Respuesta } from "./api";
-import { fecha, numero } from "./formato";
+import { fechaCorta, numero } from "./formato";
 
 /**
  * Los incendios registrados por EFFIS en 2023-2024, el periodo de test.
@@ -27,7 +27,7 @@ export type Incendios = FeatureCollection<Polygon | MultiPolygon, Incendio>;
 
 /** Lo que se lee al pasar por encima de un incendio. */
 export function rotuloIncendio(incendio: Incendio): string {
-    return `incendio del ${fecha(incendio.inicio)} · ${numero(incendio.area_ha, 0)} ha`;
+    return `Incendio del ${fechaCorta(incendio.inicio)}, ${numero(incendio.area_ha, 0)} ha`;
 }
 
 export async function cargarIncendios(): Promise<Respuesta<Incendios>> {
