@@ -353,10 +353,17 @@ def main():
                 # que es el defecto que este proyecto lleva corrigiendo.
                 raise
             except Exception as e:
+                # Se para en vez de saltar el mes. Saltarlo dejaba sus parches a
+                # medias en indices que el mes siguiente reutiliza: el guardia
+                # `if save_path.exists()` los saltaba en silencio y se perdian
+                # las muestras del mes siguiente, con el recuento total intacto.
+                # Con el disco externo desconectandose, lo normal es que fallen
+                # todos los meses restantes. Se reanuda con --resume: el mes
+                # fallido se rehace con la misma semilla y da los mismos parches.
                 print(f"   ❌ Error procesando mes {year}-{month}: {e}")
                 import traceback
                 traceback.print_exc()
-                continue
+                sys.exit(f"Parado en {year}-{month:02d}. Reanudar con --resume.")
         
         print(f"   ✅ Año {year} completado.")
 

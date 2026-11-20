@@ -42,7 +42,7 @@ def test_un_fallo_no_desplaza_la_numeracion(tmp_path, monkeypatch):
     real = torch.save
 
     def save_que_falla(obj, path, *a, **k):
-        if str(path).endswith("patch_2.pt"):
+        if "patch_2.pt" in str(path):
             raise OSError("el disco no entrega el bloque")
         return real(obj, path, *a, **k)
 
@@ -71,10 +71,33 @@ def test_mas_del_1_porciento_de_fallos_aborta(tmp_path, monkeypatch):
     def save_que_falla_mucho(obj, path, *a, **k):
         # Para dataset de 5 items: tope = max(1, int(0.01*5)) = 1
         # Entonces 2+ fallos disparan el error (>1)
-        if str(path).endswith(("patch_1.pt", "patch_3.pt")):
+        if any(n in str(path) for n in ("patch_1.pt", "patch_3.pt")):
             raise OSError("el disco se esta degradando")
         return real(obj, path, *a, **k)
 
     monkeypatch.setattr(torch, "save", save_que_falla_mucho)
     with pytest.raises(SoporteDegradado):
         precompute_patches(_DatasetFalso(5), tmp_path, start_index=0)
+
+
+def test_un_guardado_cortado_no_deja_un_parche_que_parezca_valido(tmp_path, monkeypatch):
+    """El disco externo se desconecta (dos veces el 20-11). Si el corte cae a mitad
+    de un torch.save, quedaba un patch_k.pt truncado, y al reanudar el guardia
+    `if save_path.exists()` lo daba por bueno. Se escribe a un temporal y se
+    renombra: o el parche esta entero o no existe."""
+    real = torch.save
+
+    def save_cortado(obj, path, *a, **k):
+        if "patch_2.pt" in str(path):
+            with open(path, "wb") as f:
+                f.write(b"medio fich")
+            raise OSError("el disco ha desaparecido")
+        return real(obj, path, *a, **k)
+
+    monkeypatch.setattr(torch, "save", save_cortado)
+    res = precompute_patches(_DatasetFalso(5), tmp_path, start_index=0)
+
+    assert not (tmp_path / "patch_2.pt").exists()
+    assert sorted(p.name for p in tmp_path.glob("patch_*.pt")) == [
+        "patch_0.pt", "patch_1.pt", "patch_3.pt", "patch_4.pt"]
+    assert res["fallidos"][0]["indice"] == 2

@@ -1,4 +1,5 @@
 import json
+import os
 import torch
 from torch.utils.data import Dataset
 import json
@@ -954,6 +955,11 @@ def precompute_patches(dataset, output_dir, start_index=0):
             saved_count += 1
             continue
 
+        # Se escribe a un temporal y se renombra. Si el disco se corta a mitad
+        # de torch.save (el externo se desconecta), lo que queda es el .tmp, que
+        # no casa con patch_*.pt; un patch_k.pt truncado, en cambio, el guardia
+        # de arriba lo daria por bueno al reanudar.
+        tmp_path = output_path / f"{save_path.name}.tmp"
         try:
             x, y = dataset[i]
             meta = dataset.samples[i]
@@ -963,9 +969,14 @@ def precompute_patches(dataset, output_dir, start_index=0):
                 'time_index': int(meta['time_index']),
                 'cy': int(meta['y']),
                 'cx': int(meta['x']),
-            }, save_path)
+            }, tmp_path)
+            os.replace(tmp_path, save_path)
             saved_count += 1
         except OSError as e:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
             # Solo se capturan fallos de E/S (lectura de dataset o escritura a disco).
             # El codigo propio (lectura de metadata, clonacion de tensores) debe
             # fallar ruidosamente. Contraste: PrecomputedIgnitionDataset._cargar_con_reintento
