@@ -52,6 +52,51 @@ describe("MapaContainer", () => {
         expect(marca?.getAttribute("fill")).toBe("none");
     });
 
+    // Sobre un mapa con color, un anillo de tinta solo se pierde: lleva debajo
+    // un halo blanco, que tampoco se come los clics.
+    it("la marca lleva debajo un halo blanco", () => {
+        const { container } = montar();
+        const halo = container.querySelector("path.marca-celda-halo");
+        const marca = container.querySelector("path.marca-celda");
+        expect(halo).not.toBeNull();
+        expect(halo?.classList.contains("leaflet-interactive")).toBe(false);
+        expect(halo?.getAttribute("fill")).toBe("none");
+        const trazos = Array.from(container.querySelectorAll("svg path"));
+        expect(trazos.indexOf(halo as Element)).toBeLessThan(trazos.indexOf(marca as Element));
+    });
+
+    it("sin consulta tampoco hay halo", () => {
+        const { container } = montar(null);
+        expect(container.querySelector("path.marca-celda-halo")).toBeNull();
+    });
+
+    it("el mapa de base es el del IGN y lo dice", () => {
+        const { container } = montar(null);
+        expect(container.querySelector(".leaflet-control-attribution")?.textContent).toContain(
+            "Instituto Geográfico Nacional",
+        );
+    });
+
+    it("tiene mando de zoom", () => {
+        const { container } = montar(null);
+        expect(container.querySelector(".leaflet-control-zoom")).not.toBeNull();
+    });
+
+    it("los conmutadores se leen como frases, y la rejilla dice que hay que acercar", () => {
+        montar(null);
+        expect(screen.getAllByRole("button").filter((b) => b.classList.contains("conmutador")).map((b) => b.textContent)).toEqual([
+            "Rejilla (acerca el mapa para verla)",
+            "Anomalías térmicas, 24 h",
+            "Incendios registrados, 2023 y 2024",
+        ]);
+        expect(screen.getByRole("button", { name: "Rejilla (acerca el mapa para verla)" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("la proyección ya no se rotula sobre el mapa: lo explica el panel", () => {
+        const { container } = montar(null);
+        expect(container.querySelector(".margen-mapa")?.textContent).not.toContain("EPSG");
+    });
+
     const FOCOS = {
         sensor: "VIIRS_NOAA20_NRT",
         ventana_horas: 24,
@@ -63,9 +108,9 @@ describe("MapaContainer", () => {
     it("la capa de anomalías dice cuántas hay, también cuando son cero", async () => {
         vi.mocked(consultarFocos).mockResolvedValue({ ok: true, datos: { ...FOCOS, focos: [] } });
         montar(null);
-        fireEvent.click(screen.getByRole("button", { name: "anomalías térmicas 24 h" }));
+        fireEvent.click(screen.getByRole("button", { name: "Anomalías térmicas, 24 h" }));
         const boton = await screen.findByRole("button", {
-            name: "anomalías térmicas 24 h · VIIRS_NOAA20_NRT · 0 detecciones",
+            name: "Anomalías térmicas, 24 h: 0 detecciones (VIIRS NOAA20)",
         });
         expect(boton.getAttribute("aria-pressed")).toBe("true");
     });
@@ -74,9 +119,9 @@ describe("MapaContainer", () => {
         const foco = { lat: 40.2, lon: -5.1, frp: 12.4, confianza: "h", fecha: "2026-11-20" };
         vi.mocked(consultarFocos).mockResolvedValue({ ok: true, datos: { ...FOCOS, focos: [foco] } });
         const { container } = montar(null);
-        fireEvent.click(screen.getByRole("button", { name: "anomalías térmicas 24 h" }));
+        fireEvent.click(screen.getByRole("button", { name: "Anomalías térmicas, 24 h" }));
         await screen.findByRole("button", {
-            name: "anomalías térmicas 24 h · VIIRS_NOAA20_NRT · 1 detección",
+            name: "Anomalías térmicas, 24 h: 1 detección (VIIRS NOAA20)",
         });
         expect(container.querySelector("path.foco")).not.toBeNull();
     });
@@ -85,10 +130,10 @@ describe("MapaContainer", () => {
     it("si la capa de anomalías falla, el conmutador queda apagado y el aviso aparte", async () => {
         vi.mocked(consultarFocos).mockResolvedValue({ ok: false, aviso: "Falta FIRMS_MAP_KEY." });
         montar(null);
-        fireEvent.click(screen.getByRole("button", { name: "anomalías térmicas 24 h" }));
+        fireEvent.click(screen.getByRole("button", { name: "Anomalías térmicas, 24 h" }));
         const aviso = await screen.findByText("Falta FIRMS_MAP_KEY.");
         expect(aviso.closest("button")).toBeNull();
-        const boton = screen.getByRole("button", { name: "anomalías térmicas 24 h" });
+        const boton = screen.getByRole("button", { name: "Anomalías térmicas, 24 h" });
         expect(boton.getAttribute("aria-pressed")).toBe("false");
     });
 
@@ -113,7 +158,18 @@ describe("MapaContainer", () => {
             },
         });
         const { container } = montar(null);
-        fireEvent.click(screen.getByRole("button", { name: "incendios registrados 2023-2024" }));
+        fireEvent.click(screen.getByRole("button", { name: "Incendios registrados, 2023 y 2024" }));
         await waitFor(() => expect(container.querySelector("path.incendio")).not.toBeNull());
+    });
+
+    // Lo mismo que con las anomalías: un fallo no es una capa encendida y vacía.
+    it("si la capa de incendios falla, el conmutador queda apagado y el aviso aparte", async () => {
+        vi.mocked(cargarIncendios).mockResolvedValue({ ok: false, aviso: "No está el fichero de incendios registrados." });
+        montar(null);
+        fireEvent.click(screen.getByRole("button", { name: "Incendios registrados, 2023 y 2024" }));
+        const aviso = await screen.findByText("No está el fichero de incendios registrados.");
+        expect(aviso.closest("button")).toBeNull();
+        const boton = screen.getByRole("button", { name: "Incendios registrados, 2023 y 2024" });
+        expect(boton.getAttribute("aria-pressed")).toBe("false");
     });
 });

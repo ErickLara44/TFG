@@ -11,10 +11,10 @@ interface IncendiosProps {
 }
 
 /**
- * Los perímetros de EFFIS de 2023-2024, dibujados sin croma.
+ * Los perímetros de EFFIS de 2023-2024, dibujados en tinta.
  *
  * Es lo observado, y lo observado no compite con lo predicho: trazo y relleno
- * de hueso, nunca rojos. El color de la interfaz es el de la escala de
+ * de tinta, nunca rojos. El color de la interfaz es el de la escala de
  * peligro, que sale del modelo.
  *
  * Al contrario que los focos de FIRMS, esta capa SÍ se pincha: un click sobre
@@ -35,7 +35,7 @@ export default function IncendiosRegistrados({ incendios, onIncendio }: Incendio
 
     useEffect(() => {
         const capa = L.geoJSON(incendios, {
-            style: () => ({ className: "incendio", weight: 1, fillOpacity: 0.14 }),
+            style: () => ({ className: "incendio", weight: 1.2, fillOpacity: 0.3 }),
             onEachFeature: (feature, trazo) => {
                 const incendio = feature.properties as Incendio;
                 trazo.bindTooltip(rotuloIncendio(incendio), { sticky: true, className: "rotulo-mapa" });

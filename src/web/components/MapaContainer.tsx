@@ -20,21 +20,22 @@ import IncendiosRegistrados from "./IncendiosRegistrados";
 import MallaLAEA from "./MallaLAEA";
 
 /**
- * Teselas Esri World Dark Gray Canvas.
- *
- * Ojo al orden `{z}/{y}/{x}`: es el de ArcGIS REST (nivel/fila/columna) y no
- * el `{z}/{x}/{y}` de OSM. Con el orden cambiado las teselas cargan igual,
- * pero el mapa sale reflejado en la diagonal y cuesta darse cuenta.
- *
- * CARTO Dark Matter queda descartado: devuelve HTTP 200 y estampa
- * "API KEY REQUIRED" en diagonal sobre cada tesela.
+ * El mapa de base es el del Instituto Geográfico Nacional: claro, con el
+ * relieve y la toponimia de aquí. Sustituye a las teselas oscuras de Esri del
+ * diseño del 21-09.
  */
 const TESELAS =
-    "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-const ROTULOS =
-    "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
-const ATRIBUCION =
-    "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community";
+    "https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible" +
+    "&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}";
+const ATRIBUCION = "&copy; Instituto Geográfico Nacional";
+
+const ROTULO_FOCOS = "Anomalías térmicas, 24 h";
+const ROTULO_INCENDIOS = "Incendios registrados, 2023 y 2024";
+
+/** `VIIRS_NOAA20_NRT` se escribe «VIIRS NOAA20»: el sufijo es del producto, no del sensor. */
+function sensorLegible(sensor: string): string {
+    return sensor.replace(/_NRT$/, "").replaceAll("_", " ");
+}
 
 /**
  * La marca de la celda consultada.
@@ -45,7 +46,7 @@ const ATRIBUCION =
  * centrado en la CELDA y no en el click, para que marca y polígono coincidan
  * al acercar. Desde z12 la celda ya se ve por sí misma y la marca sobra.
  */
-const RADIO_MARCA_PX = 6;
+const RADIO_MARCA_PX = 11;
 const ZOOM_SIN_MARCA = 12;
 
 const CENTRO: [number, number] = [40.0, -3.7];
@@ -116,8 +117,8 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                 const n = r.datos.focos.length;
                 setFocos(r.datos.focos);
                 setRotuloFocos(
-                    `${r.datos.rotulo} · ${r.datos.sensor} · ${numero(n, 0)} ` +
-                        (n === 1 ? "detección" : "detecciones"),
+                    `${ROTULO_FOCOS}: ${numero(n, 0)} ${n === 1 ? "detección" : "detecciones"} ` +
+                        `(${sensorLegible(r.datos.sensor)})`,
                 );
             } else {
                 // Un fallo no es una capa encendida y vacia: el conmutador se
@@ -144,8 +145,14 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
         let vigente = true;
         void cargarIncendios().then((r) => {
             if (!vigente) return;
-            if (r.ok) setIncendios(r.datos);
-            else setAvisoIncendios(r.aviso);
+            if (r.ok) {
+                setIncendios(r.datos);
+            } else {
+                // Igual que con las anomalias: un fallo apaga el conmutador y
+                // el aviso se escribe aparte.
+                setAvisoIncendios(r.aviso);
+                setVerIncendios(false);
+            }
         });
         return () => {
             vigente = false;
@@ -162,11 +169,10 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                 maxBounds={LIMITES}
                 maxBoundsViscosity={1}
                 scrollWheelZoom
-                zoomControl={false}
+                zoomControl
                 style={{ height: "100%", width: "100%" }}
             >
                 <TileLayer url={TESELAS} attribution={ATRIBUCION} maxNativeZoom={16} />
-                <TileLayer url={ROTULOS} maxNativeZoom={16} />
 
                 <Clicks onPunto={onPunto} />
                 <Encuadre punto={punto} />
@@ -185,30 +191,39 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                     <Polygon
                         positions={celda}
                         className="celda-trazo"
-                        pathOptions={{ weight: 1.5, fill: false }}
+                        pathOptions={{ weight: 2, fill: false }}
                     />
                 )}
                 {centro && zoom < ZOOM_SIN_MARCA && (
-                    <CircleMarker
-                        center={centro}
-                        radius={RADIO_MARCA_PX}
-                        className="marca-celda"
-                        interactive={false}
-                        pathOptions={{ weight: 1.5, fill: false }}
-                    />
+                    <>
+                        {/* El halo va primero para que quede debajo. */}
+                        <CircleMarker
+                            center={centro}
+                            radius={RADIO_MARCA_PX}
+                            className="marca-celda-halo"
+                            interactive={false}
+                            pathOptions={{ weight: 6, fill: false }}
+                        />
+                        <CircleMarker
+                            center={centro}
+                            radius={RADIO_MARCA_PX}
+                            className="marca-celda"
+                            interactive={false}
+                            pathOptions={{ weight: 2.5, fill: false }}
+                        />
+                    </>
                 )}
             </MapContainer>
 
             <div className="margen-mapa">
-                <span className="rotulo">proyección EPSG:3035 · LAEA</span>
                 <button
                     className="conmutador"
                     aria-pressed={malla}
                     onClick={() => setMalla((v) => !v)}
                 >
                     {paso === null
-                        ? "rejilla — acerca para verla"
-                        : `rejilla ${numero(paso / 1000, 0)} km`}
+                        ? "Rejilla (acerca el mapa para verla)"
+                        : `Rejilla de ${numero(paso / 1000, 0)} km`}
                 </button>
                 <button
                     className="conmutador"
@@ -218,22 +233,28 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                         setVerFocos((v) => !v);
                     }}
                 >
-                    {verFocos && rotuloFocos ? rotuloFocos : "anomalías térmicas 24 h"}
+                    {verFocos && rotuloFocos ? rotuloFocos : ROTULO_FOCOS}
                 </button>
                 {avisoFocos && (
-                    <span className="rotulo" role="status">
+                    <span className="aviso-capa" role="status">
                         {avisoFocos}
                     </span>
                 )}
                 <button
                     className="conmutador"
                     aria-pressed={verIncendios}
-                    onClick={() => setVerIncendios((v) => !v)}
+                    onClick={() => {
+                        setAvisoIncendios(null);
+                        setVerIncendios((v) => !v);
+                    }}
                 >
-                    {verIncendios && avisoIncendios
-                        ? avisoIncendios
-                        : "incendios registrados 2023-2024"}
+                    {ROTULO_INCENDIOS}
                 </button>
+                {avisoIncendios && (
+                    <span className="aviso-capa" role="status">
+                        {avisoIncendios}
+                    </span>
+                )}
             </div>
         </div>
     );

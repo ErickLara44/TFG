@@ -16,9 +16,9 @@ function opacidad(confianza: string): number {
 }
 
 /**
- * Las detecciones de FIRMS, dibujadas sin croma.
+ * Las detecciones de FIRMS, dibujadas en tinta.
  *
- * Marcas de hueso y no rojas: en un trabajo sobre predicción, confundir lo
+ * Marcas de tinta y no rojas: en un trabajo sobre predicción, confundir lo
  * medido con lo predicho es el error que no se puede cometer, y aquí lo impide
  * la paleta. El único color de la interfaz es el de la escala de peligro, que
  * sale del modelo.
@@ -35,9 +35,9 @@ export default function FocosActivos({ focos }: { focos: Foco[] }) {
                 L.circleMarker([foco.lat, foco.lon], {
                     className: "foco",
                     radius: radio(foco.frp),
-                    weight: 1,
-                    opacity: opacidad(foco.confianza),
-                    fillOpacity: opacidad(foco.confianza) * 0.35,
+                    weight: 1.5,
+                    opacity: 1,
+                    fillOpacity: opacidad(foco.confianza) * 0.85,
                     interactive: false,
                 }),
             ),
