@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { consultarFocos } from "@/lib/api";
 import { cargarIncendios } from "@/lib/incendios";
 import MapaContainer from "./MapaContainer";
 
@@ -49,6 +50,46 @@ describe("MapaContainer", () => {
         expect(marca?.classList.contains("leaflet-interactive")).toBe(false);
         // Un anillo, sin relleno.
         expect(marca?.getAttribute("fill")).toBe("none");
+    });
+
+    const FOCOS = {
+        sensor: "VIIRS_NOAA20_NRT",
+        ventana_horas: 24,
+        rotulo: "anomalías térmicas 24 h",
+    };
+
+    // Con 0 focos el rótulo tiene que decirlo: si no, «no hay» y «no ha
+    // cargado» se leen igual.
+    it("la capa de anomalías dice cuántas hay, también cuando son cero", async () => {
+        vi.mocked(consultarFocos).mockResolvedValue({ ok: true, datos: { ...FOCOS, focos: [] } });
+        montar(null);
+        fireEvent.click(screen.getByRole("button", { name: "anomalías térmicas 24 h" }));
+        const boton = await screen.findByRole("button", {
+            name: "anomalías térmicas 24 h · VIIRS_NOAA20_NRT · 0 detecciones",
+        });
+        expect(boton.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("las anomalías se dibujan con su clase y el rótulo las cuenta", async () => {
+        const foco = { lat: 40.2, lon: -5.1, frp: 12.4, confianza: "h", fecha: "2026-11-20" };
+        vi.mocked(consultarFocos).mockResolvedValue({ ok: true, datos: { ...FOCOS, focos: [foco] } });
+        const { container } = montar(null);
+        fireEvent.click(screen.getByRole("button", { name: "anomalías térmicas 24 h" }));
+        await screen.findByRole("button", {
+            name: "anomalías térmicas 24 h · VIIRS_NOAA20_NRT · 1 detección",
+        });
+        expect(container.querySelector("path.foco")).not.toBeNull();
+    });
+
+    // Un fallo no puede leerse como capa encendida y vacía.
+    it("si la capa de anomalías falla, el conmutador queda apagado y el aviso aparte", async () => {
+        vi.mocked(consultarFocos).mockResolvedValue({ ok: false, aviso: "Falta FIRMS_MAP_KEY." });
+        montar(null);
+        fireEvent.click(screen.getByRole("button", { name: "anomalías térmicas 24 h" }));
+        const aviso = await screen.findByText("Falta FIRMS_MAP_KEY.");
+        expect(aviso.closest("button")).toBeNull();
+        const boton = screen.getByRole("button", { name: "anomalías térmicas 24 h" });
+        expect(boton.getAttribute("aria-pressed")).toBe("false");
     });
 
     it("los incendios registrados se dibujan con su clase", async () => {

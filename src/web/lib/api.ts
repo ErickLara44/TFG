@@ -281,6 +281,25 @@ export interface Focos {
     rotulo: string;
 }
 
+/**
+ * Un foco con lo que se pinta: posición, radio (`frp`) y opacidad (`confianza`).
+ *
+ * Un foco sin `lat` haría lanzar a `L.circleMarker` dentro de un efecto y,
+ * sin error boundary, desmontaría el tablero entero.
+ */
+function esFoco(dato: unknown): boolean {
+    if (typeof dato !== "object" || dato === null) return false;
+    const f = dato as Record<string, unknown>;
+    return esNumero(f.lat) && esNumero(f.lon) && esNumero(f.frp) && esTexto(f.confianza);
+}
+
+/** La capa entera: cada foco, y el rótulo y el sensor que se escriben en el conmutador. */
+function esFocos(d: Record<string, unknown>): boolean {
+    return (
+        Array.isArray(d.focos) && d.focos.every(esFoco) && esTexto(d.rotulo) && esTexto(d.sensor)
+    );
+}
+
 export function consultarFocos(): Promise<Respuesta<Focos>> {
-    return pedir<Focos>("/fires/active", { method: "GET" }, (d) => Array.isArray(d.focos));
+    return pedir<Focos>("/fires/active", { method: "GET" }, esFocos);
 }

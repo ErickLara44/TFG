@@ -101,6 +101,7 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
     const [verFocos, setVerFocos] = useState(false);
     const [focos, setFocos] = useState<Foco[]>([]);
     const [rotuloFocos, setRotuloFocos] = useState<string | null>(null);
+    const [avisoFocos, setAvisoFocos] = useState<string | null>(null);
 
     // Apagada por defecto: es contexto, y cada encendido cuesta una peticion.
     // El proxy cachea 15 minutos, asi que reencender no vuelve a salir a NASA.
@@ -110,11 +111,21 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
         void consultarFocos().then((r) => {
             if (!vigente) return;
             if (r.ok) {
+                // El recuento va siempre, tambien con cero: si no, «no hay»
+                // y «no ha cargado» se leen igual.
+                const n = r.datos.focos.length;
                 setFocos(r.datos.focos);
-                setRotuloFocos(`${r.datos.rotulo} · ${r.datos.sensor}`);
+                setRotuloFocos(
+                    `${r.datos.rotulo} · ${r.datos.sensor} · ${numero(n, 0)} ` +
+                        (n === 1 ? "detección" : "detecciones"),
+                );
             } else {
+                // Un fallo no es una capa encendida y vacia: el conmutador se
+                // apaga y el aviso se escribe aparte.
                 setFocos([]);
-                setRotuloFocos(r.aviso);
+                setRotuloFocos(null);
+                setAvisoFocos(r.aviso);
+                setVerFocos(false);
             }
         });
         return () => {
@@ -202,10 +213,18 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                 <button
                     className="conmutador"
                     aria-pressed={verFocos}
-                    onClick={() => setVerFocos((v) => !v)}
+                    onClick={() => {
+                        setAvisoFocos(null);
+                        setVerFocos((v) => !v);
+                    }}
                 >
                     {verFocos && rotuloFocos ? rotuloFocos : "anomalías térmicas 24 h"}
                 </button>
+                {avisoFocos && (
+                    <span className="rotulo" role="status">
+                        {avisoFocos}
+                    </span>
+                )}
                 <button
                     className="conmutador"
                     aria-pressed={verIncendios}

@@ -215,4 +215,31 @@ describe("consultarFocos", () => {
         const r = await consultarFocos();
         expect(r.ok).toBe(false);
     });
+
+    // Un foco sin `lat` haría lanzar a `L.circleMarker` y, sin error boundary,
+    // desmontaría el tablero. Se valida cada foco, como cada lectura de ignición.
+    const FOCO = { lat: 40.2, lon: -5.1, frp: 12.4, confianza: "n", fecha: "2026-09-21" };
+    const FOCOS = { focos: [FOCO], sensor: "VIIRS_NOAA20_NRT", ventana_horas: 24, rotulo: "anomalías térmicas 24 h" };
+
+    it.each([
+        ["sin lat", { ...FOCOS, focos: [sin(FOCO, "lat")] }],
+        ["con lon no finita", { ...FOCOS, focos: [{ ...FOCO, lon: null }] }],
+        ["con lat de texto", { ...FOCOS, focos: [{ ...FOCO, lat: "40.2" }] }],
+        ["sin frp, que da el radio", { ...FOCOS, focos: [sin(FOCO, "frp")] }],
+        ["sin confianza, que da la opacidad", { ...FOCOS, focos: [sin(FOCO, "confianza")] }],
+        ["con un foco que no es un objeto", { ...FOCOS, focos: [null] }],
+        ["sin rotulo", sin(FOCOS, "rotulo")],
+        ["sin sensor", sin(FOCOS, "sensor")],
+    ])("una respuesta %s sale como aviso, no como excepcion", async (_caso, cuerpo) => {
+        respondeCon(cuerpo);
+        const r = await consultarFocos();
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.aviso).toBe("La API devolvió una respuesta incompleta.");
+    });
+
+    it("cero focos es una respuesta buena, no un error", async () => {
+        respondeCon({ ...FOCOS, focos: [] });
+        const r = await consultarFocos();
+        expect(r.ok).toBe(true);
+    });
 });
