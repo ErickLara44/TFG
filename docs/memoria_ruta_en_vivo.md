@@ -35,7 +35,7 @@ Qué significa:
   continuación, del 01-01-2025 al 14-11-2026. Hasta el 31-08-2026 es el producto
   consolidado, el mismo del cubo; desde el 01-09-2026 el consolidado todavía no
   existe y se usa el producto intermedio de CEMS, que la interfaz rotula como
-  «CEMS · intermedio». El 14-11-2026 era el último día que servía Copernicus el
+  «CEMS, intermedio». El 14-11-2026 era el último día que servía Copernicus el
   20-11-2026 (ver
   más abajo el aviso de que el producto deja de actualizarse).
 
@@ -54,8 +54,10 @@ Zamora dio 0,074 para ese día (FWI de 0,0, del 14-11) y 0,747 para el
 2024. Por eso, lejos de esa fecha, la cifra de la ruta en vivo no es fiable. La
 interfaz no lo esconde: cada lectura enseña su fuente, la fecha del dato usado y
 su antigüedad, y la resalta a partir de diez días (`UMBRAL_ANTIGUEDAD_DIAS = 10`
-en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día ·
-31/12/2024 · 688 días antes»).
+en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día del cubo,
+31 dic 2024, hace 688 días»). Además, junto a la cifra, un aviso las cuenta:
+«5 de las 13 lecturas tienen más de 10 días. La más antigua es de hace 688
+días. Están marcadas más abajo.»
 
 El relleno no resuelve del todo el problema. El catálogo de Copernicus, medido
 el 20-11-2026 con `scripts/recorte_clms.py --listar`, llega solo hasta el
@@ -161,17 +163,29 @@ Cambios respecto al diseño por decisiones tomadas al construir
   venir el día antes.
 - **Los niveles salen del checkpoint, no de números redondos.** «Moderado»
   empieza en 0,325 (umbral de máximo F1 en validación), «alto» en 0,924
-  (cuantil 90 de validación) y «extremo» en 0,989 (cuantil 99). Las bandas son
-  muy desiguales: es la forma real de la salida del modelo.
+  (cuantil 90 de validación) y «extremo» en 0,989 (cuantil 99). Son tramos muy
+  desiguales: es la forma real de la salida del modelo. La interfaz enseña los
+  cuatro niveles como escalones del mismo ancho, cada uno con su umbral escrito
+  debajo, para que se lean los cuatro.
 
 Las capturas
 ------------
 
-Están en `reports/figures/web/` (no se versionan): `01-en-vivo.png` y
-`02-cubo.png` (1440 × 900) y `03-en-vivo-hoja-completa.png` (640 × 1500, para
-ver la hoja entera). Se hicieron con el servidor de desarrollo, y en ese modo
-aparece sobre el panel una insignia «N» del entorno de Next. Para la memoria
-conviene repetirlas con `npm run build && npm start` desde `src/web`.
+Están en `reports/figures/web/` (no se versionan), hechas el 20-11-2026 a
+1440 × 900 con la web en modo producción (`npm run build && npm start` desde
+`src/web`; en modo desarrollo aparece una insignia «N» de Next sobre el panel):
+
+- `11-claro-cubo.png`: consulta con datos del cubo (Zamora, 10-08-2024).
+- `12-claro-incendios.png`: los incendios registrados de 2023 y 2024, con el
+  rótulo de uno.
+- `13-claro-celda-y-rejilla.png`: la celda consultada sobre la rejilla de 1 km.
+- `14-claro-en-vivo.png` y `15-claro-en-vivo-hoja.png`: consulta en vivo del
+  20-11-2026, con el aviso de lecturas antiguas y la hoja de condiciones.
+- `16-claro-inicio.png`: antes de la primera consulta.
+- `17-claro-estrecho.png`: ventana de 800 px de ancho.
+
+Las de `reports/figures/web/aspecto-anterior/` son del aspecto oscuro, que
+Erick rechazó ese mismo día; no son para la memoria.
 
 Borrador
 --------
@@ -238,14 +252,16 @@ Lo que queda para el autor
    https://eodata-s3-keysmanager.dataspace.copernicus.eu) y lanzar el relleno
    con `scripts/recorte_clms.py`, empezando por `--medir`. La ingesta de
    2025-2026 tampoco puede bajar CLMS sin ellas.
-2. **Las cuatro observaciones de la revisión de aspecto de la interfaz.** (1) Al zoom
-   inicial la celda consultada es un punto de 1 px y no se ve dónde se ha
-   preguntado; ya resuelto y comprobado en el navegador el 20-11-2026: por
-   debajo de z12 un anillo de 6 px de radio, sin color, marca el centro de la
-   celda. El mapa no se acerca solo; solo se desplaza si la celda consultada cae
-   fuera de la parte central de la vista. (2) La insignia «N» en
-   modo desarrollo (ver las capturas). (3) El pie de la escala solo rotula
-   «bajo» y «mod». (4) El límite de fondo de arriba.
+2. **El aspecto.** Erick rechazó el aspecto oscuro el 20-11-2026 (oscuro, poco
+   legible, la fuente) y eligió entre tres maquetas el claro que hay ahora:
+   panel blanco, Source Sans 3 a 17 px y el mapa del Instituto Geográfico
+   Nacional (`docs/superpowers/specs/2026-11-20-aspecto-claro-design.md`). De
+   las observaciones de la revisión anterior quedan resueltas tres: la celda
+   consultada se marca con un anillo de tinta y halo blanco por debajo de z12
+   (el mapa no se acerca solo; solo se desplaza si la celda cae fuera de la
+   parte central de la vista); las capturas son de modo producción, sin la
+   insignia «N»; y los cuatro niveles se leen siempre. Sigue en pie el límite
+   de fondo de arriba.
 3. **Advertencias marcadas «PARA ERICK» en el registro**, antes de lanzar el
    relleno real:
    - cinco elementos seguidos que fallen siempre (por ejemplo, cinco días de SWI

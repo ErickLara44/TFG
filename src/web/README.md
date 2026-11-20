@@ -30,8 +30,8 @@ Qué día es «la fecha»
 ---------------------
 
 El día PARA EL QUE se predice. El modelo usa los tres días anteriores, así que
-la ventana de datos acaba la víspera, y el collar lo dice («ventana hasta
-el…»). Se puede elegir desde el 02/01/2008 hasta mañana.
+la ventana de datos acaba la víspera, y el panel lo dice («El modelo ha visto
+los tres días anteriores, hasta el…»). Se puede elegir desde el 02/01/2008 hasta mañana.
 
 De dónde salen los datos
 ------------------------
@@ -87,11 +87,22 @@ Dónde está cada cosa
 --------------------
 
     lib/api.ts          el borde con la API y el contrato de la respuesta
-    lib/riesgo.ts       las bandas de la escala; sin números propios
+    lib/riesgo.ts       los cuatro niveles y sus umbrales; sin números propios
+    lib/nombres.ts      el nombre entero de cada lectura
     lib/procedencia.ts  cómo se escribe de dónde sale un dato y cuándo se resalta
     lib/laea.ts         la rejilla EPSG:3035 y la celda que evalúa el modelo
     lib/incendios.ts    los incendios registrados
-    components/         Tablero (el estado), el collar y las capas del mapa
+    components/         Tablero (el estado), el panel y las capas del mapa
+
+El aspecto
+----------
+
+Claro: panel blanco, texto en tinta a 17 px con Source Sans 3 y el mapa de base
+del Instituto Geográfico Nacional. Lo eligió Erick el 20-11-2026 entre tres
+maquetas, tras rechazar el aspecto oscuro anterior. El diseño, con sus colores
+y tamaños, está en `docs/superpowers/specs/2026-11-20-aspecto-claro-design.md`.
+Dos reglas: ningún texto por debajo de 14,5 px, y el color es solo del nivel de
+riesgo (las capas del mapa van en tinta).
 
 Cuatro cosas que no se pueden tocar sin entenderlas
 ---------------------------------------------------
