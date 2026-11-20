@@ -40,11 +40,18 @@ def cliente_ewds():
     return cdsapi.Client(url=url, key=key)
 
 
-def peticion_fwi(anyo: int, mes: int) -> dict:
+# El consolidado es el producto del cubo. El EWDS publica ademas un
+# "intermediate_dataset" para los meses que el consolidado todavia no cubre:
+# mismo indice, forzado con datos preliminares.
+TIPO_CONSOLIDADO = "consolidated_dataset"
+TIPO_INTERMEDIO = "intermediate_dataset"
+
+
+def peticion_fwi(anyo: int, mes: int, dataset_type: str = TIPO_CONSOLIDADO) -> dict:
     return {
         "product_type": "reanalysis",
         "variable": ["fire_weather_index"],
-        "dataset_type": "consolidated_dataset",
+        "dataset_type": dataset_type,
         "system_version": "4_1",
         "year": str(anyo),
         "month": f"{mes:02d}",
@@ -55,7 +62,8 @@ def peticion_fwi(anyo: int, mes: int) -> dict:
     }
 
 
-def descargar_mes(anyo: int, mes: int, destino: Path, cliente) -> Path:
+def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
+                  dataset_type: str = TIPO_CONSOLIDADO) -> Path:
     """Descarga el mes de FWI si no esta ya en disco. Devuelve su ruta.
 
     La descarga pasa por `src.ingesta.descarga.descargar_a_temporal`, igual que
@@ -69,7 +77,8 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente) -> Path:
     destino.mkdir(parents=True, exist_ok=True)
     fichero = destino / f"fwi_{anyo}{mes:02d}.nc"
     if not fichero.exists():
-        descargar_a_temporal(COLECCION_FWI, peticion_fwi(anyo, mes), fichero, cliente)
+        descargar_a_temporal(COLECCION_FWI, peticion_fwi(anyo, mes, dataset_type),
+                             fichero, cliente)
     return fichero
 
 
@@ -95,7 +104,8 @@ def _eje_temporal(ds) -> str:
 
 
 def proveer_mes(anyo: int, mes: int, estaticas, cliente=None,
-                destino=None, _fichero=None, _dias=None) -> dict:
+                destino=None, _fichero=None, _dias=None,
+                dataset_type: str = TIPO_CONSOLIDADO) -> dict:
     """El FWI del mes, sobre la rejilla del cubo.
 
     Se remalla INTERPOLANDO con respaldo por vecino, igual que ERA5-Land y por
@@ -111,7 +121,7 @@ def proveer_mes(anyo: int, mes: int, estaticas, cliente=None,
     if _fichero is None:
         from src.paths import processed_dir
         destino = Path(destino) if destino else processed_dir() / "fwi"
-        _fichero = descargar_mes(anyo, mes, destino, cliente)
+        _fichero = descargar_mes(anyo, mes, destino, cliente, dataset_type)
 
     ds = xr.open_dataset(_fichero)
     eje = _eje_temporal(ds)
