@@ -37,10 +37,23 @@ if [ "$PASO" = todo ] || [ "$PASO" = parches ]; then
   # Con --all_fires los positivos no dependen de la semilla: train/val/test
   # deben salir con 94.365 / 24.309 / 13.059 muestras o muy cerca (solo los
   # negativos pueden quedarse cortos si el rechazo agota los intentos).
+  # Si no cuadra exacto, se para aqui: o el comando no es el del conjunto
+  # entregado (reconstruido de su estado.json: 2012-01..2024-12, sin
+  # test_deployment, ratios por defecto) o algo ha fallado, y entrenar encima
+  # no tiene sentido.
+  esperado_train=94365; esperado_val=24309; esperado_test=13059
+  ok=1
   for s in train val test; do
     n=$(find "$OUT/$s" -name 'patch_*.pt' | wc -l | tr -d ' ')
-    echo "$s: $n parches"
-  done | tee -a logs/precompute_v3.log
+    e_var="esperado_$s"; e=${!e_var}
+    echo "$s: $n parches (esperados $e)" | tee -a logs/precompute_v3.log
+    [ "$n" = "$e" ] || ok=0
+  done
+  if [ "$ok" != 1 ]; then
+    echo "Los recuentos no cuadran con el conjunto entregado. Parado antes de las lineas base." \
+      | tee -a logs/precompute_v3.log
+    exit 2
+  fi
 fi
 
 if [ "$PASO" = todo ] || [ "$PASO" = lineas_base ]; then
