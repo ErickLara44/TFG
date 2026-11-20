@@ -146,7 +146,8 @@ Lo que no dice, y por qué:
 - **Es un entrenamiento cortado.** El disco externo dejó de encontrar ficheros en la
   quinta época (826 parches ilegibles, a las 00:12 del 21-11) y el guion cerró desde el
   parcial, como estaba previsto. Hubo cuatro épocas completas de 15 previstas; la
-  elegida es la tercera (AUPRC de validación 0,668, 0,683, **0,711**, 0,686). La curva
+  elegida es la tercera (AUPRC de validación 0,668, 0,683, **0,711**, 0,686). El JSON
+  de métricas dice «3 épocas completadas» porque se cerró desde el parcial de la tercera. La curva
   no estaba agotada: es una cota inferior de lo que da la red con este protocolo.
 - **Un pliegue y una semilla.** La entregada tampoco tiene más de una semilla.
 - **No hay intervalo de la diferencia.** Haría falta guardar las predicciones por
