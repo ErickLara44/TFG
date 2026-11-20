@@ -41,7 +41,8 @@ def get_ignition_model():
     if not MODEL_SAVE_PATH.exists():
         raise RuntimeError(
             f"No se encuentra el checkpoint de ignición en {MODEL_SAVE_PATH}. "
-            "Genéralo con: python -m src.train"
+            "Genéralo con: python -m src.train, o apunta la variable de entorno "
+            "IGNITION_MODEL_PATH al fichero si está en otro sitio."
         )
 
     from src.models.ignition import RobustFireIgnitionModel
@@ -102,6 +103,37 @@ def nivel_de_riesgo(prob: float, meta: dict) -> str:
     return "Extremo"
 
 
+def cortes_de(meta: dict) -> dict:
+    """Donde empieza cada nivel, en probabilidad. Salen del checkpoint.
+
+    Es lo que la interfaz dibuja: `lib/riesgo.ts` no tiene numeros propios.
+    El 16-11-2026 una consulta real dio 0,67; esta API dijo "Moderado" y el
+    frontend, con sus 0,25 / 0,50 / 0,75 escritos a mano, habria pintado
+    "alto". Dos opiniones sobre donde empieza un nivel son una de mas.
+
+    Sin los dos cuantiles no hay escala que servir, y con cortes que no
+    crecen la escala saldria con una banda de ancho negativo: en los dos
+    casos se para, en vez de dibujar algo que parece una escala.
+    """
+    cuantiles = meta.get("cuantiles") or {}
+    faltan = [k for k in ("q90", "q99") if cuantiles.get(k) is None]
+    if faltan:
+        raise RuntimeError(
+            f"El checkpoint no trae los cuantiles {faltan} de validación, y sin "
+            "ellos no se sabe dónde empiezan «alto» y «extremo». Vuelve a "
+            "guardarlo con src/train.py, que los calcula."
+        )
+    cortes = {"moderado": float(meta["umbral"]),
+              "alto": float(cuantiles["q90"]),
+              "extremo": float(cuantiles["q99"])}
+    if not (0.0 < cortes["moderado"] < cortes["alto"] < cortes["extremo"] < 1.0):
+        raise RuntimeError(
+            f"Los cortes del checkpoint no crecen entre 0 y 1: {cortes}. La "
+            "escala de riesgo no se puede dibujar con ellos."
+        )
+    return cortes
+
+
 async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     """Ejecuta el modelo de ignición sobre el tensor del fetcher."""
     if "error" in features:
@@ -116,9 +148,11 @@ async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     prob = float(torch.sigmoid(torch.tensor(logit)).item())
 
     return {
-        "probability": prob,
-        "risk_level": nivel_de_riesgo(prob, _ignition_meta),
-        "umbral": float(_ignition_meta["umbral"]),
+        "probabilidad": prob,
+        # En minuscula: es el nombre que la interfaz usa tal cual, como
+        # rotulo y como nombre del color (`--bajo`, `--moderado`...).
+        "nivel": nivel_de_riesgo(prob, _ignition_meta).lower(),
+        "cortes": cortes_de(_ignition_meta),
     }
 
 def get_spread_model():

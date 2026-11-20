@@ -89,3 +89,53 @@ def test_por_debajo_del_umbral_nunca_es_alto():
     """Con las bandas fijas, una probabilidad de 0,20 sobre un umbral de 0,0987
     se reportaba como "Low" pese a estar por ENCIMA del punto de operacion."""
     assert inf.nivel_de_riesgo(0.20, META) != "Bajo"
+
+
+# --- M4: los cortes viajan en la respuesta ---
+
+# Los del checkpoint servido, models/ignition_convlstm_v2.pth.
+META_SERVIDO = {"umbral": 0.3247738182544708,
+                "cuantiles": {"q90": 0.9238260984420776, "q99": 0.9894728064537048}}
+
+
+def test_los_cortes_salen_del_checkpoint():
+    assert inf.cortes_de(META_SERVIDO) == {
+        "moderado": 0.3247738182544708,
+        "alto": 0.9238260984420776,
+        "extremo": 0.9894728064537048,
+    }
+
+
+def test_con_los_cortes_del_checkpoint_servido_un_0_67_es_moderado():
+    """La consulta real del 16-11-2026: la API decia "Moderado" y el frontend,
+    con sus 0,25 / 0,50 / 0,75, habria pintado "alto"."""
+    assert inf.nivel_de_riesgo(0.67, META_SERVIDO) == "Moderado"
+
+
+@pytest.mark.parametrize("cuantiles", [{}, {"q90": 0.9}, {"q90": None, "q99": 0.99}])
+def test_sin_cuantiles_no_hay_escala_que_servir(cuantiles):
+    with pytest.raises(RuntimeError, match="cuantiles"):
+        inf.cortes_de({"umbral": 0.3, "cuantiles": cuantiles})
+
+
+def test_unos_cortes_que_no_crecen_se_rechazan():
+    """Con q90 por debajo del umbral la escala tendria una banda de ancho
+    negativo. Mejor un error que una escala que parece una escala."""
+    with pytest.raises(RuntimeError, match="no crecen"):
+        inf.cortes_de({"umbral": 0.5, "cuantiles": {"q90": 0.4, "q99": 0.9}})
+
+
+def test_la_prediccion_lleva_probabilidad_nivel_y_cortes(checkpoint):
+    import asyncio
+
+    import numpy as np
+
+    tensor = np.zeros((1, 3, N_IGNITION_CHANNELS, 64, 64), dtype=np.float32)
+    salida = asyncio.run(inf.predict_ignition(tensor, {}))
+
+    assert set(salida) == {"probabilidad", "nivel", "cortes"}
+    assert 0.0 <= salida["probabilidad"] <= 1.0
+    assert salida["nivel"] in ("bajo", "moderado", "alto", "extremo")
+    assert salida["cortes"] == {"moderado": 0.10, "alto": 0.30, "extremo": 0.70}
+    # El nivel y los cortes no pueden contar cosas distintas.
+    assert salida["nivel"] == inf.nivel_de_riesgo(salida["probabilidad"], META).lower()
