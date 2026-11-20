@@ -499,6 +499,18 @@ El entrenamiento emplea el optimizador \textbf{AdamW}, cuya principal diferencia
 
 La selección del modelo entregado se realiza por \textbf{AUPRC sobre validación}, y no por $F_1$ con umbral reajustado en cada época. El motivo es que el AUPRC no depende de la elección de umbral, de modo que la comparación entre épocas mide capacidad de ordenamiento y no el acierto al recolocar el punto de corte.
 
+\subsubsection*{Dos ablaciones de la arquitectura}
+\label{subsec:ablaciones_arquitectura}
+
+Para aislar qué aporta cada componente de la ConvLSTM se entrenan dos variantes con el mismo protocolo: mismas variables, mismo conjunto de entrenamiento, misma función de pérdida y misma selección en validación.
+
+\begin{itemize}
+    \item La \textbf{CNN} (\texttt{IgnitionCNN}) sustituye las celdas ConvLSTM por bloques convolucionales y procesa solo el parche del último día. Conserva el contexto espacial y elimina la recurrencia. Desde la atención espacial en adelante es idéntica a la ConvLSTM; no tiene atención temporal porque no hay eje temporal.
+    \item La \textbf{LSTM} (\texttt{IgnitionLSTM}) equivale a una ConvLSTM con núcleo $1 \times 1$: recibe la serie del píxel central a lo largo de los tres días y la procesa con dos capas LSTM, seguidas de la atención temporal, el extractor y la cabeza de la ConvLSTM. Conserva la recurrencia y elimina el contexto espacial.
+\end{itemize}
+
+Con las tres arquitecturas, la comparación separa los dos ingredientes de la ConvLSTM: la diferencia con la CNN mide la recurrencia, y la diferencia con la LSTM, el contexto espacial. En propagación se construyen las dos variantes análogas, \texttt{SpreadCNN} y \texttt{SpreadLSTM}; esta última es estrictamente por píxel y añade a cada píxel los rasgos de geometría del frente del último día.
+
 \subsection{Líneas base}
 
 Ninguna mejora se considera atribuible al modelo hasta que supera un conjunto de

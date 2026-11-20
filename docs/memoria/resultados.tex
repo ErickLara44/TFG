@@ -84,9 +84,11 @@ El modelo entregado es, por tanto, el de la primera época. Su huella SHA-256 es
 
 La evaluación se realiza sobre un conjunto de prueba de \textbf{13\,059 instancias}, de las cuales \textbf{4\,353 son positivas}, lo que arroja una prevalencia de $0{,}3333$.
 
-La Tabla~\ref{tab:ignicion_lb} no compara el modelo con dos líneas base, sino con \textbf{seis}, ordenadas por AUPRC creciente. La razón de presentarlas así —y no destacando la fila del modelo propuesto— es que el resultado no es el que se esperaba, y ordenar la tabla por mérito es la única forma de exponerlo sin disimulo.
+La Tabla~\ref{tab:ignicion_lb} no compara el modelo con dos líneas base, sino con \textbf{seis}, y añade dos ablaciones de la propia arquitectura: una \textbf{CNN}, que conserva el contexto espacial y elimina la recurrencia, y una \textbf{LSTM}, que conserva la recurrencia y elimina el contexto espacial (Sección~\ref{subsec:ablaciones_arquitectura}). Las filas van ordenadas por AUPRC creciente. La razón de presentarlas así —y no destacando la fila del modelo propuesto— es que el resultado no es el que se esperaba, y ordenar la tabla por mérito es la única forma de exponerlo sin disimulo.
 
-Las cuatro líneas base nuevas se añadieron después de comprobar que la comparación original era desigual: la primera versión de este trabajo contrastaba la ConvLSTM contra un modelo tabular entrenado sobre un conjunto distinto, con negativos muestreados al azar y sin el filtro de condiciones físicas. Al rehacerla sobre \emph{los mismos parches, los mismos negativos y el mismo protocolo de umbral}, las cifras cambiaron de signo. Todas las filas de la tabla comparten conjunto de entrenamiento, conjunto de prueba y criterio de selección de umbral; la columna «Vars.» indica cuántas variables ve cada modelo.
+Las cuatro líneas base nuevas se añadieron después de comprobar que la comparación original era desigual: la primera versión de este trabajo contrastaba la ConvLSTM contra un modelo tabular entrenado sobre un conjunto distinto, con negativos muestreados al azar y sin el filtro de condiciones físicas. Al rehacerla sobre \emph{los mismos parches, los mismos negativos y el mismo protocolo de umbral}, las cifras cambiaron de signo. Todas las filas de la tabla comparten el conjunto de entrenamiento completo (94\,365 parches), el conjunto de prueba y el criterio de selección de umbral; la columna «Vars.» indica cuántas variables ve cada modelo.
+
+Una versión anterior de esta tabla ajustaba los modelos tabulares con una submuestra de 20\,000 parches, mientras que las redes usaban los 94\,365. Con el conjunto completo, todos los modelos de árboles mejoran entre $0{,}05$ y $0{,}09$ de AUPRC; la logística no cambia ($0{,}6188$ frente a $0{,}6169$). La corrección no altera la conclusión: la refuerza.
 
 \begin{table}[tb]
     \centering
@@ -96,39 +98,43 @@ Las cuatro líneas base nuevas se añadieron después de comprobar que la compar
     & \textbf{Vars.} & \textbf{AUPRC} & \textbf{AUROC} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} & \textbf{FPR} \\
     \hline
     Umbral sobre FWI              & ---  & 0,3788 & 0,5369 & 0,3355 & \textbf{0,9899} & 0,5012 & 0,9801 \\
-    Logística de píxel central    & 37   & 0,6188 & 0,7523 & 0,4560 & 0,8263 & 0,5877 & 0,4929 \\
+    Logística de píxel central    & 37   & 0,6169 & 0,7514 & 0,4630 & 0,8098 & 0,5891 & 0,4697 \\
+    \textit{LSTM por píxel}$^{\dagger}$ & ---  & \textit{0,7189} & \textit{0,8008} & \textit{0,5847} & \textit{0,6827} & \textit{0,6236} & \textit{0,2547} \\
+    \textit{CNN}                  & ---  & \textit{0,7322} & \textit{0,7892} & \textit{0,6651} & \textit{0,5955} & \textit{0,6284} & \textit{0,1499} \\
     \textbf{ConvLSTM}             & ---  & \textit{0,7438} & \textit{0,8184} & \textit{0,6055} & \textit{0,6883} & \textit{0,6442} & \textit{0,2242} \\
-    Random Forest, píxel central  & 37   & 0,7781 & 0,8559 & 0,6278 & 0,7712 & 0,6922 & 0,2286 \\
-    XGBoost, tres instantes       & 111  & 0,7801 & 0,8478 & 0,6310 & 0,7480 & 0,6845 & 0,2187 \\
-    XGBoost, píxel central        & 37   & 0,8021 & 0,8643 & 0,6212 & 0,7953 & 0,6976 & 0,2425 \\
-    \textbf{XGBoost, parche}      & 444  & \textbf{0,8512} & \textbf{0,8941} & \textbf{0,7596} & 0,7556 & \textbf{0,7576} & \textbf{0,1196} \\
+    XGBoost, tres instantes       & 111  & 0,8441 & 0,8914 & 0,7091 & 0,7735 & 0,7399 & 0,1586 \\
+    XGBoost, píxel central        & 37   & 0,8642 & 0,9077 & 0,7166 & 0,8038 & 0,7577 & 0,1590 \\
+    Random Forest, píxel central  & 37   & 0,8694 & 0,9174 & 0,7391 & 0,8247 & 0,7796 & 0,1455 \\
+    \textbf{XGBoost, parche}      & 444  & \textbf{0,9041} & \textbf{0,9307} & \textbf{0,8494} & 0,7774 & \textbf{0,8118} & \textbf{0,0689} \\
     \hline
     \end{tabular}
-    \caption{Resultados de ignición en el conjunto de prueba (prevalencia $0{,}3333$), ordenados por AUPRC creciente. En negrita, el mejor valor de cada columna; en cursiva, el modelo propuesto en este trabajo. El umbral de cada fila se selecciona en validación y se aplica sin modificar en prueba. «Vars.» es el número de variables de entrada: 37 corresponde al píxel central en un único instante, 111 a los tres instantes, y 444 añade media, máximo y desviación típica sobre el parche. Nótese que la columna de variables \emph{no} crece con el AUPRC: la vista de 111 variables queda por debajo de la de 37, lo que se comenta más abajo.}
+    \caption{Resultados de ignición en el conjunto de prueba (prevalencia $0{,}3333$), ordenados por AUPRC creciente. En negrita, el mejor valor de cada columna; en cursiva, las tres arquitecturas neuronales. Todas las filas se ajustan con el conjunto de entrenamiento completo (94\,365 parches). El umbral de cada fila se selecciona en validación y se aplica sin modificar en prueba. «Vars.» es el número de variables de entrada: 37 corresponde al píxel central en un único instante, 111 a los tres instantes, y 444 añade media, máximo y desviación típica sobre el parche. Nótese que la columna de variables \emph{no} crece con el AUPRC: la vista de 111 variables queda por debajo de la de 37, lo que se comenta más abajo. $^{\dagger}$~Media de tres semillas; la desviación típica de su AUPRC es $0{,}026$. La CNN y la ConvLSTM, una semilla cada una.}
     \label{tab:ignicion_lb}
 \end{table}
 
-El resultado se enuncia sin rodeos: \textbf{los cuatro modelos tabulares superan a la ConvLSTM}. El más desfavorable para la arquitectura propuesta no es el de 444 variables, sino el de 37: XGBoost sobre el píxel central, que observa exactamente los mismos valores que la regresión logística —un solo píxel, un solo día, sin estructura espacial ni temporal alguna— obtiene $0{,}8021$ frente a $0{,}7438$.
+El resultado se enuncia sin rodeos: \textbf{los cuatro modelos de árboles superan a las tres arquitecturas neuronales}, por entre $0{,}10$ y $0{,}16$ de AUPRC. El más desfavorable para la arquitectura propuesta no es el de 444 variables, sino el de 37: XGBoost sobre el píxel central, que observa exactamente los mismos valores que la regresión logística —un solo píxel, un solo día, sin estructura espacial ni temporal alguna— obtiene $0{,}8642$ frente a $0{,}7438$.
 
-No puede alegarse desventaja de datos. La ConvLSTM se entrenó con los \textbf{94\,365 parches} del conjunto de entrenamiento durante seis épocas; los modelos tabulares se ajustaron sobre \textbf{20\,000}, una sola vez. La red vio $4{,}7$ veces más datos y perdió.
+Las tres redes, en cambio, \textbf{no se distinguen entre sí}. Entre la LSTM ($0{,}7189$) y la ConvLSTM ($0{,}7438$) median $0{,}025$, del orden de la variación entre semillas de la propia LSTM ($\sigma = 0{,}026$). Con una sola semilla para la CNN y la ConvLSTM no puede afirmarse que el contexto espacial, la recurrencia o su combinación aporten nada en esta tarea.
+
+No puede alegarse desventaja de datos ni de entrenamiento. Todos los modelos ven los mismos 94\,365 parches de entrenamiento; las redes, además, durante varias épocas y con selección en validación.
 
 
-La Figura~\ref{fig:auprc_ignicion} presenta los siete modelos en seis métricas a la vez. Lo que conviene mirar es que el orden apenas cambia de una métrica a otra: la ConvLSTM no queda por detrás por efecto de una métrica concreta, sino de forma consistente.
+La Figura~\ref{fig:auprc_ignicion} presenta los nueve modelos en seis métricas a la vez. Lo que conviene mirar es que el orden apenas cambia de una métrica a otra: las redes no quedan por detrás por efecto de una métrica concreta, sino de forma consistente.
 
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.95\textwidth]{figuras/a2_auprc_ignicion.pdf}
-    \caption{Ignición: los siete modelos comparados en seis métricas sobre el conjunto de prueba, ordenados por AUPRC creciente. En azul, el modelo propuesto; en negrita, el mejor valor de cada métrica. La figura hace visible de un vistazo lo que la Tabla~\ref{tab:ignicion_lb} enumera: la ConvLSTM no encabeza ninguna de las seis métricas, y XGBoost sobre el parche la supera simultáneamente en precisión, sensibilidad y tasa de falsos positivos, de modo que no cabe interpretar la diferencia como un intercambio entre errores. En el panel de AUPRC, la línea vertical marca la prevalencia del conjunto, que es el valor esperado de un clasificador aleatorio. La sensibilidad de $0{,}990$ del umbral sobre FWI no debe leerse como una virtud: va acompañada de una tasa de falsos positivos de $0{,}980$.}
+    \caption{Ignición: los nueve modelos comparados en seis métricas sobre el conjunto de prueba, ordenados por AUPRC creciente. En azul, las tres arquitecturas neuronales; en negrita, el mejor valor de cada métrica. La figura hace visible de un vistazo lo que la Tabla~\ref{tab:ignicion_lb} enumera: ninguna red encabeza ninguna de las seis métricas, y XGBoost sobre el parche supera a la ConvLSTM simultáneamente en precisión, sensibilidad y tasa de falsos positivos, de modo que no cabe interpretar la diferencia como un intercambio entre errores. En el panel de AUPRC, la línea vertical marca la prevalencia del conjunto, que es el valor esperado de un clasificador aleatorio. La sensibilidad de $0{,}990$ del umbral sobre FWI no debe leerse como una virtud: va acompañada de una tasa de falsos positivos de $0{,}980$.}
     \label{fig:auprc_ignicion}
 \end{figure}
 
-La escalera de modelos tabulares aporta además un hallazgo que no se buscaba, y que conviene señalar porque contradice la intuición que motivó la arquitectura. \textbf{La progresión no es monótona.} Pasar del píxel central ($0{,}8021$) a los tres instantes ($0{,}7801$) \emph{empeora} el modelo, mientras que pasar a los estadísticos espaciales del parche ($0{,}8512$) lo mejora en $+0{,}049$. Los tres instantes temporales están fuertemente correlacionados entre sí: triplicar el número de variables sin añadir información independiente degrada el ajuste. Dicho de otro modo, y sobre esta tarea: \textbf{el contexto espacial aporta; el contexto temporal a tres días, no.} Es una observación que cuestiona directamente la elección de una arquitectura recurrente para la ignición.
+La escalera de modelos tabulares aporta además un hallazgo que no se buscaba, y que conviene señalar porque contradice la intuición que motivó la arquitectura. \textbf{La progresión no es monótona.} Pasar del píxel central ($0{,}8642$) a los tres instantes ($0{,}8441$) \emph{empeora} el modelo, mientras que pasar a los estadísticos espaciales del parche ($0{,}9041$) lo mejora en $+0{,}040$. Los tres instantes temporales están fuertemente correlacionados entre sí: triplicar el número de variables sin añadir información independiente degrada el ajuste. Dicho de otro modo, y sobre esta tarea: \textbf{el contexto espacial aporta; el contexto temporal a tres días, no.} Es una observación que cuestiona directamente la elección de una arquitectura recurrente para la ignición.
 
-Una segunda lectura, sobre la logística. Con las variables normalizadas, su ajuste converge en 63 iteraciones y alcanza $0{,}6188$, apenas $+0{,}006$ sobre el valor que se obtenía sin normalizar. La corrección era necesaria por rigor —un ajuste no convergido deja la métrica como cota inferior y no como medida— pero su efecto es despreciable. Lo que separa a la logística de los árboles no es la normalización: es que los árboles capturan interacciones no lineales entre las mismas 37 variables que la logística solo puede combinar linealmente.
+Una segunda lectura, sobre la logística. Con las variables normalizadas, su ajuste converge y alcanza $0{,}6169$, prácticamente lo mismo que sin normalizar o con una submuestra de 20\,000 parches. La corrección era necesaria por rigor —un ajuste no convergido deja la métrica como cota inferior y no como medida— pero su efecto es despreciable. Lo que separa a la logística de los árboles no es la normalización: es que los árboles capturan interacciones no lineales entre las mismas 37 variables que la logística solo puede combinar linealmente.
 
 La línea base sobre FWI merece una lectura detenida, porque sus cifras son engañosas si se leen aisladas. Su recall de $0{,}9899$ parece excelente, pero va acompañado de una tasa de falsos positivos de $0{,}9801$: al umbral seleccionado, el índice marca como positivo casi todo. Su AUROC de $0{,}5369$ lo confirma — es prácticamente indistinguible del azar como discriminador. Los recuentos absolutos lo hacen evidente: 4\,309 verdaderos positivos a costa de 8\,533 falsos positivos, frente a únicamente 173 verdaderos negativos.
 
-Las matrices de confusión de los siete modelos aparecen en la Tabla~\ref{tab:confusion}, y permiten leer en recuentos absolutos lo que las tasas expresan en proporciones.
+Las matrices de confusión de los nueve modelos aparecen en la Tabla~\ref{tab:confusion}, y permiten leer en recuentos absolutos lo que las tasas expresan en proporciones.
 
 \begin{table}[tb]
     \centering
@@ -137,15 +143,17 @@ Las matrices de confusión de los siete modelos aparecen en la Tabla~\ref{tab:co
     & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{VN} \\
     \hline
     Umbral sobre FWI               & 4\,309 & 8\,533 & 44 & 173 \\
-    Logística de píxel central     & 3\,597 & 4\,291 & 756 & 4\,415 \\
+    Logística de píxel central     & 3\,525 & 4\,089 & 828 & 4\,617 \\
+    LSTM por píxel$^{\dagger}$     & 2\,972 & 2\,217 & 1\,381 & 6\,489 \\
+    CNN                            & 2\,592 & 1\,305 & 1\,761 & 7\,401 \\
     \textbf{ConvLSTM}              & 2\,996 & 1\,952 & 1\,357 & 6\,754 \\
-    Random Forest, píxel central   & 3\,357 & 1\,990 & 996 & 6\,716 \\
-    XGBoost, tres instantes        & 3\,256 & 1\,904 & 1\,097 & 6\,802 \\
-    XGBoost, píxel central         & 3\,462 & 2\,111 & 891 & 6\,595 \\
-    \textbf{XGBoost, parche}       & 3\,289 & 1\,041 & 1\,064 & 7\,665 \\
+    XGBoost, tres instantes        & 3\,367 & 1\,381 & 986 & 7\,325 \\
+    XGBoost, píxel central         & 3\,499 & 1\,384 & 854 & 7\,322 \\
+    Random Forest, píxel central   & 3\,590 & 1\,267 & 763 & 7\,439 \\
+    \textbf{XGBoost, parche}       & 3\,384 & 600 & 969 & 8\,106 \\
     \hline
     \end{tabular}
-    \caption{Recuentos absolutos sobre el conjunto de prueba de ignición ($n = 13\,059$).}
+    \caption{Recuentos absolutos sobre el conjunto de prueba de ignición ($n = 13\,059$). $^{\dagger}$~Media de tres semillas, redondeada.}
     \label{tab:confusion}
 \end{table}
 
