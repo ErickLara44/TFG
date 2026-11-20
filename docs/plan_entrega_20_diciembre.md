@@ -201,3 +201,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
 - 16-11: el disco externo queda ocupado hasta la noche del 17-11 por iberfire-3e: ConvLSTM de ignición v3 y, a continuación, el híbrido XGBoost + ConvLSTM. Ninguna tarea de disco de esta sesión hasta entonces.
 - 20-11: **B8 hecha** (`49fd75c`). Con el train completo: XGBoost parche 0,904, RF 0,869, XGBoost central 0,864, XGBoost temporal 0,844 y logística 0,617. Las redes, 0,72–0,74, quedan a 0,10–0,16 de los árboles. Falta el AUPRC de val por año.
 - 20-11: **B7/Task 13 hecha.** Figura a2 con 9 modelos (`dee9be7`), figura a10 de propagación FIRMS (`6b4c9a8`) y `docs/resultados_ablaciones.md` con el texto LaTeX propuesto. La tabla y el texto de ignición de `resultados.tex` siguen con las cifras viejas hasta la Task 14/E2.
+- 20-11: **E2 en gran parte hecha**, con el visto bueno que Erick delegó en iberfire-ff ("aprueba las cosas por mí"):
+  - `resultados.tex` (`0f5dfa8`, `a786898`): ignición con nueve modelos y train completo; propagación sobre FIRMS; segunda auditoría; comparativa 0,82x / 1,48x; SHAP solo de ignición; discusión y amenazas a la validez;
+  - `desarrollo.tex` (`5e4ad95`): formulación FIRMS, Fuga 3, ablaciones y variables;
+  - anexo de propagación (`8a037e9`).
+  Pendiente de E2: el mapa y la tabla por latitud con el XGBoost del train completo. Pendiente aparte: el pie de la matriz de correlación (cambios sin commitear ajenos) menciona aún los cinco sectores de orientación ajenos al arco SE-SO.
