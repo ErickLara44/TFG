@@ -17,9 +17,13 @@ misma distancia de 1, que es lo que un cociente significa. En lineal, perder a
 la mitad pareceria un error pequenyo y ganar el doble uno enorme.
 
 El panel inferior existe para desactivar una lectura equivocada del superior:
-que propagacion sea "la tarea facil". En AUPRC normalizado por prevalencia las
-dos quedan practicamente empatadas. Lo que cambia entre ellas no es la
-dificultad, es que clase de modelo la resuelve.
+que propagacion sea "la tarea facil". Con la etiqueta vieja (borde de
+rasterizacion de EFFIS) las dos quedaban empatadas en AUPRC normalizado. Con el
+estado en t0 de FIRMS (20-11-2026) la propagacion es claramente MAS dificil
+(0,29 frente a 0,62), y aun asi es la tarea en la que gana la red.
+
+Fuentes desde el 20-11-2026: lineas base de ignicion con el train completo, y
+propagacion FIRMS con la media de cuatro semillas de la ConvLSTM.
 """
 import sys
 from pathlib import Path
@@ -30,10 +34,10 @@ from _estilo import (ANCHO, MUTED, OUTPUTS, SERIE, SUPERFICIE, TINTA, TINTA_2,
                      aplicar_estilo, coma, guardar, leer, rejilla)
 import matplotlib.pyplot as plt
 
-IG_LB = OUTPUTS / "baselines_ignicion.json"
+IG_LB = OUTPUTS / "baselines_ignicion_completo.json"
 IG_MOD = OUTPUTS / "test_results_v2.json"
-SP_LB = OUTPUTS / "baselines_spread.json"
-SP_MOD = OUTPUTS / "resultados_spread_v2.json"
+SP_LB = OUTPUTS / "baselines_spread_firms.json"
+SP_MOD = OUTPUTS / "ablaciones_propagacion_firms.json"
 
 
 def mejor_rival_ignicion():
@@ -68,9 +72,9 @@ def main() -> None:
     k_ig, riv_ig = mejor_rival_ignicion()
     k_sp, riv_sp = mejor_rival_propagacion()
     conv_ig = leer(IG_MOD, "auprc")
-    conv_sp = leer(SP_MOD, "auprc")
+    conv_sp = leer(SP_MOD, "convlstm", "auprc", "media")
     prev_ig = leer(IG_MOD, "prevalencia_del_conjunto")
-    prev_sp = leer(SP_MOD, "prevalencia")
+    prev_sp = leer(SP_LB, "prevalencia", "test")
 
     norm = lambda a, p: (a - p) / (1 - p)
     tareas = [
@@ -111,15 +115,15 @@ def main() -> None:
                 color=MUTED, ha="left", va="center", annotation_clip=False)
 
     ax.set_xscale("log")
-    ax.set_xlim(0.55, 5.2)
+    ax.set_xlim(0.55, 2.6)
     ax.set_ylim(2.05, -0.95)
     ax.set_yticks(range(2))
     ax.set_yticklabels([t[0] for t in tareas], fontsize=10)
     from matplotlib.ticker import NullFormatter, NullLocator
     ax.xaxis.set_minor_locator(NullLocator())
     ax.xaxis.set_minor_formatter(NullFormatter())
-    ax.set_xticks([0.6, 1, 2, 3, 5])
-    ax.set_xticklabels(["0,6×", "1×", "2×", "3×", "5×"], fontsize=8)
+    ax.set_xticks([0.6, 0.8, 1, 1.5, 2])
+    ax.set_xticklabels(["0,6×", "0,8×", "1×", "1,5×", "2×"], fontsize=8)
     ax.tick_params(axis="y", length=0)
     rejilla(ax, "x")
     ax.set_xlabel("AUPRC de la ConvLSTM ÷ AUPRC del mejor rival no profundo "
@@ -141,7 +145,7 @@ def main() -> None:
     ax2.tick_params(axis="y", length=0)
     rejilla(ax2, "x")
     ax2.set_xlabel("AUPRC normalizado, $(\\mathrm{AUPRC}-\\pi)/(1-\\pi)$: "
-                   "las dos tareas son de dificultad parecida", fontsize=8)
+                   "la propagación es la tarea más difícil", fontsize=8)
 
     fig.suptitle("El modelo profundo pierde donde el problema no es espacial\n"
                  "y gana donde sí lo es",
@@ -149,7 +153,7 @@ def main() -> None:
                  linespacing=1.4)
     fig.text(0.012, 1.005,
              "Mismo conjunto de prueba, mismo entrenamiento y mismo protocolo "
-             "de umbral dentro de cada tarea.",
+             "de umbral dentro de cada tarea. Propagación: media de 4 semillas.",
              fontsize=7.6, color=MUTED, ha="left", va="top")
 
     guardar(fig, "a9_comparativa_tareas",
