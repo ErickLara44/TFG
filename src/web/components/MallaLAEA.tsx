@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
-import { ORIGEN_X, ORIGEN_Y, RES, a4326, aLAEA, pasoParaZoom } from "@/lib/laea";
+import { ORIGEN_X, ORIGEN_Y, a4326, aLAEA, pasoParaZoom } from "@/lib/laea";
 
 /** Cuántos vértices se muestrean por línea. */
 const MUESTRAS = 4;
