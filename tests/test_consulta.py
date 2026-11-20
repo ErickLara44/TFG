@@ -212,3 +212,37 @@ def test_el_endpoint_devuelve_lo_que_devuelve_la_consulta(api, monkeypatch):
     assert respuesta.status_code == 200
     assert respuesta.json()["fecha_objetivo"] == "2020-06-16"
     assert respuesta.json()["ultimo_dia_ventana"] == "2020-06-15"
+
+
+# --- Un fallo imprevisto no es un 500 ---
+
+def test_un_fallo_imprevisto_es_un_aviso_y_no_un_500(api, monkeypatch, caplog, capsys):
+    """Un `KeyError` que nadie esperaba salia como 500. Starlette lo emite sin
+    cabeceras CORS, el navegador lo ve como fallo de red y la web dice «la API
+    no responde» con la API viva. El texto de la excepcion no sale: ni en la
+    respuesta ni en el registro, que es donde podria llevar un secreto."""
+    import logging
+
+    from fastapi.testclient import TestClient
+
+    from src.api import main
+
+    secreto = "TEXTO-INTERNO-DE-PRUEBA-9876"
+
+    async def revienta(tensor, meta):
+        raise KeyError(secreto)
+
+    monkeypatch.setattr(inf, "predict_ignition", revienta)
+    with caplog.at_level(logging.ERROR):
+        respuesta = TestClient(main.app).post(
+            "/predict/ignition", json={"lat": LAT, "lon": LON, "date": "2020-06-16"})
+    salida = capsys.readouterr()
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"error": main.FALLO_IMPREVISTO}
+    assert secreto not in respuesta.text
+    # La traza queda registrada, sin el mensaje.
+    assert "KeyError" in caplog.text
+    assert "revienta" in caplog.text
+    assert secreto not in caplog.text
+    assert secreto not in salida.out + salida.err

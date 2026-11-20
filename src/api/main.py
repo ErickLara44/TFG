@@ -1,3 +1,6 @@
+import logging
+import traceback
+
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +25,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_registro = logging.getLogger("iberfire.api")
+
+# Lo que ve el usuario ante un fallo que nadie esperaba. Sin el texto de la
+# excepcion: puede llevar cualquier cosa, incluida la URL de FIRMS con su clave.
+FALLO_IMPREVISTO = (
+    "La API ha tenido un fallo imprevisto con esta consulta (queda anotado en "
+    "su consola). Repite la consulta; si sigue fallando, mira ese registro."
+)
+
+
+def _registrar_imprevisto(endpoint: str, exc: Exception) -> None:
+    """Anota el tipo de la excepcion y los marcos de la traza, SIN su mensaje.
+
+    El mensaje de una excepcion de red lleva la URL de la peticion, y la de
+    FIRMS lleva FIRMS_MAP_KEY. Los marcos solo traen fichero, linea, funcion y
+    el texto de esa linea de codigo: ningun valor.
+    """
+    marcos = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
+    _registro.error("Fallo imprevisto en %s: %s (mensaje omitido)\n%s",
+                    endpoint, type(exc).__name__, marcos)
+
+
 class IgnitionRequest(BaseModel):
     lat: float
     lon: float
@@ -40,7 +65,13 @@ def read_root():
 async def ignition(req: IgnitionRequest):
     """`date` es el dia PARA EL QUE se predice. Ver src/api/consulta.py."""
     print(f"\n[API REQUEST] Modelo Ignición -> Fecha: {req.date} | Lat: {req.lat:.4f} | Lon: {req.lon:.4f}")
-    respuesta = await consulta.responder_ignicion(req.lat, req.lon, req.date)
+    try:
+        respuesta = await consulta.responder_ignicion(req.lat, req.lon, req.date)
+    except Exception as exc:  # noqa: BLE001 -- la frontera: un 500 llega sin CORS
+        # Starlette emite el 500 sin cabeceras CORS: el navegador lo ve como
+        # un fallo de red y la web diria que la API no responde.
+        _registrar_imprevisto("/predict/ignition", exc)
+        return {"error": FALLO_IMPREVISTO}
     if "error" in respuesta:
         print(f"[API RESPONSE] aviso: {respuesta['error']}")
     else:
@@ -109,6 +140,9 @@ async def fires_active():
         # peticion, y la URL lleva FIRMS_MAP_KEY.
         print(f"[API ERROR] FIRMS no respondio: {type(exc).__name__}")
         return {"error": "El servicio de detecciones (NASA FIRMS) no está disponible ahora mismo."}
+    except Exception as exc:  # noqa: BLE001 -- la frontera: un 500 llega sin CORS
+        _registrar_imprevisto("/fires/active", exc)
+        return {"error": FALLO_IMPREVISTO}
 
     return {
         "focos": focos,

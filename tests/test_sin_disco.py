@@ -177,8 +177,16 @@ def test_una_consulta_del_cubo_sin_disco_es_un_aviso_claro(monkeypatch):
     assert "02/01/2025" in r["error"]
 
 
+# Una lectura fallida sobre un `Dataset` de netCDF4 ya abierto lanza
+# `RuntimeError('NetCDF: HDF error')`, no `OSError`: lo midio la revision final
+# del 20-11-2026 truncando un NetCDF abierto. h5netcdf y el sistema de ficheros
+# lanzan `OSError`. Los dos tienen que soltar el cubo.
+FALLOS_DE_LECTURA = [OSError, RuntimeError]
+
+
+@pytest.mark.parametrize("fallo", FALLOS_DE_LECTURA)
 def test_si_el_disco_se_va_con_el_cubo_abierto_se_dice_y_se_suelta(
-        monkeypatch, synthetic_datacube):
+        monkeypatch, synthetic_datacube, fallo):
     """El `Dataset` abierto sobrevive a la desconexion y cada lectura falla
     con un error de netCDF que no nombra el disco."""
     class CuboRoto:
@@ -189,7 +197,7 @@ def test_si_el_disco_se_va_con_el_cubo_abierto_se_dice_y_se_suelta(
         cerrado = False
 
         def __getitem__(self, nombre):
-            raise OSError("NetCDF: HDF error")
+            raise fallo("NetCDF: HDF error")
 
         def close(self):
             CuboRoto.cerrado = True
@@ -208,8 +216,9 @@ def test_si_el_disco_se_va_con_el_cubo_abierto_se_dice_y_se_suelta(
     assert getattr(df, "__datacube") is None, "y se olvida, para reabrirlo al volver el disco"
 
 
+@pytest.mark.parametrize("fallo", FALLOS_DE_LECTURA)
 def test_si_el_disco_vuelve_antes_de_la_siguiente_consulta_el_cubo_se_reabre(
-        monkeypatch, synthetic_datacube, tmp_path):
+        monkeypatch, synthetic_datacube, tmp_path, fallo):
     """El disco se va y vuelve ENTRE dos consultas: el fichero ya existe, pero
     el `Dataset` abierto sigue roto. Hay que soltarlo igualmente."""
     existente = tmp_path / "IberFire.nc"
@@ -222,7 +231,7 @@ def test_si_el_disco_vuelve_antes_de_la_siguiente_consulta_el_cubo_se_reabre(
         cerrado = False
 
         def __getitem__(self, nombre):
-            raise OSError("NetCDF: HDF error")
+            raise fallo("NetCDF: HDF error")
 
         def close(self):
             CuboRoto.cerrado = True
@@ -240,10 +249,120 @@ def test_si_el_disco_vuelve_antes_de_la_siguiente_consulta_el_cubo_se_reabre(
 
     r1 = asyncio.run(consulta.responder_ignicion(LAT, LON, "2020-06-16", hoy=hoy))
     assert set(r1) == {"error"}, "con el disco accesible, el fallo sigue siendo un aviso"
-    assert r1["error"]
+    assert r1["error"] == consulta.LECTURA_FALLIDA, "un aviso legible, no el texto de netCDF"
     assert CuboRoto.cerrado, "el cubo roto se suelta aunque el fichero exista"
     assert getattr(df, "__datacube") is None
     assert aperturas == []
 
     asyncio.run(consulta.responder_ignicion(LAT, LON, "2020-06-16", hoy=hoy))
     assert aperturas == [str(existente)], "la consulta siguiente reabre el cubo"
+
+
+# --- Con un NetCDF de verdad ---
+
+@pytest.fixture
+def checkpoint(tmp_path, monkeypatch):
+    """Checkpoint sintetico con el contrato de src/train.py, como en test_consulta."""
+    import torch
+
+    from src.api import inference as inf
+    from src.models.ignition import RobustFireIgnitionModel
+
+    modelo = RobustFireIgnitionModel(num_input_channels=F.N_IGNITION_CHANNELS,
+                                     temporal_context=3, hidden_dims=[64, 128])
+    ruta = tmp_path / "ignition_convlstm_v2.pth"
+    torch.save({
+        "model_state_dict": modelo.state_dict(),
+        "umbral": 0.10, "cuantiles": {"q90": 0.30, "q99": 0.70},
+        "n_channels": F.N_IGNITION_CHANNELS, "temporal_context": 3,
+        "hidden_dims": [64, 128],
+    }, ruta)
+    monkeypatch.setattr(inf, "MODEL_SAVE_PATH", ruta)
+    monkeypatch.setattr(inf, "_ignition_model", None)
+    monkeypatch.setattr(inf, "_ignition_meta", None)
+    return ruta
+
+
+def _escribir_cubo(ds, ruta):
+    """El cubo en disco, comprimido por bloques como IberFire.nc: los datos
+    quedan lejos de la cabecera y un fichero truncado los pierde."""
+    codificacion = {v: {"zlib": True} for v in ds.data_vars}
+    ds.to_netcdf(ruta, engine="netcdf4", encoding=codificacion)
+
+
+def test_un_cubo_real_que_falla_al_leer_se_suelta_y_la_consulta_siguiente_funciona(
+        monkeypatch, tmp_path, synthetic_datacube, checkpoint):
+    """El escenario de la revision final, con netCDF4 de verdad y no con un doble.
+
+    La API tiene el cubo abierto; el fichero queda ilegible por debajo (el
+    disco se fue y volvio). La lectura lanza `RuntimeError('NetCDF: HDF
+    error')`. Antes ese texto llegaba crudo al usuario, el cubo no se soltaba
+    y todas las consultas siguientes fallaban hasta reiniciar uvicorn.
+    """
+    from tests.ayudas_api import estaticas_de, registros_de_clima
+
+    ds = synthetic_datacube.copy(deep=True)
+    ds["is_spain"].values[:] = 1.0
+    ruta = tmp_path / "IberFire.nc"
+    _escribir_cubo(ds, ruta)
+
+    stats = tmp_path / "ignition_stats.json"
+    stats.write_text(_stats())
+    monkeypatch.setattr(df, "IGNITION_STATS_PATH", stats)
+    monkeypatch.setattr(df, "__ignition_stats_cache", None)
+    monkeypatch.setattr(df, "get_estaticas", lambda: estaticas_de(ds))
+
+    async def clima_falso(lat, lon, end_date, n_days=7):
+        return registros_de_clima(end_date, n_days)
+
+    monkeypatch.setattr(df, "fetch_climate_window", clima_falso)
+    monkeypatch.setattr(df, "DATACUBE_PATH", str(ruta))
+    monkeypatch.setattr(df, "__datacube", None)
+    hoy = datetime.date(2026, 11, 20)
+
+    # La API abre el cubo; el fichero se trunca por debajo.
+    df.get_datacube()
+    with open(ruta, "r+b") as f:
+        f.truncate(ruta.stat().st_size // 8)
+
+    r1 = asyncio.run(consulta.responder_ignicion(LAT, LON, "2020-06-16", hoy=hoy))
+    assert r1 == {"error": consulta.LECTURA_FALLIDA}
+    assert getattr(df, "__datacube") is None, "el cubo roto se suelta"
+
+    # El fichero vuelve sano. La consulta siguiente funciona sin reiniciar.
+    ruta.unlink()
+    _escribir_cubo(ds, ruta)
+    r2 = asyncio.run(consulta.responder_ignicion(LAT, LON, "2020-06-16", hoy=hoy))
+    assert "error" not in r2, r2
+    assert r2["ruta"] == "cubo"
+    assert 0.0 <= r2["probabilidad"] <= 1.0
+    df.olvidar_cubo()
+
+
+def test_un_fallo_propio_en_la_ruta_del_cubo_conserva_su_mensaje(
+        monkeypatch, tmp_path, synthetic_datacube):
+    """Faltan las estadisticas: es un `RuntimeError` del codigo de la API, con
+    su propio texto, y no un fallo de lectura. No se disfraza."""
+    from tests.ayudas_api import estaticas_de, registros_de_clima
+
+    ds = synthetic_datacube.copy(deep=True)
+    ds["is_spain"].values[:] = 1.0
+    existente = tmp_path / "IberFire.nc"
+    existente.write_bytes(b"")
+    monkeypatch.setattr(df, "DATACUBE_PATH", str(existente))
+    monkeypatch.setattr(df, "__datacube", ds)
+    monkeypatch.setattr(df, "get_estaticas", lambda: estaticas_de(ds))
+    monkeypatch.setattr(df, "IGNITION_STATS_PATH", tmp_path / "no_esta.json")
+    monkeypatch.setattr(df, "__ignition_stats_cache", None)
+
+    async def clima_falso(lat, lon, end_date, n_days=7):
+        return registros_de_clima(end_date, n_days)
+
+    monkeypatch.setattr(df, "fetch_climate_window", clima_falso)
+
+    r = asyncio.run(consulta.responder_ignicion(
+        LAT, LON, "2020-06-16", hoy=datetime.date(2026, 11, 20)))
+
+    assert set(r) == {"error"}
+    assert "estadísticas de normalización" in r["error"]
+    assert r["error"] != consulta.LECTURA_FALLIDA

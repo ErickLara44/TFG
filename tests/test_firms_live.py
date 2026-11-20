@@ -373,3 +373,33 @@ def test_un_200_que_no_es_el_csv_es_un_error_y_no_se_cachea(monkeypatch, entorno
     assert "error" in primera and "focos" not in primera
     assert CLAVE not in str(primera)
     assert len(llamadas) == 2
+
+
+# --- Un fallo imprevisto no es un 500 ---
+
+def test_un_fallo_imprevisto_es_un_aviso_y_no_lleva_la_clave(
+        monkeypatch, entorno_firms, caplog, capsys):
+    """Una excepcion que nadie esperaba, con la URL de la peticion (y en ella
+    la clave) en su mensaje. Antes salia como 500 sin cabeceras CORS. Ahora es
+    un aviso, y ni la respuesta ni el registro llevan la clave."""
+    import logging
+
+    from src.api import main
+
+    cliente, firms_live, _ = entorno_firms
+
+    def revienta(url):
+        raise TypeError(f"algo imprevisto con {url}")
+
+    _simular_firms(monkeypatch, firms_live, revienta)
+    with caplog.at_level(logging.ERROR):
+        r = cliente.get("/fires/active")
+    salida = capsys.readouterr()
+
+    assert r.status_code == 200
+    assert r.json() == {"error": main.FALLO_IMPREVISTO}
+    assert CLAVE not in r.text
+    assert "TypeError" in caplog.text, "la traza queda registrada"
+    assert "revienta" in caplog.text
+    assert CLAVE not in caplog.text
+    assert CLAVE not in salida.out + salida.err

@@ -22,6 +22,8 @@ paridad con el entrenamiento llevan fijando desde antes.
 from __future__ import annotations
 
 import datetime
+import os
+from pathlib import Path
 
 import httpx
 
@@ -39,6 +41,14 @@ LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = 35.0, 44.0, -10.0, 5.0
 SIN_METEO = (
     "El servicio meteorológico (Open-Meteo) no está disponible ahora mismo. "
     "Inténtalo de nuevo en unos minutos."
+)
+
+# El fichero del cubo esta, pero la lectura ha fallado: casi siempre, el disco
+# externo se fue y volvio con el `Dataset` abierto. netCDF4 lo dice como
+# "NetCDF: HDF error", que no nombra ni el cubo ni el disco.
+LECTURA_FALLIDA = (
+    "La lectura del datacubo ha fallado (el disco externo puede haberse "
+    "desconectado un momento). Repite la consulta: el cubo se vuelve a abrir."
 )
 
 
@@ -74,15 +84,42 @@ def validar(lat: float, lon: float, fecha: str, hoy: datetime.date) -> datetime.
     return objetivo
 
 
+_CODIGO_DE_LA_API = str(Path(__file__).resolve().parents[1]) + os.sep
+
+
+def _es_fallo_de_lectura(exc: BaseException) -> bool:
+    """¿Viene `exc` de LEER el cubo, y no del propio codigo de la API?
+
+    Un `OSError` siempre: la API no lanza ninguno a proposito. Un
+    `RuntimeError`, solo si nace fuera de `src/`: es lo que lanza netCDF4 al
+    leer un `Dataset` cuyo fichero se ha ido ("NetCDF: HDF error"). Los
+    `RuntimeError` de la API (faltan las estadisticas, no coinciden con su
+    copia...) nacen en `src/` y llevan su propio mensaje, que no se toca.
+    """
+    if isinstance(exc, df.CuboNoDisponible):
+        return False
+    if isinstance(exc, OSError):
+        return True
+    marco = exc.__traceback__
+    if marco is None:
+        return False
+    while marco.tb_next is not None:
+        marco = marco.tb_next
+    return not marco.tb_frame.f_code.co_filename.startswith(_CODIGO_DE_LA_API)
+
+
 async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
     """Situa la celda y construye el tensor: lo unico de la consulta que LEE datos.
 
     Va aparte para poder traducir un fallo de lectura. El disco externo se
     desconecta con la API en marcha, y la lectura que falla entonces sale de
-    las tripas de netCDF ("NetCDF: HDF error") sin nombrar el disco. Si la
-    fuente es el cubo y la lectura falla con OSError, el cubo abierto se suelta
-    siempre (para que la consulta siguiente lo reabra aunque el disco ya haya
-    vuelto); y si ademas el fichero ya no esta, se dice que es el disco. Cualquier otro fallo sigue su camino sin tocar.
+    las tripas de netCDF ("NetCDF: HDF error", como `RuntimeError`; como
+    `OSError` con otros motores) sin nombrar el disco. Si la fuente es el cubo
+    y la lectura falla, el cubo abierto se suelta siempre, para que la consulta
+    siguiente lo reabra aunque el disco ya haya vuelto. Si ademas el fichero ya
+    no esta, se dice que es el disco; si esta, que la lectura ha fallado y que
+    se repita. Un `RuntimeError` del propio codigo de la API sigue su camino
+    con su mensaje, igual que cualquier fallo de la ruta en vivo.
     """
     try:
         fil, col, _, _ = df.situar(fuente.rejilla, lat, lon)
@@ -94,20 +131,28 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
         return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente)
     except (OSError, RuntimeError) as exc:
         if isinstance(fuente, df.FuenteCubo):
-            if isinstance(exc, OSError):
-                # Un OSError al leer el cubo deja el `Dataset` inservible, este
-                # el fichero o no: el disco pudo irse y volver entre dos
-                # consultas. Se suelta siempre, para reabrirlo en la siguiente.
+            lectura = _es_fallo_de_lectura(exc)
+            if lectura:
+                # El `Dataset` queda inservible, este el fichero o no: el disco
+                # pudo irse y volver entre dos consultas.
                 df.olvidar_cubo()
             if not df.cubo_accesible():
                 df.olvidar_cubo()
                 raise df.CuboNoDisponible(df.mensaje_sin_cubo()) from exc
+            if lectura:
+                print(f"[API ERROR] Falló la lectura del datacubo: {exc!r}")
+                raise RuntimeError(LECTURA_FALLIDA) from exc
         raise
 
 
 async def responder_ignicion(lat: float, lon: float, fecha: str,
                              hoy: datetime.date | None = None) -> dict:
-    """La respuesta de `POST /predict/ignition`. Nunca lanza: un fallo es un aviso."""
+    """La respuesta de `POST /predict/ignition`. Un fallo previsto es un aviso.
+
+    Uno imprevisto (un `KeyError`, un `TypeError`) sale de aqui como excepcion
+    y lo recoge el endpoint de main.py, que lo anota y contesta un aviso
+    generico en vez de un 500.
+    """
     hoy = hoy or datetime.date.today()
     try:
         objetivo = validar(lat, lon, fecha, hoy)
