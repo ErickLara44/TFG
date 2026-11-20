@@ -10,7 +10,7 @@ del 20-11-2026.
 Estado de los datos el día de las capturas
 ------------------------------------------
 
-Salida literal de la lectura del recorte local (21:10 del 20-11-2026):
+Salida literal de la lectura del almacén local de datos posteriores al cubo, el «recorte» (21:10 del 20-11-2026):
 
 ```
 NDVI         3 ficheros 2024-12-29 .. 2024-12-31
@@ -27,10 +27,10 @@ Qué significa:
 - Las cinco variables de satélite (NDVI, LAI, SWI a dos profundidades y LST)
   solo tienen los tres últimos días del cubo, del 29 al 31-12-2024. El relleno
   de Copernicus (CLMS) no se ha podido lanzar porque faltan las credenciales de
-  descarga (`CDSE_USERNAME` y `CDSE_PASSWORD`); el token de cliente que hay en
+  descarga (`CDSE_USERNAME` y `CDSE_PASSWORD`, de CDSE, el Copernicus Data Space Ecosystem); el token de cliente que hay en
   `.env` sirve para consultar el catálogo, pero el servicio de descarga lo
   rechaza con `401 DAT-ZIP-609`.
-- El FWI de CEMS se está descargando mes a mes, y la descarga sigue en marcha.
+- El FWI (índice meteorológico de riesgo de incendio) de CEMS, el servicio de emergencias de Copernicus, se está descargando mes a mes, y la descarga sigue en marcha.
   Cuando se miró llegaba hasta el 28-02-2025 (los tres días del cubo más enero y
   febrero de 2025). Esa fecha avanzará mientras siga la descarga; hay que
   repetir la lectura el día de las capturas definitivas.
@@ -41,34 +41,47 @@ El límite de fondo
 Mientras el relleno de satélite no se haga, para cualquier fecha de 2025-2026 el
 modelo recibe NDVI, LAI, humedad del suelo (SWI) y temperatura de superficie
 (LST) del 31 de diciembre de 2024, es decir, de pleno invierno. Una consulta de
-verano entró al modelo con una LST de 4,6 °C y un FWI de 4,2 (el FWI de
-entonces era también el del 31-12-2024). Por eso, lejos de esa fecha, la cifra
-de la ruta en vivo no es fiable. La interfaz no lo esconde: cada lectura enseña
-su fuente, la fecha del dato usado y su antigüedad, y la resalta a partir de
-diez días (en las capturas, «IberFire, último día · 31/12/2024 · 688 días
-antes»). Cuando el relleno se haga, la ruta en vivo usará los datos nuevos sin
-cambios de código, pero conservará las diferencias de la tabla siguiente.
+verano entró al modelo con una LST de 4,6 °C y un FWI de 4,2; el FWI era
+entonces el del 31-12-2024 porque aún no se había bajado ningún mes posterior.
+Hoy el FWI llega hasta la fecha de la tabla de arriba y la descarga sigue, de
+modo que una consulta de un mes ya bajado usa el FWI de ese mes y no el de
+diciembre; las cuatro variables de satélite siguen siendo las de diciembre de
+2024. Por eso, lejos de esa fecha, la cifra de la ruta en vivo no es fiable. La
+interfaz no lo esconde: cada lectura enseña su fuente, la fecha del dato usado y
+su antigüedad, y la resalta a partir de diez días (`UMBRAL_ANTIGUEDAD_DIAS = 10`
+en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día ·
+31/12/2024 · 688 días antes»).
+
+El relleno no resuelve del todo el problema. El catálogo de Copernicus, medido
+el 16-11-2026, llega solo hasta el 01-09-2026 para NDVI y LAI, el 16-09-2026
+para SWI y el 21-09-2026 para LST, y lleva parado desde entonces: son las
+mismas fechas que ya tenía el 28-09-2026. Aunque el relleno se haga, una consulta
+de finales de 2026 seguirá usando satélite de septiembre de 2026 o anterior, y
+cuanto más se aleje la fecha, más antiguo será el dato. La interfaz declara esa
+antigüedad en cada lectura.
+
 
 Diferencias entre la ruta en vivo y los datos de entrenamiento
 --------------------------------------------------------------
 
 La interfaz consulta el modelo de ignición por dos rutas. La del datacubo
 (ventana de entrada que acaba el 31-12-2024 o antes) usa los datos del cubo con
-los que se entrenó y evaluó; necesita el disco externo, y sin él la interfaz lo
+los que se entrenó y evaluó, salvo la meteorología, que también se pide a
+Open-Meteo; necesita el disco externo, y sin él la interfaz lo
 dice. La ruta en vivo (ventana posterior) no reproduce el experimento: estas
 son sus diferencias, una por una.
 
 | Entrada | En el entrenamiento (cubo) | En la ruta en vivo |
 |---|---|---|
 | Estáticas (14) | CLC 2018, población 2020, relieve, distancias | las mismas: `data/datacube_static.nc` es una copia comprobada de las del cubo (las 16 variables, los ejes y `end_date` coinciden) |
-| Meteorología (13 canales) | ERA5-Land | Open-Meteo: su archivo de reanálisis y, para los días que el archivo no tenga completos, su pronóstico (que llega hasta 92 días atrás). Cada registro dice de cuál de los dos sale. Si falta algún dato, la API lo dice y no rellena |
-| FWI | CEMS, consolidado | el mismo producto de CEMS, descargado del EWDS con su retraso de publicación: se sirve el último dato en o antes del día, con su fecha. Nunca un FWI calculado con la meteorología de la consulta |
+| Meteorología (13 canales) | ERA5-Land (en la ruta del cubo la API ya la pide a Open-Meteo) | Open-Meteo: su archivo de reanálisis y, para los días que el archivo no tenga completos, su pronóstico (que llega hasta 92 días atrás). Cada registro dice de cuál de los dos sale. Si falta algún dato, la API lo dice y no rellena |
+| FWI | CEMS, consolidado | el mismo producto de CEMS, descargado del servicio de datos de emergencias de Copernicus (EWDS) con su retraso de publicación: se sirve el último dato en o antes del día, con su fecha. Nunca un FWI calculado con la meteorología de la consulta |
 | NDVI y LAI | CLMS 300 m, decadal. El cubo los expandió a diario por vecino más próximo desde el inicio de la decena, lo que puede dar un valor con observaciones posteriores al día | en el almacén se fechan por el ÚLTIMO día de su decena (10, 20 o fin de mes) y se sirve el último en o antes del día consultado, es decir, el último compuesto ya terminado. Va con 0 a 10 días de retraso o más; es lo correcto para servir, pero desplaza la variable respecto a cómo se entrenó |
 | SWI | CLMS V3 | CLMS V4, recalibrado: mismo dinamismo, y entre 0,4 y 0,7 desviaciones típicas de diferencia en el extremo seco |
 | LST | CLMS 5 km (V2) | CLMS 3 km (V3): el producto de 5 km dejó de publicarse el 01-06-2026 |
 | Celdas sin pasada (SWI y LST) | — | las celdas sin pasada de satélite de un día se completan al leer con las de días anteriores, hasta 10; la procedencia que se enseña es la del dato realmente usado |
 | `is_holiday` | del cubo | calculado con el mismo calendario de festivos por comunidad |
-| Precisión de lo almacenado | float32 | enteros de 16 bits con escala: error de 0,002 a 0,005 desviaciones típicas |
+| Precisión de lo almacenado | float32 | enteros de 16 bits con escala (el error que estimó el plan al diseñar el almacén, de 0,002 a 0,005 desviaciones típicas, no se ha vuelto a medir) |
 
 Una limitación más, que viene del propio servicio de Copernicus: el aviso que
 acompaña a la descarga del FWI dice «On Monday, 16th November 2026, updates to
@@ -103,36 +116,36 @@ Lo que se cayó, y por qué
   fuente. Queda como decisión del autor usar el GeoJSON local de EFFIS, que trae
   2.671 perímetros de 2025-2026 hasta el 29-04-2026 (cifra medida al escribir el
   plan, no comprobada después); sería una capa estática.
-- **Bloque de avance o propagación (decisión M1 del diseño).** La interfaz solo
+- **Bloque de avance o propagación.** La interfaz solo
   sirve el modelo de ignición. El modelo de propagación vigente usa como estado
   inicial el fuego de FIRMS recortado a la huella de EFFIS, y esa huella no
-  existe en una consulta real; servirlo exigiría otra decisión de modelado. El
+  existe en una consulta real; en el diseño se decidió servir solo ignición y servirlo exigiría otra decisión de modelado. El
   endpoint `/predict/spread` sigue retirado.
 
 Cambios respecto al diseño por decisiones tomadas al construir
 --------------------------------------------------------------
 
 - **La copia local lleva los tres últimos días del cubo (29, 30 y 31-12-2024) y
-  no solo el último (R11).** La ventana del modelo es de tres días; sin los tres,
+  no solo el último.** La ventana del modelo es de tres días; sin los tres,
   la primera fecha en vivo que recomienda la propia API (02-01-2025) fallaría.
   Comprobado contra la API real con el disco externo desmontado: esa consulta
   predice (0,4972, «moderado», antigüedad 1 día).
-- **La capa de focos de calor enseña solo los que caen en España (R25).** Los 15
+- **La capa de focos de calor enseña solo los que caen en España.** Los 15
   focos de un día cualquiera eran todos de dos complejos industriales, en
   Fos-sur-Mer (Francia) y Arzew (Argelia); enseñarlos como anomalías térmicas
   iba contra la premisa de la capa, y el modelo solo cubre España. Coste: los
   focos de Portugal tampoco se enseñan. La capa se rotula «anomalías térmicas
   24 h», no «incendios activos».
-- **La procedencia de una celda rellenada es la del dato usado (R28).** Si una
+- **La procedencia de una celda rellenada es la del dato usado.** Si una
   celda de SWI o LST se completa con un día anterior, la hoja declara la fecha y
   la antigüedad de ese día y no las del compuesto del día consultado.
-- **Las decenas de NDVI y LAI se fechan por su fin (R30).** El diseño pide que
+- **Las decenas de NDVI y LAI se fechan por su fin.** El diseño pide que
   «en o antes de la fecha» nunca devuelva un dato posterior. Con la fecha de
   inicio de la decena (1, 11, 21) un día del 1 al 10 recibiría un compuesto con
   observaciones posteriores. Coste: se aleja de cómo se construyó el cubo (ver
   la tabla), y la fecha real de publicación sigue siendo posterior y no se
   conoce.
-- **La fecha que se elige es el día para el que se predice (M6).** El modelo
+- **La fecha que se elige es el día para el que se predice.** El modelo
   predice el día siguiente al último de su ventana, así que la ventana acaba la
   víspera. Al pinchar un incendio registrado (585 de 2023-2024, el periodo de
   test) se consulta su fecha de inicio, y la pregunta es si el modelo lo veía
@@ -186,17 +199,19 @@ la del cubo (entre 0,4 y 0,7 desviaciones típicas en el extremo seco); la
 temperatura de superficie procede del producto de 3~km porque el de 5~km dejó de
 publicarse; el FWI es el de CEMS, con su retraso de publicación, y el servicio
 anuncia que dejará de actualizarse el 16 de noviembre de 2026; y de cada
-variable de satélite se emplea el último dato publicado en la fecha de la
-ventana o antes, nunca uno posterior. En NDVI y LAI esto significa el último
+variable de satélite se emplea el último dato cuyas observaciones no son
+posteriores a la fecha de la ventana. En NDVI y LAI esto significa el último
 compuesto decadal ya terminado, mientras que el cubo de entrenamiento los
 expandió desde el inicio de cada decena.
 
-Además, en el momento de redactar el relleno de los datos de satélite posteriores
-a 2024 no se ha podido ejecutar: para cualquier fecha de 2025--2026 el modelo
+En el momento de redactar, el relleno de los datos de satélite posteriores a
+2024 no se ha podido ejecutar: para cualquier fecha de 2025--2026 el modelo
 recibe NDVI, LAI, humedad del suelo y temperatura de superficie del 31 de
 diciembre de 2024, de modo que lejos de esa fecha la cifra no es fiable. La
 interfaz muestra junto a cada lectura su procedencia, la fecha del dato y su
-antigüedad, que resalta cuando supera los diez días. Ninguno de los resultados
+antigüedad, que resalta cuando supera los diez días. Aun con el relleno hecho,
+el catálogo de Copernicus no tiene satélite posterior a septiembre de 2026
+(NDVI y LAI hasta el 1, SWI hasta el 16 y LST hasta el 21). Ninguno de los resultados
 de este trabajo se ha obtenido por esta ruta: es una herramienta de
 demostración, no un experimento.
 ```
@@ -209,7 +224,7 @@ Lo que queda para el autor
    https://eodata-s3-keysmanager.dataspace.copernicus.eu) y lanzar el relleno
    con `scripts/recorte_clms.py`, empezando por `--medir`. La ingesta de
    2025-2026 tampoco puede bajar CLMS sin ellas.
-2. **Las cuatro observaciones de la puerta de aspecto (R24).** (1) Al zoom
+2. **Las cuatro observaciones de la revisión de aspecto de la interfaz.** (1) Al zoom
    inicial la celda consultada es un punto de 1 px y no se ve dónde se ha
    preguntado; propuesta: acercar a la celda o marcarla. (2) La insignia «N» en
    modo desarrollo (ver las capturas). (3) El pie de la escala solo rotula
