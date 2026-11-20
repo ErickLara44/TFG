@@ -259,3 +259,28 @@ export function consultarAvance(
         (d) => typeof d.area_hectares === "number" && typeof d.horizon_days === "number",
     );
 }
+
+export interface Foco {
+    lat: number;
+    lon: number;
+    frp: number;
+    /** `n` o `h`, la confianza categórica de VIIRS. */
+    confianza: string;
+    fecha: string;
+}
+
+export interface Focos {
+    focos: Foco[];
+    sensor: string;
+    ventana_horas: number;
+    /**
+     * Lo decide el backend, que es quien sabe qué filtros ha podido aplicar.
+     * Hoy dice «anomalías térmicas», no «incendios activos», porque el filtro
+     * de fuego de vegetación no existe en los productos NRT.
+     */
+    rotulo: string;
+}
+
+export function consultarFocos(): Promise<Respuesta<Focos>> {
+    return pedir<Focos>("/fires/active", { method: "GET" }, (d) => Array.isArray(d.focos));
+}

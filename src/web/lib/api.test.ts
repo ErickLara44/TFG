@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     FECHA_MIN,
     consultarAvance,
+    consultarFocos,
     consultarIgnicion,
     fechaDeHoy,
     fechaMaxima,
@@ -188,5 +189,30 @@ describe("el rango de fechas", () => {
         // daria el 19 y el selector no dejaria elegir mañana.
         const madrugada = new Date(2026, 10, 20, 0, 30);
         expect(fechaDeHoy(madrugada)).toBe("2026-11-20");
+    });
+});
+
+describe("consultarFocos", () => {
+    it("devuelve los focos y el rotulo que da la API", async () => {
+        respondeCon({
+            focos: [{ lat: 40.2, lon: -5.1, frp: 12.4, confianza: "n", fecha: "2026-09-21" }],
+            sensor: "VIIRS_NOAA20_NRT",
+            ventana_horas: 24,
+            rotulo: "anomalías térmicas 24 h",
+        });
+        const r = await consultarFocos();
+        expect(r.ok).toBe(true);
+        if (r.ok) {
+            expect(r.datos.focos).toHaveLength(1);
+            // El rotulo lo decide el backend, que es quien sabe que filtros
+            // ha podido aplicar. El frontend no lo reescribe.
+            expect(r.datos.rotulo).toBe("anomalías térmicas 24 h");
+        }
+    });
+
+    it("trata la falta de clave como aviso, no como capa vacia", async () => {
+        respondeCon({ error: "Falta FIRMS_MAP_KEY." });
+        const r = await consultarFocos();
+        expect(r.ok).toBe(false);
     });
 });

@@ -364,6 +364,12 @@ body {
     stroke: var(--hueso);
 }
 
+/* Sin croma: lo observado no compite con lo predicho. */
+.foco {
+    stroke: var(--hueso);
+    fill: var(--hueso);
+}
+
 /* El margen de la hoja: proyeccion, paso de la rejilla y capas conmutables. */
 .margen-mapa {
     position: absolute;

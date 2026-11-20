@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { MapContainer, Polygon, TileLayer, useMap, useMapEvent } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { consultarFocos, type Foco } from "@/lib/api";
 import { bordesCelda, pasoParaZoom } from "@/lib/laea";
 import { numero } from "@/lib/formato";
+import FocosActivos from "./FocosActivos";
 import MallaLAEA from "./MallaLAEA";
 
 /**
@@ -72,6 +74,29 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
     const [zoom, setZoom] = useState(6);
     const [malla, setMalla] = useState(true);
     const paso = pasoParaZoom(zoom);
+    const [verFocos, setVerFocos] = useState(false);
+    const [focos, setFocos] = useState<Foco[]>([]);
+    const [rotuloFocos, setRotuloFocos] = useState<string | null>(null);
+
+    // Apagada por defecto: es contexto, y cada encendido cuesta una peticion.
+    // El proxy cachea 15 minutos, asi que reencender no vuelve a salir a NASA.
+    useEffect(() => {
+        if (!verFocos) return;
+        let vigente = true;
+        void consultarFocos().then((r) => {
+            if (!vigente) return;
+            if (r.ok) {
+                setFocos(r.datos.focos);
+                setRotuloFocos(`${r.datos.rotulo} · ${r.datos.sensor}`);
+            } else {
+                setFocos([]);
+                setRotuloFocos(r.aviso);
+            }
+        });
+        return () => {
+            vigente = false;
+        };
+    }, [verFocos]);
 
     return (
         <div className="mapa">
@@ -93,6 +118,7 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
                 <Encuadre punto={punto} />
                 <Zoom onZoom={setZoom} />
                 <MallaLAEA visible={malla} />
+                {verFocos && <FocosActivos focos={focos} />}
 
                 {celda && (
                     <Polygon
@@ -116,6 +142,13 @@ export default function MapaContainer({ punto, onPunto }: MapaProps) {
                     {paso === null
                         ? "rejilla — acerca para verla"
                         : `rejilla ${numero(paso / 1000, 0)} km`}
+                </button>
+                <button
+                    className="conmutador"
+                    aria-pressed={verFocos}
+                    onClick={() => setVerFocos((v) => !v)}
+                >
+                    {verFocos && rotuloFocos ? rotuloFocos : "anomalías térmicas 24 h"}
                 </button>
             </div>
         </div>
