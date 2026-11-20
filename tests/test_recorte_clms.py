@@ -290,6 +290,29 @@ def test_la_copia_del_cubo_no_cuenta_como_ultimo_dato_del_proceso_diario(tmp_pat
     assert G.inicio_de(C.PRODUCTOS["SWI"], tmp_path, D(2025, 1, 1), diario=True) == D(2025, 1, 1)
 
 
+def test_la_proyeccion_cuenta_una_vez_la_decena_guardada_con_su_fin(tmp_path, rejilla):
+    """NDVI se guarda con el ultimo dia de la decena y el catalogo lo fecha por el primero."""
+    from scripts import recorte_clms as G
+
+    almacen = tmp_path / "recorte"
+    recorte.escribir_item(almacen, "NDVI", D(2025, 1, 10), np.zeros((2, 3)),
+                          rejilla.y, rejilla.x, "CLMS")
+    items = _items("c_gls_NDVI300", [D(2025, 1, 1), D(2025, 1, 11)])
+    assert G.fechas_esperadas(C.PRODUCTOS["NDVI"], items, almacen, "NDVI") == 2
+
+
+def test_la_proyeccion_de_un_producto_diario_no_cambia(tmp_path, rejilla):
+    from scripts import recorte_clms as G
+
+    almacen = tmp_path / "recorte"
+    recorte.escribir_item(almacen, "SWI_001", D(2025, 1, 1), np.zeros((2, 3)),
+                          rejilla.y, rejilla.x, "CLMS")
+    recorte.escribir_item(almacen, "SWI_001", D(2024, 12, 31), np.zeros((2, 3)),
+                          rejilla.y, rejilla.x, recorte.FUENTE_CUBO)
+    items = _items("c_gls_SWI", [D(2025, 1, 1), D(2025, 1, 2)])
+    assert G.fechas_esperadas(C.PRODUCTOS["SWI"], items, almacen, "SWI_001") == 2
+
+
 def test_medir_baja_dias_enteros_de_lst():
     """Tres HORAS de LST no cierran ningun dia, y sin fichero no hay tamanyo
     que proyectar: la medida diria que LST no ocupa nada."""

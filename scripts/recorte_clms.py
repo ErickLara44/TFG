@@ -90,6 +90,19 @@ def limite_de(producto: C.Producto, medir: int | None) -> int | None:
     return medir * 24 if producto.horario else medir
 
 
+def fechas_esperadas(producto: C.Producto, items: list, almacen, variable: str) -> int:
+    """Cuantos ficheros de `variable` habra al acabar, contando cada item UNA vez.
+
+    Lo del catalogo se compara con lo guardado por la fecha con la que se
+    GUARDARIA (`fecha_de_guardado`): NDVI y LAI se guardan con el fin de su
+    decena y el catalogo los fecha por el inicio. El proceso diario solo lista
+    lo nuevo, asi que se unen las fechas ya guardadas desde `PRIMER_DIA`.
+    """
+    del_catalogo = {C.fecha_de_guardado(producto, i["fecha"]) for i in items}
+    guardadas = {f for f in recorte.fechas_disponibles(almacen, variable) if f >= PRIMER_DIA}
+    return len(del_catalogo | guardadas)
+
+
 def sin_secretos(texto: str) -> str:
     """El texto sin usuario, contrasenya ni cabeceras Bearer, aunque una libreria los vuelque."""
     for nombre in VARIABLES_DE_ACCESO:
@@ -208,10 +221,7 @@ def main(argv=None) -> int:
     esperadas = {}
     for nombre, items in catalogo.items():
         for variable in C.PRODUCTOS[nombre].variables:
-            # Lo del catalogo y lo que ya habia (el proceso diario solo lista lo nuevo).
-            esperadas[variable] = len({i["fecha"] for i in items}
-                                      | {f for f in recorte.fechas_disponibles(almacen, variable)
-                                         if f >= PRIMER_DIA})
+            esperadas[variable] = fechas_esperadas(C.PRODUCTOS[nombre], items, almacen, variable)
     ocupado = recorte.tamanyo_total(almacen)
     previsto = C.proyeccion(almacen, esperadas)
     sin_medir = [v for v in esperadas if not recorte.fechas_disponibles(almacen, v)]
