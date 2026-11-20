@@ -25,6 +25,7 @@ FIGURAS = {
     "a7": ("a7_historial_propagacion", "Historial de la corrida de propagación"),
     "a8": ("a8_sensibilidad_umbral", "Sensibilidad al umbral de decisión"),
     "a9": ("a9_comparativa_tareas", "Las dos tareas frente a la misma familia de rivales"),
+    "a10": ("a10_ablaciones_propagacion_firms", "Propagación FIRMS: tres arquitecturas x 4 semillas"),
 }
 
 
