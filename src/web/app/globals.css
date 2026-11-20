@@ -182,6 +182,11 @@ body {
     color: var(--hueso);
 }
 
+.ruta {
+    margin-top: 2px;
+    color: var(--apagado);
+}
+
 /* --- Consulta: fecha y coordenadas --------------------------------------- */
 
 .consulta-fila {
