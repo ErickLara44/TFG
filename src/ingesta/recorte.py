@@ -242,6 +242,43 @@ def leer_item(raiz, variable: str, fecha, y_s=None, y_e=None,
 CON_HUECOS_DE_PASADA = ("SWI_001", "SWI_020", "LST")
 
 
+def leer_con_origen(raiz, variable: str, dia, y_s=None, y_e=None, x_s=None, x_e=None,
+                    maximo_dias: int | None = None):
+    """Como `leer_con_relleno`, y ademas de que dia salio cada celda.
+
+    Devuelve `(valores, fecha, fuente, origen)` o None. `origen` es
+    `(dias, fuentes)`: `dias` es un array `int32` de la forma de `valores` con
+    la fecha de la que salio cada celda (`date.toordinal()`; 0 si la celda
+    sigue sin dato tras retroceder hasta el tope) y `fuentes` mapea cada una de
+    esas fechas a la fuente de su item. Solo se guarda lo de la ventana leida.
+    """
+    if maximo_dias is None:
+        from src.ingesta.clms import MAXIMO_DIAS_DE_RELLENO
+        maximo_dias = MAXIMO_DIAS_DE_RELLENO
+
+    fechas = fechas_disponibles(raiz, variable)
+    i = bisect.bisect_right(fechas, _como_fecha(dia))
+    if i == 0:
+        return None
+    fecha = fechas[i - 1]
+    valores, fuente = leer_item(raiz, variable, fecha, y_s, y_e, x_s, x_e)
+    dias = np.where(np.isnan(valores), 0, fecha.toordinal()).astype(np.int32)
+    fuentes = {fecha.toordinal(): fuente}
+
+    if variable in CON_HUECOS_DE_PASADA:
+        limite = fecha - datetime.timedelta(days=maximo_dias)
+        for anterior in reversed(fechas[:i - 1]):
+            if anterior < limite or not np.isnan(valores).any():
+                break
+            previo, fuente_previa = leer_item(raiz, variable, anterior, y_s, y_e, x_s, x_e)
+            tapa = np.isnan(valores) & ~np.isnan(previo)
+            if tapa.any():
+                fuentes[anterior.toordinal()] = fuente_previa
+                dias[tapa] = anterior.toordinal()
+            valores = np.where(np.isnan(valores), previo, valores)
+    return valores, fecha, fuente, (dias, fuentes)
+
+
 def leer_con_relleno(raiz, variable: str, dia, y_s=None, y_e=None, x_s=None, x_e=None,
                      maximo_dias: int | None = None):
     """`(valores, fecha, fuente)` del ultimo item en o antes de `dia`, o None si no hay.
@@ -258,27 +295,11 @@ def leer_con_relleno(raiz, variable: str, dia, y_s=None, y_e=None, x_s=None, x_e
     y por eso es `nan_neutral`). El FWI de CEMS no tiene huecos de pasada.
 
     `fecha` es la del item mas reciente, que es como fecha el cubo un valor
-    rellenado. Nunca se lee un item posterior a `dia`.
+    rellenado; la de cada celda rellenada la da `leer_con_origen`. Nunca se
+    lee un item posterior a `dia`.
     """
-    if maximo_dias is None:
-        from src.ingesta.clms import MAXIMO_DIAS_DE_RELLENO
-        maximo_dias = MAXIMO_DIAS_DE_RELLENO
-
-    fechas = fechas_disponibles(raiz, variable)
-    i = bisect.bisect_right(fechas, _como_fecha(dia))
-    if i == 0:
-        return None
-    fecha = fechas[i - 1]
-    valores, fuente = leer_item(raiz, variable, fecha, y_s, y_e, x_s, x_e)
-
-    if variable in CON_HUECOS_DE_PASADA:
-        limite = fecha - datetime.timedelta(days=maximo_dias)
-        for anterior in reversed(fechas[:i - 1]):
-            if anterior < limite or not np.isnan(valores).any():
-                break
-            previo, _ = leer_item(raiz, variable, anterior, y_s, y_e, x_s, x_e)
-            valores = np.where(np.isnan(valores), previo, valores)
-    return valores, fecha, fuente
+    leido = leer_con_origen(raiz, variable, dia, y_s, y_e, x_s, x_e, maximo_dias)
+    return None if leido is None else leido[:3]
 
 
 def tamanyo_total(raiz) -> int:

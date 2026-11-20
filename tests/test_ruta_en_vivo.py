@@ -270,3 +270,51 @@ def test_el_aviso_de_que_falta_el_cubo_dice_desde_cuando_no_hace_falta(vivo):
 
     assert "disco externo" in aviso
     assert "12/07/2020" in aviso
+
+
+# --- Procedencia de una celda rellenada: la del dia del que salio el valor ---
+
+def _sembrar_con_huecos(almacen, ds, variable, fecha, valor, huecos, fuente="CLMS"):
+    campo = np.full((ds.sizes["y"], ds.sizes["x"]), valor, dtype=np.float32)
+    for fil, col in huecos:
+        campo[fil, col] = np.nan
+    recorte.escribir_item(almacen, variable, fecha, campo, ds.y.values, ds.x.values, fuente)
+
+
+def test_la_celda_consultada_rellenada_declara_el_dia_del_que_salio(vivo):
+    ds, almacen = vivo
+    _sembrar_con_huecos(almacen, ds, "SWI_001", "2020-07-22", 10.0, [], fuente="CEMS")
+    _sembrar_con_huecos(almacen, ds, "SWI_001", "2020-07-25", 30.0, [(FIL, COL)])
+
+    tensor, meta = _tensor("2020-07-25")
+
+    fila = _fila(meta, "swi_001")
+    assert fila["valor"] == pytest.approx(10.0, abs=0.06)
+    assert fila["fecha_dato"] == "2020-07-22"
+    assert fila["antiguedad_dias"] == 3
+    assert fila["fuente"] == "CEMS"
+    assert _canal(tensor, "SWI_001")[-1] == pytest.approx(10.0, abs=0.06)
+
+
+def test_vecinas_rellenadas_no_cambian_la_fecha_de_la_celda_consultada(vivo):
+    ds, almacen = vivo
+    _sembrar_con_huecos(almacen, ds, "SWI_001", "2020-07-22", 10.0, [])
+    _sembrar_con_huecos(almacen, ds, "SWI_001", "2020-07-25", 30.0, [(FIL, COL + 1), (FIL - 1, COL)])
+
+    _, meta = _tensor("2020-07-25")
+
+    fila = _fila(meta, "swi_001")
+    assert fila["valor"] == pytest.approx(30.0, abs=0.06)
+    assert (fila["fecha_dato"], fila["antiguedad_dias"], fila["fuente"]) == ("2020-07-25", 0, "CLMS")
+
+
+def test_sin_dato_en_todo_el_retroceso_la_lectura_es_nula(vivo):
+    ds, almacen = vivo
+    _sembrar_con_huecos(almacen, ds, "SWI_001", "2020-07-22", 10.0, [(FIL, COL)])
+    _sembrar_con_huecos(almacen, ds, "SWI_001", "2020-07-25", 30.0, [(FIL, COL)])
+
+    _, meta = _tensor("2020-07-25")
+
+    fila = _fila(meta, "swi_001")
+    assert fila["valor"] is None
+    assert fila["fecha_dato"] == "2020-07-25"

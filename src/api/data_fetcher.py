@@ -3,6 +3,7 @@ import pyproj
 import numpy as np
 import datetime
 import json
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 import os
@@ -421,6 +422,9 @@ class BloqueDinamico:
     valores: np.ndarray   # (T, H, W), unidades CRUDAS
     fechas: list          # ISO, la fecha del dato usado en cada frame
     fuentes: list         # de donde sale cada frame ("IberFire", "CLMS", "CEMS")
+    # Solo el ultimo frame, y solo si la fuente rellena huecos: `(dias, fuentes)`
+    # de `recorte.leer_con_origen`, de que dia y fuente salio cada celda.
+    origen_ultimo: tuple | None = None
 
 
 class FuenteCubo:
@@ -502,9 +506,9 @@ class FuenteEnVivo:
             return BloqueDinamico(festivo, [d.isoformat() for d in dias], ["calendario"] * T)
 
         valores = np.empty((T, y_e - y_s, x_e - x_s), dtype=np.float32)
-        fechas, fuentes = [], []
+        fechas, fuentes, origen = [], [], None
         for t, dia in enumerate(dias):
-            leido = recorte.leer_con_relleno(self._almacen, var, dia, y_s, y_e, x_s, x_e)
+            leido = recorte.leer_con_origen(self._almacen, var, dia, y_s, y_e, x_s, x_e)
             if leido is None:
                 raise RuntimeError(
                     f"No hay ningún dato de {var} en o antes del "
@@ -512,10 +516,10 @@ class FuenteEnVivo:
                     "del último día del cubo: se hace una vez, con el disco externo "
                     "conectado, con scripts/copia_local_api.py."
                 )
-            valores[t], fecha, fuente = leido
+            valores[t], fecha, fuente, origen = leido
             fechas.append(fecha.isoformat())
             fuentes.append(fuente)
-        return BloqueDinamico(valores, fechas, fuentes)
+        return BloqueDinamico(valores, fechas, fuentes, origen)
 
 
 def situar(rejilla, lat: float, lon: float) -> tuple[int, int, float, float]:
@@ -558,6 +562,29 @@ def fuente_para(ultimo_dia: datetime.date):
         return FuenteCubo(get_datacube(), ultimo_dia.isoformat())
     return FuenteEnVivo(get_estaticas(), recorte.directorio_por_defecto(),
                         ultimo_dia.isoformat())
+
+
+def _procedencia_de_la_celda(bloque: BloqueDinamico, py: int, px: int) -> BloqueDinamico:
+    """El bloque, con fecha y fuente del ultimo frame cambiadas por las del dato
+    que de verdad hay en la celda consultada.
+
+    Una celda que el item no traia y se relleno con un dia anterior se lee de
+    ese dia: declarar la fecha del item la haria parecer mas reciente de lo que
+    es. Si tras retroceder hasta el tope sigue sin dato, se deja la del item (el
+    valor sale `null`, no hay otra fecha que decir).
+    """
+    if bloque.origen_ultimo is None:
+        return bloque
+    dias, fuentes = bloque.origen_ultimo
+    ordinal = int(dias[py, px])
+    if ordinal == 0:
+        return bloque
+    fecha = datetime.date.fromordinal(ordinal).isoformat()
+    return dataclasses.replace(
+        bloque,
+        fechas=[*bloque.fechas[:-1], fecha],
+        fuentes=[*bloque.fuentes[:-1], fuentes[ordinal]],
+    )
 
 
 def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
@@ -770,7 +797,7 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
         block, procedencia = _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T)
         crudo_centro[var] = float(block[T - 1, py, px])
         if procedencia is not None:
-            bloques[var] = procedencia
+            bloques[var] = _procedencia_de_la_celda(procedencia, py, px)
         transformed = apply_transform(var, block)
         if feat.transform is Transform.CIRCULAR_DEG:
             raw[:, c] = transformed[0]
