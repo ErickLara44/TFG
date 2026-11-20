@@ -5,14 +5,7 @@ from pydantic import BaseModel
 from . import consulta
 from . import firms_live
 from .data_fetcher import get_spread_tensor_for_point
-from .inference import predict_spread
-
-# Mensaje devuelto cuando Open-Meteo falla (timeout, caído, error HTTP).
-# fetch_climate_window ya no absorbe estos fallos en un registro plausible
-# (eso era el propio patrón que este proyecto está eliminando); el punto
-# donde SÍ deben convertirse en algo legible para el frontend es aquí, en
-# el borde de la API -- no antes. [F-07]
-_WEATHER_UNAVAILABLE = "El servicio meteorológico (Open-Meteo) no está disponible ahora mismo. Inténtalo de nuevo en unos minutos."
+from .inference import get_spread_model, predict_spread
 
 app = FastAPI(title="IberFire API", description="API para predicción de ignición y propagación de incendios en España.")
 
@@ -59,7 +52,14 @@ async def ignition(req: IgnitionRequest):
 @app.post("/predict/spread")
 async def spread(req: SpreadRequest):
     print(f"\n[API REQUEST] Modelo Propagación -> Fecha: {req.date} | Lat: {req.lat:.4f} | Lon: {req.lon:.4f}")
-    
+
+    # El modelo de propagación está retirado: se contesta eso antes de pedir
+    # nada (ni meteorología ni datos), con el mismo texto de get_spread_model.
+    try:
+        get_spread_model()
+    except RuntimeError as exc:
+        return {"error": str(exc)}
+
     # Validation 1: Geographical Box (Iberian Peninsula)
     if not (35.0 <= req.lat <= 44.0) or not (-10.0 <= req.lon <= 5.0):
         return {"error": "Las coordenadas ingresadas están fuera de la Península Ibérica."}
@@ -69,7 +69,7 @@ async def spread(req: SpreadRequest):
         tensor_np, features = await get_spread_tensor_for_point(req.lat, req.lon, req.date)
     except httpx.HTTPError as exc:
         print(f"[API ERROR] Open-Meteo no respondió (propagación): {exc}")
-        return {"error": _WEATHER_UNAVAILABLE}
+        return {"error": consulta.SIN_METEO}
     if "error" in features:
         return features
         

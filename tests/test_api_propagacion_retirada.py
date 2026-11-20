@@ -37,3 +37,31 @@ def test_no_queda_ningun_camino_que_sirva_el_checkpoint_heredado():
     """La retirada no vale si otro camino lo carga por detras."""
     with pytest.raises(RuntimeError):
         inference.get_spread_model()
+
+
+def test_el_endpoint_contesta_la_retirada_sin_pedir_meteorologia(monkeypatch):
+    """Con la meteo caida o incompleta no puede acabar en un 500: la retirada
+    se contesta antes de pedir nada."""
+    import asyncio
+
+    from src.api import main
+
+    llamadas = []
+
+    async def _no_debe_llamarse(*args, **kwargs):
+        llamadas.append(args)
+        raise AssertionError("no se debe pedir meteorologia")
+
+    monkeypatch.setattr(main, "get_spread_tensor_for_point", _no_debe_llamarse)
+    req = main.SpreadRequest(lat=40.0, lon=-3.7, date="2024-08-15")
+    respuesta = asyncio.run(main.spread(req))
+
+    assert llamadas == []
+    assert "auditoria_propagacion" in respuesta["error"]
+    assert respuesta["error"] == _mensaje_de_retirada()
+
+
+def _mensaje_de_retirada():
+    with pytest.raises(RuntimeError) as e:
+        inference.get_spread_model()
+    return str(e.value)

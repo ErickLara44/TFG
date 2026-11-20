@@ -36,7 +36,7 @@ FECHA_MIN = datetime.date(2008, 1, 2)
 # El recuadro de la Peninsula que ya validaba main.py.
 LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = 35.0, 44.0, -10.0, 5.0
 
-_SIN_METEO = (
+SIN_METEO = (
     "El servicio meteorológico (Open-Meteo) no está disponible ahora mismo. "
     "Inténtalo de nuevo en unos minutos."
 )
@@ -119,7 +119,7 @@ async def responder_ignicion(lat: float, lon: float, fecha: str,
         return {"error": str(exc)}
     except httpx.HTTPError as exc:
         print(f"[API ERROR] Open-Meteo no respondió (ignición): {exc!r}")
-        return {"error": _SIN_METEO}
+        return {"error": SIN_METEO}
     except (RuntimeError, OSError) as exc:
         # Falta el cubo, el checkpoint, las estadisticas o los cuantiles: el
         # mensaje ya dice que falta y como se arregla. Un 500 lo taparia.
