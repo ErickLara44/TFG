@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from . import consulta
+from . import firms_live
 from .data_fetcher import get_spread_tensor_for_point
 from .inference import predict_spread
 
@@ -89,3 +90,29 @@ async def spread(req: SpreadRequest):
     print("-------------------------------------------------------------\n")
 
     return final_response
+
+
+@app.get("/fires/active")
+async def fires_active():
+    """Anomalias termicas de las ultimas 24 h. Capa de contexto, no prediccion.
+
+    La clave de FIRMS no puede viajar al navegador, asi que la llamada sale de
+    aqui. El rotulo tambien: lo que se sirve son anomalias termicas, no
+    incendios -- el filtro de fuego de vegetacion no existe en el NRT.
+    """
+    try:
+        focos = await firms_live.focos_activos()
+    except RuntimeError as exc:
+        return {"error": str(exc)}
+    except httpx.HTTPError as exc:
+        # Solo el tipo: el texto de un httpx.HTTPStatusError lleva la URL de la
+        # peticion, y la URL lleva FIRMS_MAP_KEY.
+        print(f"[API ERROR] FIRMS no respondio: {type(exc).__name__}")
+        return {"error": "El servicio de detecciones (NASA FIRMS) no está disponible ahora mismo."}
+
+    return {
+        "focos": focos,
+        "sensor": firms_live.SENSOR,
+        "ventana_horas": firms_live.DIAS * 24,
+        "rotulo": firms_live.ROTULO,
+    }
