@@ -81,6 +81,58 @@ def token_cdse(client_id: str | None = None,
     return j["access_token"], float(j["expires_in"])
 
 
+# El cliente publico de CDSE: el unico `client_id` con el que el servicio de
+# descarga acepta un token pedido con usuario y contrasenya.
+CLIENTE_PUBLICO = "cdse-public"
+
+
+def token_cdse_usuario(usuario: str | None = None,
+                       contrasenya: str | None = None) -> tuple[str, float]:
+    """Token de USUARIO (`grant_type=password`). Es el que acepta la descarga.
+
+    Medido el 16-11-2026: el token de cliente de `token_cdse` sigue valiendo
+    para el STAC, pero el servicio de descarga lo rechaza con
+    `401 DAT-ZIP-609 "Token audience not allowed"`. El de usuario, pedido con
+    el cliente publico `cdse-public`, es la via que documenta la nota del
+    25-09 (docs/superpowers/notas/2026-09-25-via-clms.md).
+
+    Misma forma que `token_cdse` -- `(token, segundos_de_vida)` --, asi que
+    `TokenCache(token_cdse_usuario)` funciona igual. Este token dura 10
+    minutos y no 30: la cache lo renueva sola.
+    """
+    import requests
+
+    usuario = usuario or os.environ.get("CDSE_USERNAME")
+    contrasenya = contrasenya or os.environ.get("CDSE_PASSWORD")
+    for nombre, valor in (("CDSE_USERNAME", usuario), ("CDSE_PASSWORD", contrasenya)):
+        if not valor:
+            raise RuntimeError(
+                f"Falta {nombre}. La descarga de CLMS exige un token de usuario: "
+                "pon CDSE_USERNAME y CDSE_PASSWORD (la cuenta de "
+                "dataspace.copernicus.eu) en .env, que esta en .gitignore. El "
+                "token de cliente (CDSE_CLIENT_ID) vale para buscar, no para bajar.")
+
+    # Ningun fallo de aqui puede arrastrar el usuario ni la contrasenya: salen
+    # en el cuerpo de la peticion, y una excepcion de la libreria podria
+    # volcarlo. Se levanta un error propio, solo con el codigo HTTP, y sin
+    # encadenar el original (`from None`) para que no salga en la traza.
+    try:
+        r = requests.post(URL_TOKEN, timeout=30, data={
+            "grant_type": "password",
+            "client_id": CLIENTE_PUBLICO,
+            "username": usuario,
+            "password": contrasenya})
+        r.raise_for_status()
+        j = r.json()
+        return j["access_token"], float(j["expires_in"])
+    except Exception as error:   # noqa: BLE001 -- se reemplaza por un mensaje sin secretos
+        codigo = getattr(getattr(error, "response", None), "status_code", None)
+        raise RuntimeError(
+            "CDSE no ha dado el token de usuario"
+            + (f" (HTTP {codigo})" if codigo else f" ({type(error).__name__})")
+            + ". Revisa CDSE_USERNAME y CDSE_PASSWORD.") from None
+
+
 def descargar_item(item: dict, destino, cache: TokenCache, sesion=None,
                    dormir=None):
     """Descarga un item de CDSE al destino, atomicamente.
