@@ -10,7 +10,7 @@ del 20-11-2026.
 Estado de los datos el día de las capturas
 ------------------------------------------
 
-Salida literal de la lectura del almacén local de datos posteriores al cubo, el «recorte» (21:10 del 20-11-2026):
+Salida literal de la lectura del almacén local de datos posteriores al cubo, el «recorte» (22:08 del 20-11-2026, con la descarga del FWI ya terminada):
 
 ```
 NDVI         3 ficheros 2024-12-29 .. 2024-12-31
@@ -18,8 +18,8 @@ LAI          3 ficheros 2024-12-29 .. 2024-12-31
 SWI_001      3 ficheros 2024-12-29 .. 2024-12-31
 SWI_020      3 ficheros 2024-12-29 .. 2024-12-31
 LST          3 ficheros 2024-12-29 .. 2024-12-31
-FWI         62 ficheros 2024-12-29 .. 2025-02-28
-16 MB
+FWI        686 ficheros 2024-12-29 .. 2026-11-14
+147 MB
 ```
 
 Qué significa:
@@ -30,10 +30,14 @@ Qué significa:
   descarga (`CDSE_USERNAME` y `CDSE_PASSWORD`, de CDSE, el Copernicus Data Space Ecosystem); el token de cliente que hay en
   `.env` sirve para consultar el catálogo, pero el servicio de descarga lo
   rechaza con `401 DAT-ZIP-609`.
-- El FWI (índice meteorológico de riesgo de incendio) de CEMS, el servicio de emergencias de Copernicus, se está descargando mes a mes, y la descarga sigue en marcha.
-  Cuando se miró llegaba hasta el 28-02-2025 (los tres días del cubo más enero y
-  febrero de 2025). Esa fecha avanzará mientras siga la descarga; hay que
-  repetir la lectura el día de las capturas definitivas.
+- El FWI (índice meteorológico de riesgo de incendio) de CEMS, el servicio de
+  emergencias de Copernicus, está bajado entero: los tres días del cubo y, a
+  continuación, del 01-01-2025 al 14-11-2026. Hasta el 31-08-2026 es el producto
+  consolidado, el mismo del cubo; desde el 01-09-2026 el consolidado todavía no
+  existe y se usa el producto intermedio de CEMS, que la interfaz rotula como
+  «CEMS · intermedio». El 14-11-2026 era el último día que servía Copernicus el
+  20-11-2026 (ver
+  más abajo el aviso de que el producto deja de actualizarse).
 
 El límite de fondo
 ------------------
@@ -43,9 +47,10 @@ modelo recibe NDVI, LAI, humedad del suelo (SWI) y temperatura de superficie
 (LST) del 31 de diciembre de 2024, es decir, de pleno invierno. Una consulta de
 verano entró al modelo con una LST de 4,6 °C y un FWI de 4,2; el FWI era
 entonces el del 31-12-2024 porque aún no se había bajado ningún mes posterior.
-Hoy el FWI llega hasta la fecha de la tabla de arriba y la descarga sigue, de
-modo que una consulta de un mes ya bajado usa el FWI de ese mes y no el de
-diciembre; las cuatro variables de satélite siguen siendo las de diciembre de
+Hoy el FWI llega hasta el 14-11-2026, de modo que una consulta de 2025-2026 usa
+el FWI de su fecha y no el de diciembre: el 20-11-2026, una misma celda de
+Zamora dio 0,074 para ese día (FWI de 0,0, del 14-11) y 0,747 para el
+10-08-2026. Las cuatro variables de satélite siguen siendo las de diciembre de
 2024. Por eso, lejos de esa fecha, la cifra de la ruta en vivo no es fiable. La
 interfaz no lo esconde: cada lectura enseña su fuente, la fecha del dato usado y
 su antigüedad, y la resalta a partir de diez días (`UMBRAL_ANTIGUEDAD_DIAS = 10`
@@ -54,11 +59,12 @@ en `src/web/lib/procedencia.ts`; en las capturas, «IberFire, último día ·
 
 El relleno no resuelve del todo el problema. El catálogo de Copernicus, medido
 el 20-11-2026 con `scripts/recorte_clms.py --listar`, llega solo hasta el
-01-09-2026 para NDVI y LAI y el 16-09-2026 para SWI. Lleva parado desde
-entonces: son prácticamente las mismas fechas que ya tenía el 28-09-2026 (el
-SWI, un día más). Para LST, la última fecha de la que hay constancia es el
-21-09-2026, medida el 28-09-2026; el listado del 20-11-2026 no llegó a
-terminar con ese producto. Aunque el relleno se haga, una consulta
+01-09-2026 para NDVI y LAI, el 16-09-2026 para SWI y el 21-09-2026 para LST.
+Lleva parado desde entonces: son prácticamente las mismas fechas que ya tenía
+el 28-09-2026 (el SWI, un día más). El mismo listado da el tamaño del relleno:
+unos 841 GB de descarga (148 de NDVI, 351 de LAI, 6 de SWI y 335 de LST, en
+15.929 ficheros), de los que el almacén solo guarda el recorte de la Península.
+Aunque el relleno se haga, una consulta
 de finales de 2026 seguirá usando satélite de septiembre de 2026 o anterior, y
 cuanto más se aleje la fecha, más antiguo será el dato. La interfaz declara esa
 antigüedad en cada lectura.
@@ -78,7 +84,7 @@ son sus diferencias, una por una.
 |---|---|---|
 | Estáticas (14) | CLC 2018, población 2020, relieve, distancias | las mismas: `data/datacube_static.nc` es una copia comprobada de las del cubo (las 16 variables, los ejes y `end_date` coinciden) |
 | Meteorología (13 canales) | ERA5-Land (en la ruta del cubo la API ya la pide a Open-Meteo) | Open-Meteo: su archivo de reanálisis y, para los días que el archivo no tenga completos, su pronóstico (acepta fechas de hasta 92 días atrás, pero, medido el 20-11-2026, más allá de las últimas semanas devuelve los valores vacíos; la API comprueba cada día campo a campo). Cada registro dice de cuál de los dos sale. Si falta algún dato, la API lo dice y no rellena |
-| FWI | CEMS, consolidado | el mismo producto de CEMS, descargado del servicio de datos de emergencias de Copernicus (EWDS) con su retraso de publicación: se sirve el último dato en o antes del día, con su fecha. Nunca un FWI calculado con la meteorología de la consulta |
+| FWI | CEMS, consolidado | el mismo producto de CEMS hasta el 31-08-2026 y, desde el 01-09-2026, su versión intermedia (el consolidado aún no existe para esos meses), descargado del servicio de datos de emergencias de Copernicus (EWDS) con su retraso de publicación: se sirve el último dato en o antes del día, con su fecha. Nunca un FWI calculado con la meteorología de la consulta |
 | NDVI y LAI | CLMS 300 m, decadal. El cubo los expandió a diario por vecino más próximo desde el inicio de la decena, lo que puede dar un valor con observaciones posteriores al día | en el almacén se fechan por el ÚLTIMO día de su decena (10, 20 o fin de mes) y se sirve el último en o antes del día consultado, es decir, el último compuesto ya terminado. Va con 0 a 10 días de retraso o más; es lo correcto para servir, pero desplaza la variable respecto a cómo se entrenó |
 | SWI | CLMS V3 | CLMS V4, recalibrado: mismo dinamismo, y entre 0,4 y 0,7 desviaciones típicas de diferencia en el extremo seco |
 | LST | CLMS 5 km (V2) | CLMS 3 km (V3): el producto de 5 km dejó de publicarse el 01-06-2026 |
