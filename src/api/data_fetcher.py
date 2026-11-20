@@ -512,9 +512,9 @@ class FuenteEnVivo:
             if leido is None:
                 raise RuntimeError(
                     f"No hay ningún dato de {var} en o antes del "
-                    f"{dia.strftime('%d/%m/%Y')} en {self._almacen}. Falta la copia "
-                    "del último día del cubo: se hace una vez, con el disco externo "
-                    "conectado, con scripts/copia_local_api.py."
+                    f"{dia.strftime('%d/%m/%Y')} en {self._almacen}. Se rellena "
+                    "con scripts/copia_local_api.py (una vez, con el disco "
+                    "externo conectado), que copia los tres últimos días del cubo."
                 )
             valores[t], fecha, fuente, origen = leido
             fechas.append(fecha.isoformat())
@@ -983,16 +983,5 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
     }
 
 # Main exports remain but point to specialized engines
-async def get_features_for_point(lat: float, lon: float, date: str) -> dict:
-    """
-    Utility function used by main.py to fetch raw/normalized features
-    independent of the tensor building logic.
-    """
-    _, features = await get_ignition_tensor(lat, lon, date)
-    return features
-
-async def get_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
-    return await get_ignition_tensor(lat, lon, date)
-
 async def get_spread_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
     return await get_spread_tensor(lat, lon, date)
