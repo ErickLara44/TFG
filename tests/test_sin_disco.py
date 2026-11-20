@@ -202,3 +202,44 @@ def test_si_el_disco_se_va_con_el_cubo_abierto_se_dice_y_se_suelta(
     assert "HDF" not in r["error"]
     assert CuboRoto.cerrado, "el cubo roto se cierra"
     assert getattr(df, "__datacube") is None, "y se olvida, para reabrirlo al volver el disco"
+
+
+def test_si_el_disco_vuelve_antes_de_la_siguiente_consulta_el_cubo_se_reabre(
+        monkeypatch, synthetic_datacube, tmp_path):
+    """El disco se va y vuelve ENTRE dos consultas: el fichero ya existe, pero
+    el `Dataset` abierto sigue roto. Hay que soltarlo igualmente."""
+    existente = tmp_path / "IberFire.nc"
+    existente.write_bytes(b"")
+
+    class CuboRoto:
+        sizes = synthetic_datacube.sizes
+        x, y = synthetic_datacube.x, synthetic_datacube.y
+        time = synthetic_datacube.time
+        cerrado = False
+
+        def __getitem__(self, nombre):
+            raise OSError("NetCDF: HDF error")
+
+        def close(self):
+            CuboRoto.cerrado = True
+
+    aperturas = []
+
+    def abrir(ruta):
+        aperturas.append(ruta)
+        return CuboRoto()
+
+    monkeypatch.setattr(df, "__datacube", CuboRoto())
+    monkeypatch.setattr(df, "DATACUBE_PATH", str(existente))
+    monkeypatch.setattr(df.xr, "open_dataset", abrir)
+    hoy = datetime.date(2026, 11, 20)
+
+    r1 = asyncio.run(consulta.responder_ignicion(LAT, LON, "2020-06-16", hoy=hoy))
+    assert set(r1) == {"error"}, "con el disco accesible, el fallo sigue siendo un aviso"
+    assert r1["error"]
+    assert CuboRoto.cerrado, "el cubo roto se suelta aunque el fichero exista"
+    assert getattr(df, "__datacube") is None
+    assert aperturas == []
+
+    asyncio.run(consulta.responder_ignicion(LAT, LON, "2020-06-16", hoy=hoy))
+    assert aperturas == [str(existente)], "la consulta siguiente reabre el cubo"

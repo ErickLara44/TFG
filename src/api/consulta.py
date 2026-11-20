@@ -80,9 +80,9 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
     Va aparte para poder traducir un fallo de lectura. El disco externo se
     desconecta con la API en marcha, y la lectura que falla entonces sale de
     las tripas de netCDF ("NetCDF: HDF error") sin nombrar el disco. Si la
-    fuente es el cubo y el cubo ya no esta, eso es lo que ha pasado: se dice,
-    y se suelta el cubo abierto para que la consulta siguiente lo reabra si el
-    disco ha vuelto. Cualquier otro fallo sigue su camino sin tocar.
+    fuente es el cubo y la lectura falla con OSError, el cubo abierto se suelta
+    siempre (para que la consulta siguiente lo reabra aunque el disco ya haya
+    vuelto); y si ademas el fichero ya no esta, se dice que es el disco. Cualquier otro fallo sigue su camino sin tocar.
     """
     try:
         fil, col, _, _ = df.situar(fuente.rejilla, lat, lon)
@@ -93,9 +93,15 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
             )
         return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente)
     except (OSError, RuntimeError) as exc:
-        if isinstance(fuente, df.FuenteCubo) and not df.cubo_accesible():
-            df.olvidar_cubo()
-            raise df.CuboNoDisponible(df.mensaje_sin_cubo()) from exc
+        if isinstance(fuente, df.FuenteCubo):
+            if isinstance(exc, OSError):
+                # Un OSError al leer el cubo deja el `Dataset` inservible, este
+                # el fichero o no: el disco pudo irse y volver entre dos
+                # consultas. Se suelta siempre, para reabrirlo en la siguiente.
+                df.olvidar_cubo()
+            if not df.cubo_accesible():
+                df.olvidar_cubo()
+                raise df.CuboNoDisponible(df.mensaje_sin_cubo()) from exc
         raise
 
 
