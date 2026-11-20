@@ -64,6 +64,13 @@ def main():
     # Si se activa, genera un split adicional 'test_deployment' con distribución cercana a la real.
     parser.add_argument("--test_deployment_ratio", type=float, default=None,
                         help="Si se define, genera un split adicional 'test_deployment' con este ratio (ej. 100.0 para ~deployment real)")
+    parser.add_argument("--out_dir", type=str, default=None,
+                        help="Directorio de salida. Por defecto se deriva de --split y "
+                             "--all_fires (patches_temporal_strict_FULL, etc.). Para "
+                             "regenerar sin tocar un conjunto existente, dar uno nuevo.")
+    parser.add_argument("--sobrescribir", action="store_true",
+                        help="Borra el directorio de salida si ya existe. Sin esto (y sin "
+                             "--resume) el guion se niega a arrancar sobre uno existente.")
     args = parser.parse_args()
 
     print(f"🚀 Iniciando pre-computación de datos (CHUNKED MODE)...")
@@ -77,6 +84,8 @@ def main():
 
     if args.all_fires:
         output_dir_base = config.PROCESSED_DIR / f"patches_{args.split}_FULL"
+    if args.out_dir:
+        output_dir_base = Path(args.out_dir)
     
     # Un parche son 1,69 MB (36 canales x 3 pasos x 64x64 float32) y esto genera
     # decenas de miles. Comprobarlo AHORA y no a las diez horas: el disco interno
@@ -104,8 +113,14 @@ def main():
     elif args.resume:
         print("↩️  --resume sin estado previo: se genera desde el principio")
 
-    # Limpiar directorio previo para evitar mezclas
+    # Limpiar directorio previo para evitar mezclas. Antes se borraba siempre que
+    # no hubiera --resume: relanzar el guion para regenerar los negativos de
+    # ignicion (semilla por mes) habria borrado el conjunto en el que se apoyan
+    # todas las cifras publicadas. Ahora hay que pedirlo. [diagnostico_negativos]
     if not args.resume and output_dir_base.exists():
+        if not args.sobrescribir:
+            sys.exit(f"❌ {output_dir_base} ya existe. Usa --out_dir con un directorio "
+                     f"nuevo, --resume para continuar o --sobrescribir para borrarlo.")
         print(f"🧹 Limpiando directorio de salida: {output_dir_base}")
         shutil.rmtree(output_dir_base)
     output_dir_base.mkdir(parents=True, exist_ok=True)
