@@ -21,7 +21,7 @@ const archivo = Archivo({
 export const metadata: Metadata = {
     title: "IberFire",
     description:
-        "Consulta de probabilidad de ignición y avance a 24 h sobre la rejilla de 1 km del datacubo IberFire.",
+        "Consulta de la probabilidad de ignición que da el modelo de IberFire para una celda de 1 km y un día, con los datos que ha usado.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

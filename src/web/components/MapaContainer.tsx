@@ -1,0 +1,102 @@
+"use client";
+
+import { useEffect } from "react";
+import { MapContainer, Polygon, TileLayer, useMap, useMapEvent } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { bordesCelda } from "@/lib/laea";
+
+/**
+ * Teselas Esri World Dark Gray Canvas.
+ *
+ * Ojo al orden `{z}/{y}/{x}`: es el de ArcGIS REST (nivel/fila/columna) y no
+ * el `{z}/{x}/{y}` de OSM. Con el orden cambiado las teselas cargan igual,
+ * pero el mapa sale reflejado en la diagonal y cuesta darse cuenta.
+ *
+ * CARTO Dark Matter queda descartado: devuelve HTTP 200 y estampa
+ * "API KEY REQUIRED" en diagonal sobre cada tesela.
+ */
+const TESELAS =
+    "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const ROTULOS =
+    "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
+const ATRIBUCION =
+    "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community";
+
+const CENTRO: [number, number] = [40.0, -3.7];
+const LIMITES: [[number, number], [number, number]] = [
+    [35.0, -10.0],
+    [44.0, 5.0],
+];
+
+interface MapaProps {
+    punto: { lat: number; lon: number } | null;
+    onPunto: (lat: number, lon: number) => void;
+}
+
+function Clicks({ onPunto }: { onPunto: (lat: number, lon: number) => void }) {
+    useMapEvent("click", (evento) => onPunto(evento.latlng.lat, evento.latlng.lng));
+    return null;
+}
+
+/**
+ * Encuadre.
+ *
+ * El mapa NO persigue al raton: si la celda ya se ve, no se mueve nada. El
+ * `flyTo` incondicional que habia antes reencuadraba en cada click, de modo
+ * que comparar dos celdas vecinas obligaba a reorientarse cada vez.
+ */
+function Encuadre({ punto }: { punto: MapaProps["punto"] }) {
+    const mapa = useMap();
+    useEffect(() => {
+        if (!punto) return;
+        const destino = L.latLng(punto.lat, punto.lon);
+        if (!mapa.getBounds().pad(-0.15).contains(destino)) {
+            mapa.panTo(destino, { animate: true, duration: 0.6 });
+        }
+    }, [mapa, punto]);
+    return null;
+}
+
+export default function MapaContainer({ punto, onPunto }: MapaProps) {
+    // La celda se dibuja con lib/laea, sin esperar a la API: aparece al
+    // pinchar y es, por construccion, la casilla que evalua el modelo.
+    const celda = punto ? bordesCelda(punto.lat, punto.lon) : null;
+
+    return (
+        <div className="mapa">
+            <MapContainer
+                center={CENTRO}
+                zoom={6}
+                minZoom={5}
+                maxZoom={16}
+                maxBounds={LIMITES}
+                maxBoundsViscosity={1}
+                scrollWheelZoom
+                zoomControl={false}
+                style={{ height: "100%", width: "100%" }}
+            >
+                <TileLayer url={TESELAS} attribution={ATRIBUCION} maxNativeZoom={16} />
+                <TileLayer url={ROTULOS} maxNativeZoom={16} />
+
+                <Clicks onPunto={onPunto} />
+                <Encuadre punto={punto} />
+
+                {celda && (
+                    <Polygon
+                        positions={celda}
+                        pathOptions={{
+                            className: "celda-trazo",
+                            weight: 1.5,
+                            fill: false,
+                        }}
+                    />
+                )}
+            </MapContainer>
+
+            <div className="margen-mapa">
+                <span className="rotulo">proyección EPSG:3035 · LAEA</span>
+            </div>
+        </div>
+    );
+}

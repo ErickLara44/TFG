@@ -364,11 +364,6 @@ body {
     stroke: var(--hueso);
 }
 
-.avance-trazo {
-    stroke: var(--extremo);
-    fill: var(--extremo);
-}
-
 /* El margen de la hoja: proyeccion, paso de la rejilla y capas conmutables. */
 .margen-mapa {
     position: absolute;
