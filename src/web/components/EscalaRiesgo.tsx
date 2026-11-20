@@ -5,6 +5,15 @@ import { bandas, tokenDe } from "@/lib/riesgo";
 /** Por debajo de este ancho (en probabilidad) el nombre de la banda no cabe en el pie. */
 const ANCHO_MINIMO_DEL_ROTULO = 0.12;
 
+/**
+ * Decimales de la cifra y de los cortes, los mismos en los dos sitios.
+ *
+ * Tres y no dos: los cortes del checkpoint (0,3248 / 0,9238 / 0,9895) están
+ * tan juntos arriba que con dos 0,987 se leía «0,99 alto» junto a «extremo
+ * desde 0,99». La memoria también da tres.
+ */
+const DECIMALES = 3;
+
 interface EscalaProps {
     probabilidad: number;
     /** Lo dice la API. Aquí no se decide a qué nivel pertenece una probabilidad. */
@@ -18,7 +27,7 @@ interface EscalaProps {
  * El foco de atencion del collar.
  *
  * No es un numero grande: es la lectura situada sobre una escala bandeada. Se
- * ve `0,67`, se ve que cae en *moderado*, y se ve a que distancia esta del
+ * ve `0,670`, se ve que cae en *moderado*, y se ve a que distancia esta del
  * corte -- que es la informacion que un numero suelto esconde.
  *
  * Las bandas se dibujan con los cortes de la respuesta, que son los del
@@ -30,7 +39,7 @@ interface EscalaProps {
  * sobre el fondo del panel.
  */
 export default function EscalaRiesgo({ probabilidad, nivel, cortes, fechaObjetivo }: EscalaProps) {
-    const lectura = numero(probabilidad, 2);
+    const lectura = numero(probabilidad, DECIMALES);
     const escala = bandas(cortes);
 
     return (
@@ -76,8 +85,8 @@ export default function EscalaRiesgo({ probabilidad, nivel, cortes, fechaObjetiv
             </div>
 
             <p className="rotulo escala-cortes">
-                moderado desde {numero(cortes.moderado, 2)} · alto desde {numero(cortes.alto, 2)} ·
-                extremo desde {numero(cortes.extremo, 2)}
+                moderado desde {numero(cortes.moderado, DECIMALES)} · alto desde{" "}
+                {numero(cortes.alto, DECIMALES)} · extremo desde {numero(cortes.extremo, DECIMALES)}
             </p>
         </section>
     );

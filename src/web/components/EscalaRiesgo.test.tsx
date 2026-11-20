@@ -23,7 +23,7 @@ describe("EscalaRiesgo", () => {
         // La consulta real del 16-11-2026. Con 0,25 / 0,50 / 0,75 escritos en
         // el frontend esto habria salido «alto» mientras la API decia moderado.
         const { container } = escala();
-        expect(screen.getByText("0,67")).not.toBeNull();
+        expect(screen.getByText("0,670")).not.toBeNull();
         expect(container.querySelector(".lectura-nivel")?.textContent).toBe("moderado");
         const opacidades = Array.from(container.querySelectorAll(".escala-banda")).map(
             (b) => (b as HTMLElement).style.opacity,
@@ -49,6 +49,18 @@ describe("EscalaRiesgo", () => {
         expect(container.querySelector(".lectura-nivel")?.textContent).toBe("alto");
     });
 
+    it("con tres decimales, la cifra y los cortes no se contradicen", () => {
+        // Con dos, 0,987 se leia «0,99 alto» junto a «extremo desde 0,99», y
+        // 0,921 «0,92 moderado» junto a «alto desde 0,92».
+        const alto = escala(0.987, "alto").container;
+        expect(alto.querySelector(".lectura-cifra")?.textContent).toBe("0,987");
+        expect(alto.querySelector(".escala-cortes")?.textContent).toContain("extremo desde 0,989");
+        cleanup();
+        const moderado = escala(0.921, "moderado").container;
+        expect(moderado.querySelector(".lectura-cifra")?.textContent).toBe("0,921");
+        expect(moderado.querySelector(".escala-cortes")?.textContent).toContain("alto desde 0,924");
+    });
+
     it("dice para que dia es la probabilidad", () => {
         const { container } = escala();
         expect(container.textContent).toContain("probabilidad de ignición el 15/08/2024");
@@ -57,7 +69,7 @@ describe("EscalaRiesgo", () => {
     it("escribe los tres cortes, que en las bandas estrechas no caben", () => {
         const { container } = escala();
         expect(container.querySelector(".escala-cortes")?.textContent).toBe(
-            "moderado desde 0,32 · alto desde 0,92 · extremo desde 0,99",
+            "moderado desde 0,325 · alto desde 0,924 · extremo desde 0,989",
         );
         const pie = Array.from(container.querySelectorAll(".escala-pie span")).map(
             (s) => s.textContent,

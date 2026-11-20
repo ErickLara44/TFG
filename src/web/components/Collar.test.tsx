@@ -52,7 +52,7 @@ describe("Collar", () => {
 
     it("con resultado enseña la escala, la ruta y la hoja", () => {
         const { container } = render(<Collar {...BASE} ignicion={IGNICION} />);
-        expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,67");
+        expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,670");
         expect(container.querySelector(".ruta")?.textContent).toBe(
             "datos del cubo · ventana hasta el 14/08/2024",
         );
