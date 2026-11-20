@@ -153,6 +153,31 @@ def test_si_la_escritura_falla_no_queda_ni_el_item_ni_el_temporal(tmp_path, monk
     assert list((tmp_path / "NDVI").iterdir()) == []
 
 
+def test_el_temporal_se_vuelca_a_disco_antes_de_renombrarlo(tmp_path, monkeypatch):
+    """Ante un apagado, el renombrado no puede llegar a disco antes que los
+    datos: eso dejaria un .nc vacio o truncado con nombre valido."""
+    import os
+
+    eventos = []
+    fsync_real, replace_real = os.fsync, os.replace
+
+    def fsync(fd):
+        eventos.append("fsync")
+        return fsync_real(fd)
+
+    def replace(origen, destino):
+        eventos.append("replace")
+        return replace_real(origen, destino)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    monkeypatch.setattr(os, "replace", replace)
+
+    _guardar(tmp_path, "NDVI", "2025-03-01")
+
+    assert eventos and eventos[-1] == "replace"
+    assert "fsync" in eventos[:-1], "el temporal tiene que volcarse antes del replace"
+
+
 # --- Guardas ---
 
 def test_una_variable_que_no_es_del_recorte_se_rechaza(tmp_path):

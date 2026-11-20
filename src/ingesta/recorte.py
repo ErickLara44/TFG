@@ -48,6 +48,11 @@ from pathlib import Path
 
 import numpy as np
 
+try:
+    import fcntl
+except ImportError:   # Windows: no hay F_FULLFSYNC, queda fsync
+    fcntl = None
+
 VARIABLES = ("NDVI", "LAI", "SWI_001", "SWI_020", "LST", "FWI")
 
 # variable -> (escala, desplazamiento). valor = entero * escala + desplazamiento.
@@ -121,6 +126,22 @@ def _de_diferencias(diferencias: np.ndarray) -> np.ndarray:
     return np.cumsum(diferencias, axis=1, dtype=np.int16)
 
 
+def _volcar_a_disco(ruta: Path) -> None:
+    """Obliga a que los datos de `ruta` esten en disco, no solo en el sistema operativo.
+
+    Sin esto, un apagado puede dejar el renombrado ya en disco y los datos
+    sin llegar: un .nc vacio o truncado con nombre valido. En macOS `fsync`
+    no basta y se pide `F_FULLFSYNC`; donde no existe, se queda en `fsync`.
+    """
+    fd = os.open(ruta, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+        if fcntl is not None and hasattr(fcntl, "F_FULLFSYNC"):
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+    finally:
+        os.close(fd)
+
+
 def escribir_item(raiz, variable: str, fecha, valores, y, x, fuente: str) -> Path:
     """Guarda un campo (y, x) en la rejilla del cubo. Escritura atomica.
 
@@ -161,7 +182,8 @@ def escribir_item(raiz, variable: str, fecha, valores, y, x, fuente: str) -> Pat
     except BaseException:
         temporal.unlink(missing_ok=True)
         raise
-    temporal.replace(ruta)
+    _volcar_a_disco(temporal)
+    os.replace(temporal, ruta)
     return ruta
 
 
