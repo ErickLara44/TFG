@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapContainer, Polygon, TileLayer, useMap, useMapEvent } from "react-leaflet";
+import {
+    CircleMarker,
+    MapContainer,
+    Polygon,
+    TileLayer,
+    useMap,
+    useMapEvent,
+} from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { consultarFocos, type Foco } from "@/lib/api";
-import { bordesCelda, pasoParaZoom } from "@/lib/laea";
+import { bordesCelda, centroCelda, pasoParaZoom } from "@/lib/laea";
 import { numero } from "@/lib/formato";
 import { cargarIncendios, type Incendio, type Incendios } from "@/lib/incendios";
 import FocosActivos from "./FocosActivos";
@@ -28,6 +35,18 @@ const ROTULOS =
     "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
 const ATRIBUCION =
     "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community";
+
+/**
+ * La marca de la celda consultada.
+ *
+ * Con el zoom inicial (6) un kilómetro es medio píxel y la celda se queda en
+ * un punto de 1-2 px: no se ve dónde se ha consultado. Mientras la celda sea
+ * pequeña en pantalla se dibuja además un anillo de radio fijo en píxeles,
+ * centrado en la CELDA y no en el click, para que marca y polígono coincidan
+ * al acercar. Desde z12 la celda ya se ve por sí misma y la marca sobra.
+ */
+const RADIO_MARCA_PX = 6;
+const ZOOM_SIN_MARCA = 12;
 
 const CENTRO: [number, number] = [40.0, -3.7];
 const LIMITES: [[number, number], [number, number]] = [
@@ -75,6 +94,7 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
     // La celda se dibuja con lib/laea, sin esperar a la API: aparece al
     // pinchar y es, por construccion, la casilla que evalua el modelo.
     const celda = punto ? bordesCelda(punto.lat, punto.lon) : null;
+    const centro = punto ? centroCelda(punto.lat, punto.lon) : null;
     const [zoom, setZoom] = useState(6);
     const [malla, setMalla] = useState(true);
     const paso = pasoParaZoom(zoom);
@@ -146,14 +166,24 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                     <IncendiosRegistrados incendios={incendios} onIncendio={onIncendio} />
                 )}
 
+                {/* `className` va como propiedad directa y no dentro de
+                    `pathOptions`: react-leaflet aplica `pathOptions` con
+                    `setStyle`, que no toca clases, y Leaflet solo pone la
+                    clase al crear el trazo. */}
                 {celda && (
                     <Polygon
                         positions={celda}
-                        pathOptions={{
-                            className: "celda-trazo",
-                            weight: 1.5,
-                            fill: false,
-                        }}
+                        className="celda-trazo"
+                        pathOptions={{ weight: 1.5, fill: false }}
+                    />
+                )}
+                {centro && zoom < ZOOM_SIN_MARCA && (
+                    <CircleMarker
+                        center={centro}
+                        radius={RADIO_MARCA_PX}
+                        className="marca-celda"
+                        interactive={false}
+                        pathOptions={{ weight: 1.5, fill: false }}
                     />
                 )}
             </MapContainer>

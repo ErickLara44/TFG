@@ -84,6 +84,19 @@ export function bordesCelda(lat: number, lon: number): [number, number][] {
 }
 
 /**
+ * Centro de la celda en `[lat, lon]`.
+ *
+ * Es el centro de la casilla que evalúa el modelo, no el punto pinchado: lo
+ * consultado es la celda, y la marca que la señala a zoom bajo tiene que caer
+ * dentro del polígono que se ve al acercar.
+ */
+export function centroCelda(lat: number, lon: number): [number, number] {
+    const { col, fil } = indiceCelda(lat, lon);
+    const [lon4326, lat4326] = a4326(ORIGEN_X + (col + 0.5) * RES, ORIGEN_Y - (fil + 0.5) * RES);
+    return [lat4326, lon4326];
+}
+
+/**
  * Paso de la malla según el zoom, en metros.
  *
  * Por debajo de z9 no se dibuja: a esa escala 25 km son unos pocos píxeles y

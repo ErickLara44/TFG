@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { ORIGEN_X, ORIGEN_Y, RES, a4326, aLAEA, bordesCelda, indiceCelda, pasoParaZoom } from "./laea";
+import {
+    ORIGEN_X,
+    ORIGEN_Y,
+    RES,
+    a4326,
+    aLAEA,
+    bordesCelda,
+    centroCelda,
+    indiceCelda,
+    pasoParaZoom,
+} from "./laea";
 
 // Punto de referencia: 40,2534 N / 5,14 O, dentro del dominio del datacubo.
 const LAT = 40.2534;
@@ -69,6 +79,23 @@ describe("bordesCelda", () => {
         const [lonDesviado, latDesviado] = a4326(centroX + 400, centroY - 400);
         expect(indiceCelda(latDesviado, lonDesviado)).toEqual({ col: 361, fil: 456 });
         expect(bordesCelda(latDesviado, lonDesviado)).toEqual(bordesCelda(LAT, LON));
+    });
+});
+
+describe("centroCelda", () => {
+    it("es el centro de la casilla, no el punto pinchado", () => {
+        // El punto de referencia está a 950 m del borde norte: su centro de
+        // celda queda unos 450 m más al norte.
+        const [lat, lon] = centroCelda(LAT, LON);
+        const [x, y] = aLAEA(lon, lat);
+        expect(x).toBeCloseTo(ORIGEN_X + 361.5 * RES, 3);
+        expect(y).toBeCloseTo(ORIGEN_Y - 456.5 * RES, 3);
+        expect(lat).toBeGreaterThan(LAT);
+    });
+
+    it("cae dentro de la misma celda", () => {
+        const [lat, lon] = centroCelda(LAT, LON);
+        expect(indiceCelda(lat, lon)).toEqual({ col: 361, fil: 456 });
     });
 });
 

@@ -364,6 +364,12 @@ body {
     stroke: var(--hueso);
 }
 
+/* El anillo que señala la celda consultada a zoom bajo. Sin croma: marca un
+   sitio, no es salida del modelo. */
+.marca-celda {
+    stroke: var(--hueso);
+}
+
 /* Sin croma: lo observado no compite con lo predicho. */
 .foco {
     stroke: var(--hueso);
