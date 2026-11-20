@@ -3,6 +3,7 @@ import pyproj
 import numpy as np
 import datetime
 import json
+from dataclasses import dataclass
 from pathlib import Path
 import os
 import sys
@@ -256,31 +257,113 @@ def _calendar_block(var: str, date, n_frames: int) -> np.ndarray:
     return values
 
 
-def _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, T):
+@dataclass(frozen=True)
+class BloqueDinamico:
+    """Lo que una fuente devuelve para una variable dinamica que no es meteo.
+
+    `fechas` y `fuentes` van por frame porque en la ruta en vivo cada dia de
+    la ventana busca su propio "ultimo dato en o antes", y dos frames pueden
+    salir de ficheros distintos.
+    """
+    valores: np.ndarray   # (T, H, W), unidades CRUDAS
+    fechas: list          # ISO, la fecha del dato usado en cada frame
+    fuentes: list         # de donde sale cada frame ("IberFire", "CLMS", "CEMS")
+
+
+class FuenteCubo:
+    """La ruta de siempre: estaticas y dinamicas salen de IberFire.nc.
+
+    El codigo de `dinamica` es el que vivia en `_read_feature_block`, sin
+    tocar: `tests/test_data_fetcher.py` fija con un sha256 que el tensor de
+    esta ruta es identico al de antes de introducir las fuentes.
+    """
+    ruta = "cubo"
+
+    def __init__(self, ds, ultimo_dia: str):
+        target_dt = np.datetime64(ultimo_dia)
+        if target_dt > ds.time.values[-1]:
+            raise ValueError(
+                f"La fecha {ultimo_dia} está fuera del datacubo (último día: "
+                f"{str(ds.time.values[-1])[:10]}). Antes se remapeaba en silencio al "
+                "mismo día de 2021, lo que servía predicciones con topografía y NDVI "
+                "de otro año sin avisar. [F-07]"
+            )
+        self.rejilla = ds
+        self._t_idx = int(np.abs(ds.time.values - target_dt).argmin())
+
+    def dinamica(self, var, T, y_s, y_e, x_s, x_e) -> BloqueDinamico:
+        ds, t_idx = self.rejilla, self._t_idx
+        H, W = y_e - y_s, x_e - x_s
+        if var not in ds.data_vars:
+            raise KeyError(f"{var} (DYNAMIC) no está en el datacubo")
+        if "time" not in ds[var].dims:
+            spatial = ds[var].isel(y=slice(y_s, y_e), x=slice(x_s, x_e)).values
+            valores = np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy()
+            return BloqueDinamico(valores, [None] * T, ["IberFire"] * T)
+
+        t_start = max(0, t_idx - (T - 1))
+        pad_left = (T - 1) - (t_idx - t_start)
+        slice_dc = ds[var].isel(
+            time=slice(t_start, t_idx + 1), y=slice(y_s, y_e), x=slice(x_s, x_e)
+        ).values.astype(np.float32)
+        indices = list(range(t_start, t_idx + 1))
+        if pad_left > 0:
+            first = slice_dc[0:1]
+            slice_dc = np.concatenate([np.repeat(first, pad_left, axis=0), slice_dc], axis=0)
+            indices = [t_start] * pad_left + indices
+        fechas = [str(ds.time.values[i])[:10] for i in indices]
+        return BloqueDinamico(slice_dc, fechas, ["IberFire"] * T)
+
+
+def situar(rejilla, lat: float, lon: float) -> tuple[int, int, float, float]:
+    """(fil, col, x_3035, y_3035) del punto sobre la rejilla del cubo.
+
+    La celda sale de `src.grid.celda_desde_xy`, que NO recorta al dominio: un
+    punto dentro del recuadro que valida la API pero fuera de la rejilla (el
+    mar al sur de 35,46 N, por ejemplo) daria un indice negativo o mayor que
+    el tamanyo, y de ahi un parche de alto negativo que revienta lejos de la
+    causa. Se para aqui, con un mensaje que el usuario entiende.
+    """
+    from src.grid import celda_desde_xy
+
+    x_3035, y_3035 = __transformer_to_3035.transform(lon, lat)
+    fil, col = celda_desde_xy(rejilla, x_3035, y_3035)
+    if not (0 <= fil < rejilla.sizes["y"] and 0 <= col < rejilla.sizes["x"]):
+        raise ValueError(
+            "El punto cae fuera de la rejilla del datacubo, que cubre la "
+            "Península y Baleares."
+        )
+    return fil, col, float(x_3035), float(y_3035)
+
+
+def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
     """Bloque `(T, H, W)` en unidades CRUDAS (antes de `apply_transform`).
 
-    La fuente depende de `feat.kind`:
-      - STATIC: constante en el datacubo, se replica en T.
+    Devuelve `(bloque, procedencia)`; `procedencia` es un `BloqueDinamico`
+    para las variables que lee la fuente y `None` para el resto.
+
+    El origen depende de `feat.kind`:
+      - STATIC: de la rejilla de la fuente, replicada en T.
       - DYNAMIC: si `var` viene de Open-Meteo (`_CLIMATE_DYNAMIC_VARS`), de
-        `last_3` (los 3 últimos días de climatología real); si no, del
-        datacubo, en la ventana de T días que termina en `t_idx` (con
-        relleno por repetición del primer frame si esa ventana empieza
-        antes del principio del datacubo) -- igual que hace el
-        entrenamiento en data_ignition_improved.py.
+        `last_3` (los 3 últimos días de climatología real); si no, de
+        `fuente.dinamica` -- en la ruta del cubo, la ventana de T días que
+        termina en `date`, igual que hace el entrenamiento en
+        data_ignition_improved.py.
       - CALENDAR: un valor por frame vía `_calendar_block`, no uno solo
         replicado (ver su docstring).
     """
     H, W = y_e - y_s, x_e - x_s
+    ds = fuente.rejilla
 
     if feat.kind is Kind.STATIC:
         if var not in ds.data_vars:
             raise KeyError(f"{var} (STATIC) no está en el datacubo")
         spatial = ds[var].isel(y=slice(y_s, y_e), x=slice(x_s, x_e)).values
-        return np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy()
+        return np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy(), None
 
     if feat.kind is Kind.CALENDAR:
         values = _calendar_block(var, date, T)
-        return np.broadcast_to(values[:, None, None], (T, H, W)).astype(np.float32).copy()
+        return np.broadcast_to(values[:, None, None], (T, H, W)).astype(np.float32).copy(), None
 
     # DYNAMIC
     if var in _CLIMATE_DYNAMIC_VARS:
@@ -298,23 +381,75 @@ def _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, 
                 # apply_transform le sumaría 273.15 de más.
                 value = value - 273.15
             block[t] = value
-        return block
+        return block, None
 
-    if var not in ds.data_vars:
-        raise KeyError(f"{var} (DYNAMIC) no está en el datacubo")
-    if "time" not in ds[var].dims:
-        spatial = ds[var].isel(y=slice(y_s, y_e), x=slice(x_s, x_e)).values
-        return np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy()
+    bloque = fuente.dinamica(var, T, y_s, y_e, x_s, x_e)
+    return bloque.valores, bloque
 
-    t_start = max(0, t_idx - (T - 1))
-    pad_left = (T - 1) - (t_idx - t_start)
-    slice_dc = ds[var].isel(
-        time=slice(t_start, t_idx + 1), y=slice(y_s, y_e), x=slice(x_s, x_e)
-    ).values.astype(np.float32)
-    if pad_left > 0:
-        first = slice_dc[0:1]
-        slice_dc = np.concatenate([np.repeat(first, pad_left, axis=0), slice_dc], axis=0)
-    return slice_dc
+
+# La hoja de condiciones: que se ensenya, en que unidad y de donde sale.
+# (clave, etiqueta, unidad, decimales, grupo, origen, variable, factor, suma)
+# `valor = crudo * factor + suma`. El viento llega en m/s y se lee en km/h; el
+# bosque es una fraccion y se lee en %; LST llega en kelvin y se lee en grados.
+_HOJA = (
+    ("temperatura", "temperatura", "°C", 1, "meteorología", "clima", "t2m_mean", 1.0, 0.0),
+    ("humedad", "humedad mín.", "%", 1, "meteorología", "clima", "RH_min", 1.0, 0.0),
+    ("viento", "viento", "km/h", 1, "meteorología", "clima", "wind_speed_mean", 3.6, 0.0),
+    ("direccion", "dirección", "°", 0, "meteorología", "clima", "wind_direction_mean", 1.0, 0.0),
+    ("precipitacion", "precipitación", "mm", 1, "meteorología", "clima", "total_precipitation_mean", 1.0, 0.0),
+    ("elevacion", "elevación", "m", 0, "terreno", "estatica", "elevation_mean", 1.0, 0.0),
+    ("bosque", "bosque", "%", 1, "terreno", "estatica", "CLC_2018_forest_proportion", 100.0, 0.0),
+    ("fwi", "FWI", "", 1, "satélite e índices", "dinamica", "FWI", 1.0, 0.0),
+    ("ndvi", "NDVI", "", 2, "satélite e índices", "dinamica", "NDVI", 1.0, 0.0),
+    ("lai", "LAI", "m²/m²", 2, "satélite e índices", "dinamica", "LAI", 1.0, 0.0),
+    ("swi_001", "SWI 1 d", "%", 1, "satélite e índices", "dinamica", "SWI_001", 1.0, 0.0),
+    ("swi_020", "SWI 20 d", "%", 1, "satélite e índices", "dinamica", "SWI_020", 1.0, 0.0),
+    ("lst", "LST", "°C", 1, "satélite e índices", "dinamica", "LST", 1.0, -273.15),
+)
+
+FUENTE_CUBO = "IberFire"
+
+
+def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
+                          ultimo_dia: str, en_vivo: bool) -> list[dict]:
+    """Las lecturas del collar, cada una con de donde sale y de que fecha es.
+
+    `crudo[var]` es el valor de la celda consultada en el ultimo frame, en
+    las unidades del cubo y ANTES de transformar; `bloques[var]` trae la
+    fecha y la fuente de cada variable dinamica que no es meteo.
+
+    Un hueco se manda como `None`, no como cero: NaN no es JSON, y un cero
+    seria un dato inventado. Lo mismo para un valor de relleno de sensor
+    fuera del rango fisico (`clip_fill`): el modelo lo ve recortado al borde
+    del rango, pero ensenyarlo como lectura seria presentar el relleno como
+    medida.
+    """
+    fin = datetime.date.fromisoformat(ultimo_dia)
+    salida = []
+    for clave, etiqueta, unidad, decimales, grupo, origen, var, factor, suma in _HOJA:
+        fila = {"clave": clave, "etiqueta": etiqueta, "unidad": unidad,
+                "decimales": decimales, "grupo": grupo, "respaldo": False}
+        if origen == "clima":
+            valor = clima[var]
+            fila.update(fuente="Open-Meteo · archivo", fecha_dato=clima["date"],
+                        antiguedad_dias=(fin - datetime.date.fromisoformat(clima["date"])).days)
+        elif origen == "estatica":
+            valor = crudo[var]
+            fila.update(fuente=FUENTE_CUBO, fecha_dato=None, antiguedad_dias=None)
+        else:
+            valor = crudo[var]
+            feat = REGISTRY[var]
+            if feat.clip_fill and not (feat.vmin <= valor <= feat.vmax):
+                valor = float("nan")
+            bloque = bloques[var]
+            fecha, fuente = bloque.fechas[-1], bloque.fuentes[-1]
+            fila.update(fuente=fuente, fecha_dato=fecha,
+                        antiguedad_dias=(fin - datetime.date.fromisoformat(fecha)).days,
+                        respaldo=en_vivo and fuente == FUENTE_CUBO)
+        valor = float(valor)
+        fila["valor"] = None if np.isnan(valor) else valor * factor + suma
+        salida.append(fila)
+    return salida
 
 
 def _load_ignition_stats() -> dict:
@@ -334,23 +469,24 @@ def _load_ignition_stats() -> dict:
     return __ignition_stats_cache
 
 
-async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
-    from src.grid import celda_desde_xy
+async def get_ignition_tensor(lat: float, lon: float, date: str,
+                              fuente=None) -> tuple[np.ndarray, dict]:
+    """Tensor de ignicion y metadatos de la consulta.
 
-    ds = get_datacube(); x_3035, y_3035 = __transformer_to_3035.transform(lon, lat)
-    cy, cx = celda_desde_xy(ds, x_3035, y_3035)
+    `date` es el ULTIMO DIA DE LA VENTANA de entrada, no el dia para el que
+    se predice: el modelo predice el dia siguiente (`t_target = t + 1` en
+    data_ignition_improved.py). El desplazamiento entre la fecha que elige el
+    usuario y esta lo hace `src/api/consulta.py`, en el borde de la API.
+
+    `fuente` decide de donde salen estaticas y dinamicas. Sin ella, la ruta
+    del cubo de siempre.
+    """
+    if fuente is None:
+        fuente = FuenteCubo(get_datacube(), date)
+    ds = fuente.rejilla
+    cy, cx, x_3035, y_3035 = situar(ds, lat, lon)
 
     half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
-
-    target_dt = np.datetime64(date)
-    if target_dt > ds.time.values[-1]:
-        raise ValueError(
-            f"La fecha {date} está fuera del datacubo (último día: "
-            f"{str(ds.time.values[-1])[:10]}). Antes se remapeaba en silencio al "
-            "mismo día de 2021, lo que servía predicciones con topografía y NDVI "
-            "de otro año sin avisar. [F-07]"
-        )
-    t_idx = int(np.abs(ds.time.values - target_dt).argmin())
 
     climate_window = await fetch_climate_window(lat, lon, date, 7)
     today = climate_window[-1]
@@ -362,10 +498,20 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
     raw = np.zeros((T, n_ch, H, W), dtype=np.float32)
     last_3 = climate_window[-3:]
 
+    # Valor crudo de la celda consultada en el ultimo frame, y procedencia de
+    # las dinamicas: lo que ensenya la hoja de condiciones. Se toma del MISMO
+    # bloque que entra al tensor, asi que la lectura y lo que ve el modelo no
+    # pueden ser de celdas distintas.
+    py, px = cy - y_s, cx - x_s
+    crudo_centro, bloques = {}, {}
+
     c = 0
     for var in IGNITION_FEATURES:
         feat = REGISTRY[var]
-        block = _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, T)
+        block, procedencia = _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T)
+        crudo_centro[var] = float(block[T - 1, py, px])
+        if procedencia is not None:
+            bloques[var] = procedencia
         transformed = apply_transform(var, block)
         if feat.transform is Transform.CIRCULAR_DEG:
             raw[:, c] = transformed[0]
@@ -439,8 +585,14 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
         "features": ext_feat,
         "x_3035": float(x_3035),
         "y_3035": float(y_3035),
-        "cell_bounds": cell_bounds
+        "cell_bounds": cell_bounds,
+        "variables": _variables_de_la_hoja(
+            today, crudo_centro, bloques, date, en_vivo=fuente.ruta != "cubo"),
+        "celda": {"fil": cy, "col": cx, "bordes": cell_bounds},
+        "ruta": fuente.ruta,
+        "ultimo_dia": date,
     }
+
 
 # --- TENSOR BUILDING: SPREAD (legado, sin migrar -- ver legacy_spread_config.py) ---
 
