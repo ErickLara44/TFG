@@ -98,15 +98,23 @@ def _troceado_espacial(variable: xr.DataArray) -> tuple[int, int]:
 def leer_ultimos_dias(ds: xr.Dataset, variable: str, indices) -> np.ndarray:
     """Los campos (len(indices), y, x) de esos indices de tiempo, bloque a bloque.
 
-    Los indices se piden juntos: si caen en el mismo tramo temporal del
-    troceado, cada bloque espacial se descomprime una sola vez.
+    El eje temporal se pide con UN slice contiguo, el minimo que cubre los
+    indices, y despues se escogen los dias: una lista de indices contra el
+    NetCDF se resuelve con una lectura por elemento y descomprimiria cada
+    bloque hasta tres veces. Con el slice, si caen en el mismo tramo temporal
+    del troceado, cada bloque espacial se descomprime una sola vez.
     """
     da = ds[variable]
+    n = ds.sizes["time"]
+    absolutos = [i % n for i in indices]
+    primero, ultimo = min(absolutos), max(absolutos)
+    elegidos = [i - primero for i in absolutos]
     campos = np.empty((len(indices), ds.sizes["y"], ds.sizes["x"]), dtype=np.float32)
     alto, ancho = _troceado_espacial(da)
     for y0, y1, x0, x1 in _bloques(ds.sizes["y"], ds.sizes["x"], alto, ancho):
-        campos[:, y0:y1, x0:x1] = da.isel(
-            time=list(indices), y=slice(y0, y1), x=slice(x0, x1)).values
+        tramo = da.isel(time=slice(primero, ultimo + 1),
+                        y=slice(y0, y1), x=slice(x0, x1)).values
+        campos[:, y0:y1, x0:x1] = tramo[elegidos]
     return campos
 
 

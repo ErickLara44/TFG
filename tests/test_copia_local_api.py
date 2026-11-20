@@ -67,11 +67,58 @@ def test_el_troceado_se_lee_del_fichero_y_los_bloques_cubren_la_rejilla(cubo_tro
     assert (cubierto == 1).all(), "cada celda, una vez y solo una"
 
 
-def test_los_tres_dias_se_leen_de_una_vez_por_bloque(cubo_troceado, synthetic_datacube):
+def _espiar_acceso_temporal(monkeypatch):
+    """Anota el `time` de cada `DataArray.isel` y deja que se ejecute."""
+    accesos = []
+    original = xr.DataArray.isel
+
+    def isel(self, *args, **kwargs):
+        if "time" in kwargs:
+            accesos.append(kwargs["time"])
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(xr.DataArray, "isel", isel)
+    return accesos
+
+
+def test_los_tres_dias_se_leen_con_un_slice_contiguo_por_bloque(
+        cubo_troceado, synthetic_datacube, monkeypatch):
+    accesos = _espiar_acceso_temporal(monkeypatch)
+
     campos = C.leer_ultimos_dias(cubo_troceado, "NDVI", [-3, -2, -1])
 
     assert campos.shape == (3, 80, 80)
     assert np.allclose(campos, synthetic_datacube["NDVI"].values[-3:], atol=1e-6)
+    bloques = len(list(C._bloques(80, 80, 30, 30)))
+    assert len(accesos) == bloques, "una lectura por bloque espacial"
+    assert all(isinstance(t, slice) for t in accesos), "nunca una lista de indices"
+    assert all((t.start, t.stop) == (37, 40) for t in accesos)
+
+
+def test_dos_dias_no_contiguos_se_leen_con_el_slice_minimo_que_los_cubre(
+        cubo_troceado, synthetic_datacube, monkeypatch):
+    accesos = _espiar_acceso_temporal(monkeypatch)
+
+    campos = C.leer_ultimos_dias(cubo_troceado, "NDVI", [-3, -1])
+
+    assert campos.shape == (2, 80, 80)
+    assert np.allclose(campos, synthetic_datacube["NDVI"].values[[-3, -1]], atol=1e-6)
+    assert all(isinstance(t, slice) and (t.start, t.stop) == (37, 40) for t in accesos)
+
+
+def test_si_faltan_el_primero_y_el_tercero_se_escriben_solo_esos_dos(
+        cubo_troceado, tmp_path):
+    almacen = tmp_path / "recorte"
+    C.copiar_ultimos_dias(cubo_troceado, almacen, variables=("NDVI",), avisar=lambda _: None)
+    for dia in (DIAS[0], DIAS[2]):
+        recorte.ruta_item(almacen, "NDVI", dia).unlink()
+
+    copiadas = C.copiar_ultimos_dias(cubo_troceado, almacen, variables=("NDVI",),
+                                     avisar=lambda _: None)
+
+    assert copiadas == [("NDVI", DIAS[0]), ("NDVI", DIAS[2])]
+    assert recorte.fechas_disponibles(almacen, "NDVI") == [
+        datetime.date.fromisoformat(d) for d in DIAS]
 
 
 def test_volver_a_lanzarlo_no_relee_lo_que_ya_esta(cubo_troceado, tmp_path, monkeypatch):
