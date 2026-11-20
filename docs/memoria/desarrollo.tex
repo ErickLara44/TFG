@@ -517,7 +517,7 @@ La selección del modelo entregado se realiza por \textbf{AUPRC sobre validació
 \subsubsection*{Dos ablaciones de la arquitectura}
 \label{subsec:ablaciones_arquitectura}
 
-Para aislar qué aporta cada componente de la ConvLSTM se entrenan dos variantes con el mismo protocolo: mismas variables, mismo conjunto de entrenamiento, misma función de pérdida y misma selección en validación.
+Para aislar qué aporta cada componente de la ConvLSTM se entrenan dos variantes con el mismo protocolo: mismas variables, mismo conjunto de entrenamiento, misma función de pérdida y misma selección en validación. Hay una diferencia que debe declararse: la ConvLSTM se entrenó con lotes de 16 muestras y las dos ablaciones con lotes de 4, de modo que estas dan cuatro veces más pasos de optimización por época.
 
 \begin{itemize}
     \item La \textbf{CNN} (\texttt{IgnitionCNN}) sustituye las celdas ConvLSTM por bloques convolucionales y procesa solo el parche del último día. Conserva el contexto espacial y elimina la recurrencia. Desde la atención espacial en adelante es idéntica a la ConvLSTM; no tiene atención temporal porque no hay eje temporal.
