@@ -21,8 +21,8 @@
     --apagado: #93ad96;
     --tenue: #6b8570;
 
-    /* Escala de peligro. Los cortes los fija src/api/inference.py:87-94 y los
-       lee src/web/lib/riesgo.ts. Aqui solo estan los colores. */
+    /* Escala de peligro. Los cortes los fija el checkpoint y llegan en la
+       respuesta de la API (`cortes`). Aqui solo estan los colores. */
     --bajo: #6f9c78;
     --moderado: #d2b34c;
     --alto: #d4823a;
@@ -215,6 +215,17 @@ body {
 .escala-pie {
     display: flex;
     margin-top: 9px;
+}
+
+/* Las bandas estrechas no tienen rotulo, pero conservan su hueco. */
+.escala-pie span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.escala-cortes {
+    margin-top: 2px;
 }
 
 /* --- Accion -------------------------------------------------------------- */
