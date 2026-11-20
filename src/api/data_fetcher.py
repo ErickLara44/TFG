@@ -336,6 +336,20 @@ def situar(rejilla, lat: float, lon: float) -> tuple[int, int, float, float]:
     return fil, col, float(x_3035), float(y_3035)
 
 
+def en_espanya(rejilla, fil: int, col: int) -> bool:
+    """True si la celda es de España segun `is_spain`, la mascara del cubo.
+
+    Es la misma mascara con la que se muestrearon los positivos y los
+    negativos del entrenamiento: fuera de ella el modelo no vio nada.
+    """
+    return bool(float(rejilla["is_spain"].isel(y=fil, x=col).values) > 0.5)
+
+
+def fuente_para(ultimo_dia: datetime.date):
+    """La fuente del tensor para una ventana que acaba en `ultimo_dia`."""
+    return FuenteCubo(get_datacube(), ultimo_dia.isoformat())
+
+
 def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
     """Bloque `(T, H, W)` en unidades CRUDAS (antes de `apply_transform`).
 
@@ -488,15 +502,18 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
 
     half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
 
-    climate_window = await fetch_climate_window(lat, lon, date, 7)
-    today = climate_window[-1]
-    fwi_val = compute_fwi_window(climate_window)
-
+    # Solo los T dias que entran al tensor. Antes se pedian 7 para calcular un
+    # FWI propio que ya no se ensenya (el de la hoja es el que ve el modelo):
+    # pedir de mas hacia fallar la consulta por un hueco en un dia que el
+    # tensor ni usa.
     T = 3
+    climate_window = await fetch_climate_window(lat, lon, date, T)
+    today = climate_window[-1]
+
     n_ch = N_IGNITION_CHANNELS
     H, W = y_e - y_s, x_e - x_s
     raw = np.zeros((T, n_ch, H, W), dtype=np.float32)
-    last_3 = climate_window[-3:]
+    last_3 = climate_window[-T:]
 
     # Valor crudo de la celda consultada en el ultimo frame, y procedencia de
     # las dinamicas: lo que ensenya la hoja de condiciones. Se toma del MISMO
@@ -554,21 +571,6 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
     stds = np.array([stats[n]["std"] for n in IGNITION_CHANNELS], dtype=np.float32)
     raw = (raw - means.reshape(1, -1, 1, 1)) / stds.reshape(1, -1, 1, 1)
 
-    # --- METADATA FOR FRONTEND ---
-    # Extract real values from the center pixel for UI display
-    ext_feat = {
-        "FWI": fwi_val,
-        "humidity": today["RH_min"],
-        "temperature": today["t2m_mean"],
-        "wind_speed": today["wind_speed_mean"],
-        "wind_direction": today["wind_direction_mean"],
-        "precipitation": today["total_precipitation_mean"],
-        "elevation": float(ds['elevation_mean'].sel(x=x_3035, y=y_3035, method="nearest").values),
-        "slope": float(ds['slope_mean'].sel(x=x_3035, y=y_3035, method="nearest").values),
-        "forest_prop": float(ds['CLC_2018_forest_proportion'].sel(x=x_3035, y=y_3035, method="nearest").values),
-        "scrub_prop": float(ds['CLC_2018_scrub_proportion'].sel(x=x_3035, y=y_3035, method="nearest").values),
-    }
-
     cell_bounds = _bordes_celda(ds, x_3035, y_3035)
 
     if np.isnan(raw).any():
@@ -582,10 +584,8 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
         )
 
     return raw[np.newaxis, ...], {
-        "features": ext_feat,
         "x_3035": float(x_3035),
         "y_3035": float(y_3035),
-        "cell_bounds": cell_bounds,
         "variables": _variables_de_la_hoja(
             today, crudo_centro, bloques, date, en_vivo=fuente.ruta != "cubo"),
         "celda": {"fil": cy, "col": cx, "bordes": cell_bounds},

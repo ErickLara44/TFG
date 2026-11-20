@@ -341,5 +341,6 @@ def test_get_ignition_tensor_reports_todays_precipitation(monkeypatch, tmp_path,
 
     _, meta = asyncio.run(df.get_ignition_tensor(lat, lon, date_str))
 
-    n_dias_ventana = 7  # el que pasa get_ignition_tensor a fetch_climate_window
-    assert meta["features"]["precipitation"] == pytest.approx(12.5 * n_dias_ventana)
+    n_dias_ventana = 3  # el que pasa get_ignition_tensor a fetch_climate_window
+    precipitacion = next(v for v in meta["variables"] if v["clave"] == "precipitacion")
+    assert precipitacion["valor"] == pytest.approx(12.5 * n_dias_ventana)
