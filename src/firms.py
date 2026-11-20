@@ -95,11 +95,28 @@ def a_rejilla(df, ds, verbose=True):
     return d
 
 
-def quitar_sitios_fijos(d, anyos_min=ANYOS_SITIO_FIJO, verbose=True):
+def celdas_de_sitios_fijos(d, anyos_min=ANYOS_SITIO_FIJO):
+    """Celdas (fil, col) con detecciones en `anyos_min` o mas anyos distintos.
+
+    Una celda asi no es un incendio, es una instalacion. Se separa de
+    `quitar_sitios_fijos` porque el proxy de FIRMS en vivo necesita la LISTA
+    --que se exporta una vez a data/firms_sitios_fijos.json-- y no el
+    DataFrame filtrado: los CSV historicos de los que sale ocupan cientos de
+    MB y viven en el disco externo, asi que la API no puede recalcularla.
+
+    Definir y aplicar tienen que salir del mismo sitio o acaban divergiendo.
+    """
     d = d.copy()
     d["celda"] = d["fil"].values * 100000 + d["col"].values
     anyos = d.groupby("celda")["acq_date"].apply(lambda s: s.dt.year.nunique())
-    fijos = set(anyos[anyos >= anyos_min].index)
+    return {(int(c // 100000), int(c % 100000))
+            for c in anyos[anyos >= anyos_min].index}
+
+
+def quitar_sitios_fijos(d, anyos_min=ANYOS_SITIO_FIJO, verbose=True):
+    d = d.copy()
+    d["celda"] = d["fil"].values * 100000 + d["col"].values
+    fijos = {f * 100000 + c for f, c in celdas_de_sitios_fijos(d, anyos_min)}
     quita = d["celda"].isin(fijos)
     if verbose:
         print(f"  sitios fijos ({anyos_min}+ anyos): {len(fijos)} celdas, "
