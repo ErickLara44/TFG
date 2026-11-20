@@ -14,6 +14,12 @@ from src.ingesta import recorte_clms as C
 
 LAT = np.array([43.75, 43.5, 43.25])
 LON = np.array([-10.75, -10.5, -10.25])
+# Origen FINO para NDVI y LAI (300 m en la realidad): puntos cada 0,003 grados
+# alrededor de las celdas del destino (que son de 1 km: ~0,009 x 0,012 grados),
+# para que `remallar_media` tenga con que promediar. Con el origen de 0,25 grados
+# de LAT/LON ningun punto cae en esas celdas y todo sale NaN.
+FINA_LAT = np.arange(43.50, 43.46, -0.003)
+FINA_LON = np.arange(-10.60, -10.54, 0.003)
 D = datetime.date
 
 
@@ -38,6 +44,13 @@ def _descargador(registro, valores=None, falla_en=None):
         registro.append(item["id"])
         valor = (valores or {}).get(item["id"], 300.0 if "LST" in item["id"] else 1.0)
         campo = np.full((1, len(LAT), len(LON)), valor)
+        fino = np.full((1, len(FINA_LAT), len(FINA_LON)), valor)
+        if "NDVI" in item["id"] or "LAI" in item["id"]:
+            nombre, factor = ("NDVI", 0.5) if "NDVI" in item["id"] else ("LAI", 2.0)
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            xr.Dataset({nombre: (("time", "lat", "lon"), fino * factor)},
+                       coords={"time": [0], "lat": FINA_LAT, "lon": FINA_LON}).to_netcdf(destino)
+            return destino
         if "SWI" in item["id"]:
             variables = {f"SWI_{n:03d}": campo * n for n in (1, 20)}
         elif "NDVI" in item["id"]:
@@ -76,7 +89,8 @@ def test_ndvi_se_guarda_por_decena_no_expandido_a_diario(tmp_path, rejilla):
     decenas = [D(2025, 1, 1), D(2025, 1, 11), D(2025, 1, 21)]
     _procesar(tmp_path, rejilla, "NDVI", _items("c_gls_NDVI300", decenas), _descargador([]))
 
-    assert recorte.fechas_disponibles(tmp_path / "recorte", "NDVI") == decenas
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "NDVI") == [
+        D(2025, 1, 10), D(2025, 1, 20), D(2025, 1, 31)], "con el dia en que acaba cada decena"
 
 
 # --- Reanudable por item ---
@@ -346,6 +360,7 @@ def _entorno_de_guion(tmp_path, rejilla, monkeypatch, descargar, catalogo):
 
     monkeypatch.setattr(G, "local_dir", lambda: tmp_path)
     monkeypatch.setattr(recorte, "directorio_por_defecto", lambda: tmp_path / "recorte")
+    rejilla.contrastada_con_el_cubo = True   # lo que haria el `del_cubo` real
     monkeypatch.setattr(C.Rejilla, "del_cubo", classmethod(lambda cls, ruta=None: rejilla))
     monkeypatch.setattr(cdse, "token_cdse_usuario", lambda: ("TOKEN-SECRETO", 600.0))
     monkeypatch.setattr(cdse, "buscar_items",
@@ -527,7 +542,7 @@ def test_los_ejes_escritos_son_los_de_la_rejilla_del_cubo(tmp_path, rejilla):
 def test_una_rejilla_con_los_ejes_al_reves_se_rechaza():
     estaticas = xr.Dataset(coords={"y": np.array([1.0e6, 2.0e6]),
                                    "x": np.array([2_674_734.3466, 2_675_734.3466])})
-    with pytest.raises(ValueError, match="decreciente"):
+    with pytest.raises(ValueError, match="eje y"):
         C.Rejilla(estaticas)
 
 
@@ -535,14 +550,6 @@ def test_un_campo_de_otra_forma_que_la_rejilla_no_se_escribe(rejilla):
     campo = np.full((3, 3), 0.5)
     with pytest.raises(ValueError, match="No se escribe nada"):
         C._exigir_unidades("NDVI", campo, rejilla)
-
-
-def test_la_rejilla_del_cubo_real_se_lee_de_datacube_static():
-    if not C.RUTA_ESTATICAS.exists():
-        pytest.skip("data/datacube_static.nc no esta en este arbol")
-    r = C.Rejilla.del_cubo()
-    assert (len(r.y), len(r.x)) == (920, 1188)
-    assert r.y[0] == pytest.approx(2_492_195.9911) and r.x[0] == pytest.approx(2_674_734.3466)
 
 
 # --- Cortes: un crudo superviviente no se da por bueno ---
@@ -730,3 +737,150 @@ def test_una_pasada_de_lst_no_deja_mas_de_un_parcial_vivo(tmp_path, rejilla):
 
     assert max(vivos) <= 1, vivos
     assert len(recorte.fechas_disponibles(tmp_path / "recorte", "LST")) == 5
+
+
+# --- Hallazgo 4: NDVI y LAI llevan la fecha del FIN de su decena ---
+
+@pytest.mark.parametrize("inicio, fin", [
+    (D(2025, 1, 1), D(2025, 1, 10)), (D(2025, 1, 11), D(2025, 1, 20)),
+    (D(2025, 1, 21), D(2025, 1, 31)),
+    (D(2025, 2, 21), D(2025, 2, 28)), (D(2024, 2, 21), D(2024, 2, 29)),
+    (D(2025, 4, 21), D(2025, 4, 30))])
+def test_la_decena_se_guarda_con_el_dia_en_que_acaba(tmp_path, rejilla, inicio, fin):
+    _procesar(tmp_path, rejilla, "LAI", _items("c_gls_LAI300", [inicio]), _descargador([]))
+
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "LAI") == [fin]
+
+
+def test_una_consulta_anterior_al_fin_de_la_decena_no_la_usa(tmp_path, rejilla):
+    """El compuesto del 1 al 10 trae observaciones del 10 y se publica despues."""
+    _procesar(tmp_path, rejilla, "NDVI", _items("c_gls_NDVI300", [D(2025, 1, 1)]),
+              _descargador([]))
+    almacen = tmp_path / "recorte"
+
+    assert recorte.ultimo_en_o_antes(almacen, "NDVI", D(2025, 1, 5)) is None
+    assert recorte.ultimo_en_o_antes(almacen, "NDVI", D(2025, 1, 9)) is None
+    assert recorte.ultimo_en_o_antes(almacen, "NDVI", D(2025, 1, 10)) == D(2025, 1, 10)
+
+
+def test_la_decena_guardada_con_la_fecha_nueva_se_reconoce_como_hecha(tmp_path, rejilla):
+    items = _items("c_gls_NDVI300", [D(2025, 1, 1), D(2025, 1, 11)])
+    bajados = []
+    assert _procesar(tmp_path, rejilla, "NDVI", items, _descargador(bajados)) == 2
+    assert _procesar(tmp_path, rejilla, "NDVI", items, _descargador(bajados)) == 0
+    assert len(bajados) == 2
+
+
+# --- Hallazgo 2: un item vacio no se escribe ---
+
+def test_ndvi_y_lai_con_origen_fino_llevan_valores_y_pasan_por_la_media(
+        tmp_path, rejilla, monkeypatch):
+    from src.ingesta import rejilla as R
+
+    llamadas = []
+    real = R.remallar_media
+    monkeypatch.setattr(R, "remallar_media", lambda *a, **k: llamadas.append(1) or real(*a, **k))
+    _procesar(tmp_path, rejilla, "NDVI", _items("c_gls_NDVI300", [D(2025, 1, 1)]), _descargador([]))
+    _procesar(tmp_path, rejilla, "LAI", _items("c_gls_LAI300", [D(2025, 1, 1)]), _descargador([]))
+
+    assert len(llamadas) == 2, "NDVI y LAI se remallan por media, no por interpolacion"
+    for variable, esperado in (("NDVI", 0.5), ("LAI", 2.0)):
+        valores, fuente = recorte.leer_item(tmp_path / "recorte", variable, "2025-01-10")
+        assert fuente == "CLMS"
+        assert valores == pytest.approx(np.full((2, 3), esperado), abs=0.01)
+
+
+def test_la_rama_de_media_es_la_de_ndvi_y_lai_y_no_la_de_swi_ni_lst():
+    assert {n for n, p in C.PRODUCTOS.items() if p.por_media} == {"NDVI", "LAI"}
+
+
+def test_un_ndvi_entero_en_nan_no_se_escribe_y_el_error_dice_variable_fecha_y_fraccion(
+        tmp_path, rejilla):
+    """Con el origen de 0,25 grados ningun punto cae en las celdas: todo NaN."""
+    def descarga_gruesa(item, destino):
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        xr.Dataset({"NDVI": (("time", "lat", "lon"), np.full((1, 3, 3), 0.5))},
+                   coords={"time": [0], "lat": LAT, "lon": LON}).to_netcdf(destino)
+        return destino
+
+    with pytest.raises(ValueError) as visto:
+        _procesar(tmp_path, rejilla, "NDVI", _items("c_gls_NDVI300", [D(2025, 1, 1)]),
+                  descarga_gruesa)
+
+    mensaje = str(visto.value)
+    assert "NDVI" in mensaje and "2025-01-10" in mensaje and "0%" in mensaje
+    assert recorte.fechas_disponibles(tmp_path / "recorte", "NDVI") == []
+    assert list((tmp_path / "paso").iterdir()) == []
+
+
+def test_la_fraccion_minima_se_mide_dentro_de_espanya(rejilla):
+    campo = np.full((2, 3), np.nan)
+    campo[0, :] = 0.5                      # la fila de arriba (la de Espanya) llena
+    rejilla.mascara_espana = np.array([[True, True, True], [False, False, False]])
+    C._exigir_cobertura("NDVI", D(2025, 1, 10), campo, rejilla)
+
+    rejilla.mascara_espana = np.array([[False, False, False], [True, True, True]])
+    with pytest.raises(ValueError, match="NDVI.*2025-01-10"):
+        C._exigir_cobertura("NDVI", D(2025, 1, 10), campo, rejilla)
+
+
+def test_un_swi_diario_normal_no_se_rechaza_pero_uno_muerto_si(rejilla):
+    """El SWI diario cubre por diseno entre el 46 y el 73 % de las celdas (franjas de pasada)."""
+    campo = np.full((2, 3), np.nan)
+    campo.flat[:3] = 50.0                  # 50 %
+    C._exigir_cobertura("SWI_001", D(2025, 1, 1), campo, rejilla)
+    campo.flat[:] = np.nan
+    campo.flat[0] = 50.0                   # 17 %
+    with pytest.raises(ValueError, match="SWI_001"):
+        C._exigir_cobertura("SWI_001", D(2025, 1, 1), campo, rejilla)
+    with pytest.raises(ValueError):
+        C._exigir_cobertura("NDVI", D(2025, 1, 10), np.where(np.arange(6).reshape(2, 3) < 2, 0.5, np.nan), rejilla)
+
+
+# --- Hallazgo 1: la rejilla se contrasta con la del cubo ---
+
+def test_una_rejilla_con_el_origen_desplazado_se_rechaza():
+    """Mismo tamanyo, ejes en convencion de centro: escribiria el campo medio kilometro corrido."""
+    estaticas = xr.Dataset(coords={"y": np.array([2_492_195.9911, 2_491_195.9911]) - 500.0,
+                                   "x": np.array([2_674_734.3466, 2_675_734.3466,
+                                                  2_676_734.3466]) + 500.0})
+    with pytest.raises(ValueError, match="eje"):
+        C.Rejilla(estaticas)
+
+
+def test_una_rejilla_con_otra_resolucion_se_rechaza():
+    estaticas = xr.Dataset(coords={"y": np.array([2_492_195.9911, 2_491_695.9911]),
+                                   "x": np.array([2_674_734.3466, 2_675_734.3466])})
+    with pytest.raises(ValueError, match="eje"):
+        C.Rejilla(estaticas)
+
+
+def test_la_rejilla_del_cubo_real_es_la_de_datacube_static():
+    if not C.RUTA_ESTATICAS.exists():
+        pytest.skip("data/datacube_static.nc no esta en este arbol")
+    r = C.Rejilla.del_cubo()
+    assert r.contrastada_con_el_cubo and r.mascara_espana is not None
+    assert r.mascara_espana.shape == (920, 1188) and r.mascara_espana.any()
+
+
+def test_contrastar_con_un_fichero_de_otra_forma_dice_que_no_casa(tmp_path, rejilla):
+    ruta = tmp_path / "otro.nc"
+    xr.Dataset(coords={"y": rejilla.y, "x": rejilla.x}).to_netcdf(ruta)
+
+    with pytest.raises(ValueError, match=r"920.*1188|forma"):
+        rejilla.contrastar_con_el_cubo(ruta)
+
+
+def test_el_almacen_real_exige_una_rejilla_contrastada(tmp_path, rejilla, monkeypatch):
+    real = tmp_path / "real"
+    monkeypatch.setattr(recorte, "directorio_por_defecto", lambda: real)
+
+    with pytest.raises(ValueError, match="contrast"):
+        C.procesar_item(C.PRODUCTOS["SWI"], _items("c_gls_SWI", [D(2025, 1, 1)])[0], rejilla,
+                        real, tmp_path / "paso", _descargador([]))
+    assert not real.exists()
+
+    rejilla.contrastada_con_el_cubo = True
+    C.procesar_item(C.PRODUCTOS["SWI"], _items("c_gls_SWI", [D(2025, 1, 1)])[0], rejilla,
+                    real, tmp_path / "paso", _descargador([]))
+    assert recorte.fechas_disponibles(real, "SWI_001") == [D(2025, 1, 1)]

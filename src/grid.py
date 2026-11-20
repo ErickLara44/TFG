@@ -22,6 +22,16 @@ from __future__ import annotations
 
 import numpy as np
 
+# La rejilla de IberFire (EPSG:3035, celdas de 1 km), tal como la lleva
+# `data/datacube_static.nc`: `x[0]` es el borde oeste y `y[0]` el borde norte.
+# Los usa quien escribe sobre esa rejilla sin abrir el cubo para saber si unos
+# ejes son los suyos (`src/ingesta/recorte_clms.py`); la web tiene los mismos
+# valores en `src/web/lib/laea.ts`.
+ORIGEN_X = 2674734.3466
+ORIGEN_Y = 2492195.9911
+RES = 1000.0
+FILAS, COLUMNAS = 920, 1188
+
 
 def resolucion(ds) -> float:
     """Resolucion en metros, exigiendo lo que `celdas_desde_xy` asume en silencio.

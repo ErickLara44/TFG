@@ -6,9 +6,16 @@ como un fichero por variable y fecha:
 
     <raiz>/<VARIABLE>/<AAAA-MM-DD>.nc
 
-La fecha es la del DATO: la decena para NDVI y LAI (dias 1, 11 y 21), el dia
-para SWI, LST y FWI. La API busca "el ultimo dato en o antes" de cada dia de
-la ventana y dice de que fecha es; nunca descarga nada al vuelo.
+La fecha es la del DATO, con una convencion por tipo de producto:
+  - SWI, LST y FWI: el dia al que pertenece el dato.
+  - NDVI y LAI: el ULTIMO dia de la ventana de su compuesto de 10 dias (10, 20
+    o el ultimo dia del mes), no el primero. El catalogo los fecha por el
+    inicio (1, 11, 21), pero un compuesto lleva observaciones de todos sus
+    dias y se publica despues: con la fecha de inicio, "en o antes de D" para
+    un D del 1 al 10 devolveria un dato posterior a D. Quien escribe (`recorte_clms`)
+    hace esa conversion; este modulo guarda la fecha que le dan.
+La API busca "el ultimo dato en o antes" de cada dia de la ventana y dice de
+que fecha es; nunca descarga nada al vuelo.
 
 POR QUE ENTEROS DE 16 BITS Y DIFERENCIAS
 ----------------------------------------

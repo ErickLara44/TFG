@@ -23,6 +23,7 @@ disco interno tiene entre 4 y 13 GB libres.
 """
 from __future__ import annotations
 
+import calendar
 import datetime
 import os
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from src import grid
 from src.ingesta import recorte
 from src.ingesta.clms import (COLECCION_LAI, COLECCION_LST_PRODUCCION,
                               COLECCION_NDVI, COLECCION_SWI, _ejes,
@@ -47,6 +49,25 @@ RUTA_ESTATICAS = Path(__file__).resolve().parents[2] / "data" / "datacube_static
 # que sale no esta en esas unidades -- un fichero sin sus atributos de escala
 # llegaria con enteros empaquetados -- porque ese error viaja entero hasta el
 # modelo sin que nada se queje.
+# COBERTURA. Fraccion minima de celdas finitas, medida DENTRO de `is_spain`, que
+# se le exige a un campo antes de escribirlo. `remallar_media` deja NaN sin
+# avisar y contaba con que `ensamblar_mes` lo comprobara; esta cadena no pasa
+# por `ensamblar_mes`, asi que lo repone aqui, con su misma fraccion
+# (`cubo.FRACCION_FINITA_MINIMA`, 0,50). Un item vacio no es solo inutil: tapa
+# la decena buena anterior, porque NDVI y LAI no se rellenan al leer.
+# EXCEPCION, SWI: un SWI diario cubre por diseno el 46-73 % de las celdas (el
+# satelite pasa por franjas; por eso se rellena al leer), asi que 0,50 rechazaria
+# un dia normal. Se le pone la mitad: 0,25 caza el canal muerto, no el hueco de
+# pasada. Es la unica cifra de esta cadena que no sale de la ingesta.
+COBERTURA_MINIMA_SWI = 0.25
+
+
+def _cobertura_minima(variable: str) -> float:
+    from src.ingesta.cubo import FRACCION_FINITA_MINIMA
+
+    return COBERTURA_MINIMA_SWI if variable.startswith("SWI") else FRACCION_FINITA_MINIMA
+
+
 RANGO_FISICO = {"NDVI": (-1.0, 1.0), "LAI": (0.0, 8.0),
                 "SWI_001": (0.0, 100.0), "SWI_020": (0.0, 100.0),
                 "LST": (170.0, 350.0)}
@@ -65,12 +86,13 @@ class Producto:
     variables: tuple
     por_media: bool        # True: 300 m -> 1 km promediando. False: interpolacion.
     horario: bool = False  # True: 24 items por dia que se promedian (LST).
+    decadal: bool = False  # True: un item cada 10 dias (NDVI y LAI).
 
 
 PRODUCTOS = {
     "SWI": Producto("SWI", COLECCION_SWI, ("SWI_001", "SWI_020"), por_media=False),
-    "NDVI": Producto("NDVI", COLECCION_NDVI, ("NDVI",), por_media=True),
-    "LAI": Producto("LAI", COLECCION_LAI, ("LAI",), por_media=True),
+    "NDVI": Producto("NDVI", COLECCION_NDVI, ("NDVI",), por_media=True, decadal=True),
+    "LAI": Producto("LAI", COLECCION_LAI, ("LAI",), por_media=True, decadal=True),
     "LST": Producto("LST", COLECCION_LST_PRODUCCION, ("LST",), por_media=False, horario=True),
 }
 
@@ -88,22 +110,93 @@ class Rejilla:
         self.estaticas = estaticas
         self.y = np.asarray(estaticas.y.values, dtype=np.float64)
         self.x = np.asarray(estaticas.x.values, dtype=np.float64)
-        # El cubo tiene y decreciente (norte primero) y x creciente. `recorte.leer_item`
-        # corta por posicion, asi que un eje al reves desplazaria celdas sin avisar.
         if self.y.ndim != 1 or self.x.ndim != 1 or len(self.y) < 2 or len(self.x) < 2:
             raise ValueError("La rejilla necesita ejes y y x de una dimension y 2 celdas o mas.")
-        if not (np.all(np.diff(self.y) < 0) and np.all(np.diff(self.x) > 0)):
-            raise ValueError("La rejilla del cubo tiene y decreciente y x creciente; "
-                             "los ejes recibidos no lo cumplen.")
+        # `recorte.leer_item` corta por posicion y no mira coordenadas: unos ejes
+        # que no sean los del cubo (en convencion de centro, de un recorte, de
+        # otra version) escribirian el campo corrido sin ningun error. Los
+        # ejes del cubo son borde oeste / borde norte y celdas de 1 km.
+        esperado_x = grid.ORIGEN_X + grid.RES * np.arange(len(self.x))
+        esperado_y = grid.ORIGEN_Y - grid.RES * np.arange(len(self.y))
+        for eje, recibido, esperado, origen in (("x", self.x, esperado_x, grid.ORIGEN_X),
+                                                ("y", self.y, esperado_y, grid.ORIGEN_Y)):
+            if not np.allclose(recibido, esperado, rtol=0, atol=1e-3):
+                raise ValueError(
+                    f"El eje {eje} no es el del cubo: tiene que empezar en el borde "
+                    f"{origen!r} y avanzar {grid.RES:g} m por celda, y empieza en "
+                    f"{recibido[0]!r} con paso {recibido[1] - recibido[0]!r}. No se escribe "
+                    "sobre una rejilla que no es la de IberFire.")
+        self.contrastada_con_el_cubo = False
+        mascara = estaticas["is_spain"] if "is_spain" in estaticas.data_vars else None
+        # Sin `is_spain` (una rejilla sintetica) la cobertura se mide en toda la rejilla.
+        self.mascara_espana = (np.asarray(mascara.values) == 1) if mascara is not None else None
         self.lat, self.lon = malla_latlon_destino(estaticas)
+
+    def contrastar_con_el_cubo(self, ruta=RUTA_ESTATICAS):
+        """Exige que esta rejilla sea, valor a valor, la de `data/datacube_static.nc`.
+
+        Es lo que habilita escribir en el almacen real (`procesar_item`). Para
+        con un error que dice que no casa: la forma o el eje.
+        """
+        import xarray as xr
+
+        with xr.open_dataset(ruta) as cubo:
+            y = np.asarray(cubo.y.values, dtype=np.float64)
+            x = np.asarray(cubo.x.values, dtype=np.float64)
+        if (len(y), len(x)) != (grid.FILAS, grid.COLUMNAS):
+            raise ValueError(f"{ruta} tiene forma ({len(y)}, {len(x)}) y la rejilla del "
+                             f"cubo es ({grid.FILAS}, {grid.COLUMNAS}).")
+        if (len(self.y), len(self.x)) != (len(y), len(x)):
+            raise ValueError(
+                f"La rejilla tiene forma ({len(self.y)}, {len(self.x)}) y la del cubo es "
+                f"({len(y)}, {len(x)}). No se escribe en el almacen real.")
+        for eje, propio, del_cubo in (("y", self.y, y), ("x", self.x, x)):
+            if not np.array_equal(propio, del_cubo):
+                raise ValueError(f"El eje {eje} de la rejilla no es igual al de {ruta}: "
+                                 "no se escribe en el almacen real.")
+        self.contrastada_con_el_cubo = True
+        return self
 
     @classmethod
     def del_cubo(cls, ruta=RUTA_ESTATICAS):
-        """La rejilla de `data/datacube_static.nc`: la unica sobre la que se escribe."""
+        """La rejilla de `data/datacube_static.nc`, ya contrastada: la del almacen real."""
         import xarray as xr
 
         with xr.open_dataset(ruta) as estaticas:
-            return cls(estaticas.load())
+            return cls(estaticas.load()).contrastar_con_el_cubo(ruta)
+
+
+def fecha_de_guardado(producto: Producto, fecha: datetime.date) -> datetime.date:
+    """La fecha con la que se guarda un item del catalogo.
+
+    NDVI y LAI son compuestos de 10 dias y el catalogo los fecha por el
+    INICIO (dias 1, 11 y 21). Se guardan con el ULTIMO dia de la ventana (10,
+    20 o fin de mes): el lector sirve "el ultimo en o antes de D", y con la
+    fecha de inicio devolveria para un dia del 1 al 10 un compuesto con
+    observaciones posteriores a D, publicado despues. Con el fin, un item solo
+    es visible cuando ya habia acabado de observarse.
+    """
+    if not producto.decadal:
+        return fecha
+    if fecha.day <= 10:
+        return fecha.replace(day=10)
+    if fecha.day <= 20:
+        return fecha.replace(day=20)
+    return fecha.replace(day=calendar.monthrange(fecha.year, fecha.month)[1])
+
+
+def _exigir_cobertura(variable: str, fecha, campo, rejilla: Rejilla) -> None:
+    """Para si el campo no llega a la fraccion minima de celdas finitas dentro de Espanya."""
+    from src.ingesta.cubo import fraccion_finita
+
+    mascara = (rejilla.mascara_espana if rejilla.mascara_espana is not None
+               else np.ones(campo.shape, dtype=bool))
+    fraccion = fraccion_finita(campo, mascara)
+    minimo = _cobertura_minima(variable)
+    if fraccion < minimo:
+        raise ValueError(
+            f"{variable} {fecha}: solo el {fraccion:.0%} de las celdas de Espanya tiene dato "
+            f"(minimo {minimo:.0%}). No se escribe: seria un item vacio que tapa el anterior.")
 
 
 def _exigir_unidades(variable: str, campo, rejilla: Rejilla) -> None:
@@ -225,7 +318,7 @@ def pendientes(producto: Producto, items: list, almacen) -> list:
     if not producto.horario:
         ya = set.intersection(*(set(recorte.fechas_disponibles(almacen, v))
                                 for v in producto.variables))
-        return sorted((i for i in items if i["fecha"] not in ya),
+        return sorted((i for i in items if fecha_de_guardado(producto, i["fecha"]) not in ya),
                       key=lambda i: (i["fecha"], i["id"]))
 
     cerrados = set(recorte.fechas_disponibles(almacen, "LST"))
@@ -242,6 +335,11 @@ def pendientes(producto: Producto, items: list, almacen) -> list:
 def procesar_item(producto: Producto, item: dict, rejilla: Rejilla, almacen,
                   area_de_paso, descargar) -> None:
     """Baja un item, lo recorta, lo guarda y BORRA el crudo, pase lo que pase."""
+    if (Path(almacen) == recorte.directorio_por_defecto()
+            and not rejilla.contrastada_con_el_cubo):
+        raise ValueError(
+            "El almacen real solo se escribe con una rejilla contrastada con "
+            "data/datacube_static.nc: usa Rejilla.del_cubo().")
     area_de_paso = Path(area_de_paso)
     area_de_paso.mkdir(parents=True, exist_ok=True)
     ruta = area_de_paso / f"{item['id']}.nc"
@@ -259,8 +357,11 @@ def procesar_item(producto: Producto, item: dict, rejilla: Rejilla, almacen,
     if producto.horario:
         acumular_hora(almacen, item["fecha"], item["id"], campos["LST"])
     else:
+        fecha = fecha_de_guardado(producto, item["fecha"])
+        for variable, campo in campos.items():       # primero todas: o se escribe el item o nada
+            _exigir_cobertura(variable, fecha, campo, rejilla)
         for variable, campo in campos.items():
-            recorte.escribir_item(almacen, variable, item["fecha"], campo,
+            recorte.escribir_item(almacen, variable, fecha, campo,
                                   rejilla.y, rejilla.x, FUENTE)
 
 
