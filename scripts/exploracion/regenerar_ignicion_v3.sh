@@ -32,7 +32,7 @@ if [ "$PASO" = todo ] || [ "$PASO" = parches ]; then
   .venv/bin/python scripts/precompute_data.py \
       --split temporal_strict --all_fires \
       --start_year 2012 --end_year 2024 \
-      --out_dir "$OUT" "${extra[@]}" 2>&1 | tee -a logs/precompute_v3.log
+      --out_dir "$OUT" ${extra[@]+"${extra[@]}"} 2>&1 | tee -a logs/precompute_v3.log
 
   # Con --all_fires los positivos no dependen de la semilla: train/val/test
   # deben salir con 94.365 / 24.309 / 13.059 muestras o muy cerca (solo los
