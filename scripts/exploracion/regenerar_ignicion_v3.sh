@@ -100,7 +100,7 @@ if [ "$PASO" = todo ] || [ "$PASO" = lineas_base ]; then
   .venv/bin/python scripts/baselines_ignicion.py \
       --data_dir "$OUT" --limite_train 100000 \
       --out outputs/baselines_ignicion_v3.json \
-      --cache "$D/cache_baselines_ignicion_v3.npz" \
-      --guardar-modelos "$D/modelos_ablaciones/baselines_ignicion_v3" \
+      --cache models/negv3/cache_baselines_ignicion_v3.npz \
+      --guardar-modelos models/negv3/baselines_ignicion_v3 \
       2>&1 | tee -a logs/baselines_ignicion_v3.log
 fi
