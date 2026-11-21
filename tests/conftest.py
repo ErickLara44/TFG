@@ -21,8 +21,12 @@ def _sin_disco_externo():
     """
     import tempfile
     try:
-        from dotenv import dotenv_values
-        env = {**dotenv_values(PROJECT_ROOT / ".env"), **os.environ}
+        from dotenv import dotenv_values, find_dotenv
+        # Como lo busca src.config (`load_dotenv()` sin ruta): subiendo desde
+        # aqui. En un worktree de .claude/worktrees/ no hay `.env` propio y el
+        # que se carga es el de la raiz del repo, varios niveles mas arriba;
+        # mirando solo PROJECT_ROOT no se veia y la bateria seguia sin importarse.
+        env = {**dotenv_values(find_dotenv() or PROJECT_ROOT / ".env"), **os.environ}
     except ImportError:
         env = dict(os.environ)
     procesado = env.get("IBERFIRE_PROCESSED_DIR")
