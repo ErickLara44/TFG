@@ -64,6 +64,13 @@ def main():
     # Si se activa, genera un split adicional 'test_deployment' con distribución cercana a la real.
     parser.add_argument("--test_deployment_ratio", type=float, default=None,
                         help="Si se define, genera un split adicional 'test_deployment' con este ratio (ej. 100.0 para ~deployment real)")
+    parser.add_argument("--out_dir", type=str, default=None,
+                        help="Directorio de salida. Por defecto se deriva de --split y "
+                             "--all_fires (patches_temporal_strict_FULL, etc.). Para "
+                             "regenerar sin tocar un conjunto existente, dar uno nuevo.")
+    parser.add_argument("--sobrescribir", action="store_true",
+                        help="Borra el directorio de salida si ya existe. Sin esto (y sin "
+                             "--resume) el guion se niega a arrancar sobre uno existente.")
     args = parser.parse_args()
 
     print(f"🚀 Iniciando pre-computación de datos (CHUNKED MODE)...")
@@ -77,6 +84,8 @@ def main():
 
     if args.all_fires:
         output_dir_base = config.PROCESSED_DIR / f"patches_{args.split}_FULL"
+    if args.out_dir:
+        output_dir_base = Path(args.out_dir)
     
     # Un parche son 1,69 MB (36 canales x 3 pasos x 64x64 float32) y esto genera
     # decenas de miles. Comprobarlo AHORA y no a las diez horas: el disco interno
@@ -87,7 +96,9 @@ def main():
     # activo. Medido ya sin tope: 2019 da 8.499 parches = 14,4 GB en un solo anyo,
     # asi que 2009-2024 pide del orden de 230 GB. Un guardia de 60 GB habria dejado
     # arrancar un trabajo de 24 h que muere con el disco lleno a mitad. [R45]
-    require_free_space(260, output_dir_base.parent)
+    # Al reanudar ya hay parte escrita: exigir otra vez los 260 GB enteros
+    # impediria terminar una generacion que si cabe. Se pide un margen.
+    require_free_space(260 if not args.resume else 20, output_dir_base.parent)
 
     # Estado para reanudar. Una generacion completa son ~145.000 parches y
     # varias horas; sin esto, cualquier corte (y ya hubo uno por memoria)
@@ -104,8 +115,14 @@ def main():
     elif args.resume:
         print("↩️  --resume sin estado previo: se genera desde el principio")
 
-    # Limpiar directorio previo para evitar mezclas
+    # Limpiar directorio previo para evitar mezclas. Antes se borraba siempre que
+    # no hubiera --resume: relanzar el guion para regenerar los negativos de
+    # ignicion (semilla por mes) habria borrado el conjunto en el que se apoyan
+    # todas las cifras publicadas. Ahora hay que pedirlo. [diagnostico_negativos]
     if not args.resume and output_dir_base.exists():
+        if not args.sobrescribir:
+            sys.exit(f"❌ {output_dir_base} ya existe. Usa --out_dir con un directorio "
+                     f"nuevo, --resume para continuar o --sobrescribir para borrarlo.")
         print(f"🧹 Limpiando directorio de salida: {output_dir_base}")
         shutil.rmtree(output_dir_base)
     output_dir_base.mkdir(parents=True, exist_ok=True)
@@ -338,10 +355,17 @@ def main():
                 # que es el defecto que este proyecto lleva corrigiendo.
                 raise
             except Exception as e:
+                # Se para en vez de saltar el mes. Saltarlo dejaba sus parches a
+                # medias en indices que el mes siguiente reutiliza: el guardia
+                # `if save_path.exists()` los saltaba en silencio y se perdian
+                # las muestras del mes siguiente, con el recuento total intacto.
+                # Con el disco externo desconectandose, lo normal es que fallen
+                # todos los meses restantes. Se reanuda con --resume: el mes
+                # fallido se rehace con la misma semilla y da los mismos parches.
                 print(f"   ❌ Error procesando mes {year}-{month}: {e}")
                 import traceback
                 traceback.print_exc()
-                continue
+                sys.exit(f"Parado en {year}-{month:02d}. Reanudar con --resume.")
         
         print(f"   ✅ Año {year} completado.")
 

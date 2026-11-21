@@ -342,10 +342,11 @@ def test_get_ignition_tensor_reports_todays_precipitation(monkeypatch, tmp_path,
 def test_get_tensor_for_point_delega_en_get_ignition_tensor(monkeypatch):
     """La importan guiones de depuracion de la raiz del repo (debug_*.py,
     verify_*.py): borrarla los rompe con ImportError."""
-    llamadas = []
+    llamadas, politicas = [], []
 
-    async def falso(lat, lon, date):
+    async def falso(lat, lon, date, relleno=None):
         llamadas.append((lat, lon, date))
+        politicas.append(relleno)
         return "tensor", {"k": 1}
 
     monkeypatch.setattr(df, "get_ignition_tensor", falso)
@@ -353,3 +354,6 @@ def test_get_tensor_for_point_delega_en_get_ignition_tensor(monkeypatch):
 
     assert resultado == ("tensor", {"k": 1})
     assert llamadas == [(40.0, -3.7, "2024-08-15")]
+    # Y con la politica de relleno del modelo servido, no con la de hoy.
+    from src.api.inference import relleno_del_modelo
+    assert politicas == [relleno_del_modelo]

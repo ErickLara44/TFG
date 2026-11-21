@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import time
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -102,3 +103,33 @@ def require_free_space(gb: float, path: Path | None = None) -> None:
             f"Define {PROCESSED_DIR_ENV} apuntando a un volumen con espacio "
             "(o comprueba que el disco externo esta montado)."
         )
+
+
+def esperar_soporte(ruta: Path, max_espera_s: float = 3600, intervalo: float = 30,
+                    asentar: float = 60) -> bool:
+    """Si `ruta` no existe porque su volumen se ha desmontado, espera a que vuelva.
+
+    El disco externo se desmonta cada pocos minutos y vuelve solo (5 caidas el
+    20/21-11). Durante el corte fallan todas las lecturas, y un lector que las
+    contara como ficheros ilegibles pasaria del 1 % en segundos y abortaria.
+    Los lectores la llaman al fallar una lectura, con la carpeta del fichero:
+    si la carpeta esta, el fallo es del fichero y se trata como siempre; si no,
+    es el volumen, y se espera.
+
+    Devuelve True si ha tenido que esperar (el llamante reintenta el mismo
+    fichero) y False si la ruta estaba. Pasado `max_espera_s` lanza RuntimeError:
+    un disco que no vuelve en una hora necesita a una persona.
+    """
+    ruta = Path(ruta)
+    if ruta.exists():
+        return False
+    t0 = time.monotonic()
+    print(f"⏸️  {ruta} no esta: el volumen se ha desmontado. Esperando a que vuelva...",
+          flush=True)
+    while not ruta.exists():
+        if time.monotonic() - t0 > max_espera_s:
+            raise RuntimeError(f"{ruta} no ha vuelto en {max_espera_s:.0f} s.")
+        time.sleep(intervalo)
+    time.sleep(asentar)  # que termine de montar antes de cargarle lecturas
+    print(f"▶️  {ruta} de vuelta tras {time.monotonic() - t0:.0f} s.", flush=True)
+    return True

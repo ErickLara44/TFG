@@ -84,10 +84,19 @@ El modelo entregado es, por tanto, el de la primera época. Su huella SHA-256 es
 
 La evaluación se realiza sobre un conjunto de prueba de \textbf{13\,059 instancias}, de las cuales \textbf{4\,353 son positivas}, lo que arroja una prevalencia de $0{,}3333$.
 
-La Tabla~\ref{tab:ignicion_lb} no compara el modelo con dos líneas base, sino con \textbf{seis}, ordenadas por AUPRC creciente. La razón de presentarlas así —y no destacando la fila del modelo propuesto— es que el resultado no es el que se esperaba, y ordenar la tabla por mérito es la única forma de exponerlo sin disimulo.
+La Tabla~\ref{tab:ignicion_lb} no compara el modelo con dos líneas base, sino con \textbf{seis}, y añade dos ablaciones de la propia arquitectura: una \textbf{CNN}, que conserva el contexto espacial y elimina la recurrencia, y una \textbf{LSTM}, que conserva la recurrencia y elimina el contexto espacial (Sección~\ref{subsec:ablaciones_arquitectura}). Las filas van ordenadas por AUPRC creciente. La razón de presentarlas así —y no destacando la fila del modelo propuesto— es que el resultado no es el que se esperaba, y ordenar la tabla por mérito es la única forma de exponerlo sin disimulo.
 
-Las cuatro líneas base nuevas se añadieron después de comprobar que la comparación original era desigual: la primera versión de este trabajo contrastaba la ConvLSTM contra un modelo tabular entrenado sobre un conjunto distinto, con negativos muestreados al azar y sin el filtro de condiciones físicas. Al rehacerla sobre \emph{los mismos parches, los mismos negativos y el mismo protocolo de umbral}, las cifras cambiaron de signo. Todas las filas de la tabla comparten conjunto de entrenamiento, conjunto de prueba y criterio de selección de umbral; la columna «Vars.» indica cuántas variables ve cada modelo.
+Las cuatro líneas base nuevas se añadieron después de comprobar que la comparación original era desigual: la primera versión de este trabajo contrastaba la ConvLSTM contra un modelo tabular entrenado sobre un conjunto distinto, con negativos muestreados al azar y sin el filtro de condiciones físicas. Al rehacerla sobre \emph{los mismos parches, los mismos negativos y el mismo protocolo de umbral}, las cifras cambiaron de signo. Todas las filas de la tabla comparten el conjunto de entrenamiento completo (94\,365 parches), el conjunto de prueba y el criterio de selección de umbral; la columna «Vars.» indica cuántas variables ve cada modelo.
 
+Una versión anterior de esta tabla ajustaba los modelos tabulares con una submuestra de 20\,000 parches, mientras que las redes usaban los 94\,365. Con el conjunto completo, todos los modelos de árboles mejoran entre $0{,}05$ y $0{,}09$ de AUPRC; la logística no cambia ($0{,}6188$ frente a $0{,}6169$). La corrección no altera la conclusión: la refuerza.
+
+% REVISAR (20-11-2026, hallazgo de iberfire-ff): los negativos de ignicion son
+% 5.507 pixeles fijos que se repiten en train, val y test (default_rng(42) por mes
+% en _generate_spatial_samples). El 100 % de los negativos de test cae en un pixel
+% que ya fue negativo en train. XGBoost con SOLO las 14 estaticas da 0,926 (central)
+% y 0,944 (parche): los arboles pueden estar memorizando pixeles. No dar por
+% definitivas las cifras absolutas de esta tabla ni "los arboles superan a las
+% redes por 0,10-0,16" hasta reevaluar con pixeles disjuntos.
 \begin{table}[tb]
     \centering
     \small
@@ -96,39 +105,43 @@ Las cuatro líneas base nuevas se añadieron después de comprobar que la compar
     & \textbf{Vars.} & \textbf{AUPRC} & \textbf{AUROC} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} & \textbf{FPR} \\
     \hline
     Umbral sobre FWI              & ---  & 0,3788 & 0,5369 & 0,3355 & \textbf{0,9899} & 0,5012 & 0,9801 \\
-    Logística de píxel central    & 37   & 0,6188 & 0,7523 & 0,4560 & 0,8263 & 0,5877 & 0,4929 \\
+    Logística de píxel central    & 37   & 0,6169 & 0,7514 & 0,4630 & 0,8098 & 0,5891 & 0,4697 \\
+    \textit{LSTM por píxel}$^{\dagger}$ & ---  & \textit{0,7189} & \textit{0,8008} & \textit{0,5847} & \textit{0,6827} & \textit{0,6236} & \textit{0,2547} \\
+    \textit{CNN}                  & ---  & \textit{0,7322} & \textit{0,7892} & \textit{0,6651} & \textit{0,5955} & \textit{0,6284} & \textit{0,1499} \\
     \textbf{ConvLSTM}             & ---  & \textit{0,7438} & \textit{0,8184} & \textit{0,6055} & \textit{0,6883} & \textit{0,6442} & \textit{0,2242} \\
-    Random Forest, píxel central  & 37   & 0,7781 & 0,8559 & 0,6278 & 0,7712 & 0,6922 & 0,2286 \\
-    XGBoost, tres instantes       & 111  & 0,7801 & 0,8478 & 0,6310 & 0,7480 & 0,6845 & 0,2187 \\
-    XGBoost, píxel central        & 37   & 0,8021 & 0,8643 & 0,6212 & 0,7953 & 0,6976 & 0,2425 \\
-    \textbf{XGBoost, parche}      & 444  & \textbf{0,8512} & \textbf{0,8941} & \textbf{0,7596} & 0,7556 & \textbf{0,7576} & \textbf{0,1196} \\
+    XGBoost, tres instantes       & 111  & 0,8441 & 0,8914 & 0,7091 & 0,7735 & 0,7399 & 0,1586 \\
+    XGBoost, píxel central        & 37   & 0,8642 & 0,9077 & 0,7166 & 0,8038 & 0,7577 & 0,1590 \\
+    Random Forest, píxel central  & 37   & 0,8694 & 0,9174 & 0,7391 & 0,8247 & 0,7796 & 0,1455 \\
+    \textbf{XGBoost, parche}      & 444  & \textbf{0,9041} & \textbf{0,9307} & \textbf{0,8494} & 0,7774 & \textbf{0,8118} & \textbf{0,0689} \\
     \hline
     \end{tabular}
-    \caption{Resultados de ignición en el conjunto de prueba (prevalencia $0{,}3333$), ordenados por AUPRC creciente. En negrita, el mejor valor de cada columna; en cursiva, el modelo propuesto en este trabajo. El umbral de cada fila se selecciona en validación y se aplica sin modificar en prueba. «Vars.» es el número de variables de entrada: 37 corresponde al píxel central en un único instante, 111 a los tres instantes, y 444 añade media, máximo y desviación típica sobre el parche. Nótese que la columna de variables \emph{no} crece con el AUPRC: la vista de 111 variables queda por debajo de la de 37, lo que se comenta más abajo.}
+    \caption{Resultados de ignición en el conjunto de prueba (prevalencia $0{,}3333$), ordenados por AUPRC creciente. En negrita, el mejor valor de cada columna; en cursiva, las tres arquitecturas neuronales. Todas las filas se ajustan con el conjunto de entrenamiento completo (94\,365 parches). El umbral de cada fila se selecciona en validación y se aplica sin modificar en prueba. «Vars.» es el número de variables de entrada: 37 corresponde al píxel central en un único instante, 111 a los tres instantes, y 444 añade media, máximo y desviación típica sobre el parche. Nótese que la columna de variables \emph{no} crece con el AUPRC: la vista de 111 variables queda por debajo de la de 37, lo que se comenta más abajo. $^{\dagger}$~Media de tres semillas; la desviación típica de su AUPRC es $0{,}026$. La CNN y la ConvLSTM, una semilla cada una.}
     \label{tab:ignicion_lb}
 \end{table}
 
-El resultado se enuncia sin rodeos: \textbf{los cuatro modelos tabulares superan a la ConvLSTM}. El más desfavorable para la arquitectura propuesta no es el de 444 variables, sino el de 37: XGBoost sobre el píxel central, que observa exactamente los mismos valores que la regresión logística —un solo píxel, un solo día, sin estructura espacial ni temporal alguna— obtiene $0{,}8021$ frente a $0{,}7438$.
+El resultado se enuncia sin rodeos: \textbf{los cuatro modelos de árboles superan a las tres arquitecturas neuronales}, por entre $0{,}10$ y $0{,}16$ de AUPRC. El más desfavorable para la arquitectura propuesta no es el de 444 variables, sino el de 37: XGBoost sobre el píxel central, que observa exactamente los mismos valores que la regresión logística —un solo píxel, un solo día, sin estructura espacial ni temporal alguna— obtiene $0{,}8642$ frente a $0{,}7438$.
 
-No puede alegarse desventaja de datos. La ConvLSTM se entrenó con los \textbf{94\,365 parches} del conjunto de entrenamiento durante seis épocas; los modelos tabulares se ajustaron sobre \textbf{20\,000}, una sola vez. La red vio $4{,}7$ veces más datos y perdió.
+Las tres redes, en cambio, \textbf{no se distinguen entre sí}. Entre la LSTM ($0{,}7189$) y la ConvLSTM ($0{,}7438$) median $0{,}025$, del orden de la variación entre semillas de la propia LSTM ($\sigma = 0{,}026$). Con una sola semilla para la CNN y la ConvLSTM no puede afirmarse que el contexto espacial, la recurrencia o su combinación aporten nada en esta tarea.
+
+No puede alegarse desventaja de datos ni de entrenamiento. Todos los modelos ven los mismos 94\,365 parches de entrenamiento; las redes, además, durante varias épocas y con selección en validación.
 
 
-La Figura~\ref{fig:auprc_ignicion} presenta los siete modelos en seis métricas a la vez. Lo que conviene mirar es que el orden apenas cambia de una métrica a otra: la ConvLSTM no queda por detrás por efecto de una métrica concreta, sino de forma consistente.
+La Figura~\ref{fig:auprc_ignicion} presenta los nueve modelos en seis métricas a la vez. Lo que conviene mirar es que el orden apenas cambia de una métrica a otra: las redes no quedan por detrás por efecto de una métrica concreta, sino de forma consistente.
 
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.95\textwidth]{figuras/a2_auprc_ignicion.pdf}
-    \caption{Ignición: los siete modelos comparados en seis métricas sobre el conjunto de prueba, ordenados por AUPRC creciente. En azul, el modelo propuesto; en negrita, el mejor valor de cada métrica. La figura hace visible de un vistazo lo que la Tabla~\ref{tab:ignicion_lb} enumera: la ConvLSTM no encabeza ninguna de las seis métricas, y XGBoost sobre el parche la supera simultáneamente en precisión, sensibilidad y tasa de falsos positivos, de modo que no cabe interpretar la diferencia como un intercambio entre errores. En el panel de AUPRC, la línea vertical marca la prevalencia del conjunto, que es el valor esperado de un clasificador aleatorio. La sensibilidad de $0{,}990$ del umbral sobre FWI no debe leerse como una virtud: va acompañada de una tasa de falsos positivos de $0{,}980$.}
+    \caption{Ignición: los nueve modelos comparados en seis métricas sobre el conjunto de prueba, ordenados por AUPRC creciente. En azul, las tres arquitecturas neuronales; en negrita, el mejor valor de cada métrica. La figura hace visible de un vistazo lo que la Tabla~\ref{tab:ignicion_lb} enumera: ninguna red encabeza ninguna de las seis métricas, y XGBoost sobre el parche supera a la ConvLSTM simultáneamente en precisión, sensibilidad y tasa de falsos positivos, de modo que no cabe interpretar la diferencia como un intercambio entre errores. En el panel de AUPRC, la línea vertical marca la prevalencia del conjunto, que es el valor esperado de un clasificador aleatorio. La sensibilidad de $0{,}990$ del umbral sobre FWI no debe leerse como una virtud: va acompañada de una tasa de falsos positivos de $0{,}980$.}
     \label{fig:auprc_ignicion}
 \end{figure}
 
-La escalera de modelos tabulares aporta además un hallazgo que no se buscaba, y que conviene señalar porque contradice la intuición que motivó la arquitectura. \textbf{La progresión no es monótona.} Pasar del píxel central ($0{,}8021$) a los tres instantes ($0{,}7801$) \emph{empeora} el modelo, mientras que pasar a los estadísticos espaciales del parche ($0{,}8512$) lo mejora en $+0{,}049$. Los tres instantes temporales están fuertemente correlacionados entre sí: triplicar el número de variables sin añadir información independiente degrada el ajuste. Dicho de otro modo, y sobre esta tarea: \textbf{el contexto espacial aporta; el contexto temporal a tres días, no.} Es una observación que cuestiona directamente la elección de una arquitectura recurrente para la ignición.
+La escalera de modelos tabulares aporta además un hallazgo que no se buscaba, y que conviene señalar porque contradice la intuición que motivó la arquitectura. \textbf{La progresión no es monótona.} Pasar del píxel central ($0{,}8642$) a los tres instantes ($0{,}8441$) \emph{empeora} el modelo, mientras que pasar a los estadísticos espaciales del parche ($0{,}9041$) lo mejora en $+0{,}040$. Los tres instantes temporales están fuertemente correlacionados entre sí: triplicar el número de variables sin añadir información independiente degrada el ajuste. Dicho de otro modo, y sobre esta tarea: \textbf{el contexto espacial aporta; el contexto temporal a tres días, no.} Es una observación que cuestiona directamente la elección de una arquitectura recurrente para la ignición.
 
-Una segunda lectura, sobre la logística. Con las variables normalizadas, su ajuste converge en 63 iteraciones y alcanza $0{,}6188$, apenas $+0{,}006$ sobre el valor que se obtenía sin normalizar. La corrección era necesaria por rigor —un ajuste no convergido deja la métrica como cota inferior y no como medida— pero su efecto es despreciable. Lo que separa a la logística de los árboles no es la normalización: es que los árboles capturan interacciones no lineales entre las mismas 37 variables que la logística solo puede combinar linealmente.
+Una segunda lectura, sobre la logística. Con las variables normalizadas, su ajuste converge y alcanza $0{,}6169$, prácticamente lo mismo que sin normalizar o con una submuestra de 20\,000 parches. La corrección era necesaria por rigor —un ajuste no convergido deja la métrica como cota inferior y no como medida— pero su efecto es despreciable. Lo que separa a la logística de los árboles no es la normalización: es que los árboles capturan interacciones no lineales entre las mismas 37 variables que la logística solo puede combinar linealmente.
 
 La línea base sobre FWI merece una lectura detenida, porque sus cifras son engañosas si se leen aisladas. Su recall de $0{,}9899$ parece excelente, pero va acompañado de una tasa de falsos positivos de $0{,}9801$: al umbral seleccionado, el índice marca como positivo casi todo. Su AUROC de $0{,}5369$ lo confirma — es prácticamente indistinguible del azar como discriminador. Los recuentos absolutos lo hacen evidente: 4\,309 verdaderos positivos a costa de 8\,533 falsos positivos, frente a únicamente 173 verdaderos negativos.
 
-Las matrices de confusión de los siete modelos aparecen en la Tabla~\ref{tab:confusion}, y permiten leer en recuentos absolutos lo que las tasas expresan en proporciones.
+Las matrices de confusión de los nueve modelos aparecen en la Tabla~\ref{tab:confusion}, y permiten leer en recuentos absolutos lo que las tasas expresan en proporciones.
 
 \begin{table}[tb]
     \centering
@@ -137,15 +150,17 @@ Las matrices de confusión de los siete modelos aparecen en la Tabla~\ref{tab:co
     & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{VN} \\
     \hline
     Umbral sobre FWI               & 4\,309 & 8\,533 & 44 & 173 \\
-    Logística de píxel central     & 3\,597 & 4\,291 & 756 & 4\,415 \\
+    Logística de píxel central     & 3\,525 & 4\,089 & 828 & 4\,617 \\
+    LSTM por píxel$^{\dagger}$     & 2\,972 & 2\,217 & 1\,381 & 6\,489 \\
+    CNN                            & 2\,592 & 1\,305 & 1\,761 & 7\,401 \\
     \textbf{ConvLSTM}              & 2\,996 & 1\,952 & 1\,357 & 6\,754 \\
-    Random Forest, píxel central   & 3\,357 & 1\,990 & 996 & 6\,716 \\
-    XGBoost, tres instantes        & 3\,256 & 1\,904 & 1\,097 & 6\,802 \\
-    XGBoost, píxel central         & 3\,462 & 2\,111 & 891 & 6\,595 \\
-    \textbf{XGBoost, parche}       & 3\,289 & 1\,041 & 1\,064 & 7\,665 \\
+    XGBoost, tres instantes        & 3\,367 & 1\,381 & 986 & 7\,325 \\
+    XGBoost, píxel central         & 3\,499 & 1\,384 & 854 & 7\,322 \\
+    Random Forest, píxel central   & 3\,590 & 1\,267 & 763 & 7\,439 \\
+    \textbf{XGBoost, parche}       & 3\,384 & 600 & 969 & 8\,106 \\
     \hline
     \end{tabular}
-    \caption{Recuentos absolutos sobre el conjunto de prueba de ignición ($n = 13\,059$).}
+    \caption{Recuentos absolutos sobre el conjunto de prueba de ignición ($n = 13\,059$). $^{\dagger}$~Media de tres semillas, redondeada.}
     \label{tab:confusion}
 \end{table}
 
@@ -163,12 +178,12 @@ Conviene señalar un dato que suele pasarse por alto: el AUPRC de \textbf{prueba
 
 \subsubsection*{Dónde gana el modelo tabular}
 
-La Tabla~\ref{tab:ignicion_lb} dice que el XGBoost por parche supera a la ConvLSTM en $0{,}107$ de AUPRC, pero no dice \emph{dónde}. La distinción importa: si su ventaja procediera de acertar mejor en las comarcas que más ejemplos aportan —Galicia y Asturias concentran el $16{,}5\,\%$ de los positivos de prueba— sería una ventaja de muestreo y no de modelo. La Figura~\ref{fig:mapa_ignicion} sitúa las predicciones de los dos modelos sobre los mismos 13\,059 parches.
+La Tabla~\ref{tab:ignicion_lb} dice que el XGBoost por parche supera a la ConvLSTM en $0{,}160$ de AUPRC, pero no dice \emph{dónde}. La distinción importa: si su ventaja procediera de acertar mejor en las comarcas que más ejemplos aportan —Galicia y Asturias concentran el $16{,}5\,\%$ de los positivos de prueba— sería una ventaja de muestreo y no de modelo. La Figura~\ref{fig:mapa_ignicion} sitúa las predicciones de los dos modelos sobre los mismos 13\,059 parches.
 
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.98\textwidth]{figuras/mapa_ignicion.pdf}
-    \caption{Predicciones de ignición de los dos modelos sobre el conjunto de prueba, cada uno a su umbral elegido en validación. Las dos capas son los mismos parches en el mismo orden. El contraste visible es el de la precisión: la ConvLSTM reparte casi el doble de falsas alarmas (1\,952 frente a 1\,041) sobre el mismo territorio.}
+    \caption{Predicciones de ignición de los dos modelos sobre el conjunto de prueba, cada uno a su umbral elegido en validación. Las dos capas son los mismos parches en el mismo orden. El contraste visible es el de la precisión: la ConvLSTM reparte más del triple de falsas alarmas (1\,952 frente a 600) sobre el mismo territorio.}
     \label{fig:mapa_ignicion}
 \end{figure}
 
@@ -183,19 +198,19 @@ El desglose por bandas de latitud —no por comunidades autónomas, para no depe
     \cline{3-6}
     \textbf{Banda} & \textbf{\% pos.} & \textbf{XGB} & \textbf{ConvLSTM} & \textbf{XGB} & \textbf{ConvLSTM} \\
     \hline
-    Noroeste (Galicia y Asturias) & 16,5 & \textbf{0,981} & 0,939 & \textbf{0,791} & 0,740 \\
-    Resto del norte ($>41^\circ$)  & 31,4 & \textbf{0,838} & 0,812 & \textbf{0,822} & 0,683 \\
-    Centro ($38{,}5^\circ$--$41^\circ$) & 30,4 & \textbf{0,586} & 0,476 & \textbf{0,693} & 0,471 \\
-    Sur ($<38{,}5^\circ$)          & 21,6 & \textbf{0,703} & 0,616 & \textbf{0,716} & 0,542 \\
+    Noroeste (Galicia y Asturias) & 16,5 & \textbf{0,988} & 0,939 & \textbf{0,835} & 0,740 \\
+    Resto del norte ($>41^\circ$)  & 31,4 & \textbf{0,838} & 0,812 & \textbf{0,870} & 0,683 \\
+    Centro ($38{,}5^\circ$--$41^\circ$) & 30,4 & \textbf{0,623} & 0,476 & \textbf{0,827} & 0,471 \\
+    Sur ($<38{,}5^\circ$)          & 21,6 & \textbf{0,747} & 0,616 & \textbf{0,859} & 0,542 \\
     \hline
     \end{tabular}
-    \caption{Exhaustividad y precisión de los dos modelos por banda de latitud, al umbral de cada uno. El XGBoost gana en las ocho celdas.}
+    \caption{Exhaustividad y precisión de los dos modelos por banda de latitud, al umbral de cada uno. XGBoost ajustado con el conjunto de entrenamiento completo. El XGBoost gana en las ocho celdas.}
     \label{tab:ignicion_zonas}
 \end{table}
 
-\textbf{La ventaja no es de muestreo.} El XGBoost gana en las ocho celdas de la tabla, y su margen \emph{mayor} no está donde hay más ejemplos sino en el Centro, la banda con peor rendimiento para los dos modelos: allí aventaja a la red en $0{,}110$ de exhaustividad y en $0{,}222$ de precisión. En el noroeste, donde el muestreo es más denso, el margen es el más estrecho de las cuatro bandas ($0{,}042$ y $0{,}051$). El patrón es el contrario del que produciría un artefacto de muestreo.
+\textbf{La ventaja no es de muestreo.} El XGBoost gana en las ocho celdas de la tabla, y su margen \emph{mayor} no está donde hay más ejemplos sino en el Centro, la banda con peor rendimiento para los dos modelos: allí aventaja a la red en $0{,}147$ de exhaustividad y en $0{,}356$ de precisión. En el noroeste, donde el muestreo es más denso, el margen está entre los más estrechos de las cuatro bandas ($0{,}049$ y $0{,}095$). El patrón es el contrario del que produciría un artefacto de muestreo.
 
-El grueso de la diferencia está en las \textbf{falsas alarmas}: la ConvLSTM marca 1\,952 celdas sin incendio frente a las 1\,041 del XGBoost, casi el doble, y pierde además más incendios (1\,357 frente a 1\,064). No hay compensación entre los dos tipos de error; la red es peor en ambos.
+El grueso de la diferencia está en las \textbf{falsas alarmas}: la ConvLSTM marca 1\,952 celdas sin incendio frente a las 600 del XGBoost, más del triple, y pierde además más incendios (1\,357 frente a 969). No hay compensación entre los dos tipos de error; la red es peor en ambos.
 
 \subsection{Ignición: precisión a prevalencia de despliegue}
 \label{subsec:res_prevalencia}
@@ -249,12 +264,27 @@ La magnitud del salto es el resultado más importante de este capítulo y se ana
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
+\subsection{Propagación: una segunda auditoría de la etiqueta}
+\label{subsec:res_artefacto}
+
+La primera formulación de la propagación de este trabajo tomaba el estado del fuego en $t_0$ de la variable \texttt{is\_fire} del datacubo y definía como positivas las celdas de la huella final de EFFIS que aún no ardían en $t_0$. Con ella, la ConvLSTM obtenía un AUPRC de prueba de $0{,}5547$, tres veces y media el de la mejor línea base. Ese resultado \textbf{no mide propagación}, y esta sección explica por qué antes de presentar el que lo sustituye.
+
+Según el artículo que describe IberFire, \texttt{is\_fire} no son detecciones de satélite, sino los polígonos \emph{finales} de EFFIS marcados en cada día del incendio. Se comprobó directamente sobre el datacubo con dos métodos independientes ---rasterizando los polígonos y midiendo áreas de intersección exactas---:
+
+\begin{itemize}
+    \item El $99{,}8\,\%$ de las celdas de los polígonos activos están marcadas en \texttt{is\_fire}, y el $99{,}5\,\%$ del interior de cada polígono ya lo está en $t_0$.
+    \item En los incendios de dos días o más, \texttt{is\_fire} es idéntico en $t_0$ y en $t_0+1$ (44 de 44): no crece con el incendio.
+    \item El $99{,}2\,\%$ de las «celdas nuevas» de la etiqueta caen en el \textbf{borde de rasterización} del polígono de su propio incendio: celdas que el polígono toca sin cubrir su centro, con una cobertura mediana del $7{,}6\,\%$.
+\end{itemize}
+
+La etiqueta medía, por tanto, en qué discrepan dos rasterizaciones del mismo polígono, y no hacia dónde avanza el fuego. Esto explica de golpe tres rasgos que antes se habían leído como hallazgos: que todas las celdas nuevas estuvieran a una celda del fuego («el fuego no salta»), que la red, con su sesgo inductivo local, aventajase tanto a los modelos por píxel, y que la importancia de las variables se concentrase en la geometría del frente. Las cifras de esa formulación ---el $0{,}5547$, sus líneas base, la ablación de la orientación y la interpretabilidad del modelo de propagación--- se conservan como evidencia de esta auditoría, pero \textbf{no se presentan como resultado}.
+
 \subsection{Propagación: resultados en test frente a líneas base}
 \label{subsec:res_propagacion}
 
-La evaluación de propagación se realiza sobre el conjunto de prueba de 584 incendios (años 2023--2024), que comprende \textbf{543\,093 celdas evaluables} con \textbf{1\,124 celdas nuevas positivas}: una prevalencia de $0{,}207\,\%$, dos órdenes de magnitud más exigente que la del conjunto de ignición. La Tabla~\ref{tab:spread_lb} recoge la comparación con las \textbf{cinco} líneas base.
+La formulación que se evalúa toma el estado del fuego de las \textbf{detecciones de satélite de FIRMS} en los tres días del contexto. Una celda que ardió en cualquiera de ellos queda fuera de la etiqueta y de la evaluación; las positivas son las celdas de la huella final de EFFIS que el satélite no había detectado aún (Sección~\ref{sec:propagacion}). Como FIRMS empieza en 2012, quedan \textbf{2\,001 incendios utilizables}: 1\,216 de entrenamiento, 458 de validación y 327 de prueba.
 
-Las dos últimas replican en propagación el mismo experimento que invirtió el resultado de ignición, y por la misma razón: si un modelo tabular por píxel alcanza a la ConvLSTM aquí también, la arquitectura profunda no estaría justificada en ninguna de las dos tareas. Se emplearon \emph{los mismos hiperparámetros} que en ignición —600 árboles, profundidad 6, tasa $0{,}05$— para que la comparación entre tareas mida la tarea y no el ajuste de hiperparámetros.
+El conjunto de prueba comprende \textbf{309\,293 celdas evaluables} con \textbf{1\,527 positivas}, una prevalencia de $0{,}494\,\%$. Las tres arquitecturas se entrenan con cuatro semillas cada una (42, 1, 2 y 3) con los mismos hiperparámetros, y se presentan con su media y su desviación típica. La Tabla~\ref{tab:spread_lb} recoge la comparación con las líneas base, que emplean los mismos hiperparámetros que en ignición ---600 árboles, profundidad 6, tasa $0{,}05$ para XGBoost; 400 árboles para el bosque aleatorio--- para que la comparación entre tareas mida la tarea y no el ajuste.
 
 \begin{table}[tb]
     \centering
@@ -263,204 +293,86 @@ Las dos últimas replican en propagación el mismo experimento que invirtió el 
     \hline
     & \textbf{Vars.} & \textbf{AUPRC val} & \textbf{AUPRC test} \\
     \hline
-    Quemar lo detectado           & ---  & 0,0023 & 0,0021 \\
-    Dilatación calibrada          & ---  & 0,0837 & 0,0554 \\
-    XGBoost por píxel             & 10   & 0,1544 & 0,1047 \\
-    Regresión logística por píxel & 10   & 0,1641 & 0,1260 \\
-    XGBoost por píxel, vista rica & 100  & 0,2304 & 0,1616 \\
-    \textbf{ConvLSTM}             & ---  & \textbf{0,5707} & \textbf{0,5547} \\
+    Quemar lo detectado              & ---  & 0,0097 & 0,0049 \\
+    Dilatación calibrada             & ---  & 0,1529 & 0,1067 \\
+    XGBoost por píxel                & 10   & 0,2033 & 0,1568 \\
+    Bosque aleatorio, vista rica     & 100  & 0,1958 & 0,1762 \\
+    Regresión logística por píxel    & 10   & 0,2310 & 0,1769 \\
+    \textit{LSTM por píxel}          & ---  & \textit{0,2463 ± 0,0043} & \textit{0,1829 ± 0,0136} \\
+    XGBoost por píxel, vista rica    & 100  & 0,2254 & 0,1950 \\
+    \textit{CNN}$^{\dagger}$         & ---  & \textit{0,1984 ± 0,1254} & \textit{0,2183 ± 0,1421} \\
+    \textbf{ConvLSTM}                & ---  & \textbf{0,2425 ± 0,0302} & \textbf{0,2885 ± 0,0271} \\
     \hline
-    \multicolumn{4}{|l|}{\textit{Prevalencia del conjunto}\qquad 0,0023 \qquad 0,0021} \\
+    \multicolumn{4}{|l|}{\textit{Prevalencia del conjunto}\qquad 0,0097 \qquad 0,0049} \\
     \hline
     \end{tabular}
-    \caption{Resultados de propagación, ordenados por AUPRC de prueba creciente. El modelo supera a la mejor línea base por un factor de $3{,}43$. La vista rica de 100 variables comprende los 24 canales en los tres instantes del propio píxel (72), la geometría del frente (5) y la media $3\times3$ de los 23 canales no asociados al fuego (23).}
+    \caption{Propagación con el estado en $t_0$ tomado de FIRMS, ordenada por AUPRC de prueba creciente. AUPRC agrupado sobre celdas. Redes: media ± desviación típica de cuatro semillas. $^{\dagger}$~Una de las cuatro semillas de la CNN no aprendió (AUPRC de prueba $0{,}0056$, al nivel del azar); la media de las otras tres es $0{,}2892 \pm 0{,}0120$. La vista rica de 100 variables comprende los canales del propio píxel en los tres instantes, la geometría del frente y la media $3\times3$ de los canales no asociados al fuego.}
     \label{tab:spread_lb}
 \end{table}
 
-
-La Figura~\ref{fig:auprc_propagacion} sitúa el modelo frente a sus cinco líneas base en escala logarítmica, que es necesaria porque hay tres órdenes de magnitud entre el azar y el modelo. La anotación sobre «quemar lo detectado» es el punto de la figura.
+La Figura~\ref{fig:auprc_propagacion} muestra cada semilla por separado, porque en la CNN la media sola contaría una historia que ninguna de sus corridas cuenta.
 
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.95\textwidth]{figuras/a3_auprc_propagacion.pdf}
-    \caption{AUPRC de propagación frente a sus cinco líneas base, en validación y prueba. Escala logarítmica. La textura distingue los dos conjuntos, de modo que la figura no depende del color. La línea vertical marca la prevalencia del conjunto de prueba.}
+    \includegraphics[width=0.95\textwidth]{figuras/a10_ablaciones_propagacion_firms.pdf}
+    \caption{AUPRC de prueba de propagación. Las redes se muestran con un punto por semilla y un trazo en la media; las líneas base, con una barra. La línea vertical marca la prevalencia del conjunto, que es lo que obtiene un clasificador aleatorio.}
     \label{fig:auprc_propagacion}
 \end{figure}
 
-Tres observaciones sobre esta tabla.
+Cuatro observaciones.
 
-\textbf{La primera es la verificación de que la etiqueta quedó bien definida.} El AUPRC de la línea base «quemar lo detectado» en prueba es $0{,}0020696$, y la prevalencia del conjunto es $0{,}0020696$. Son el mismo número. Es la comprobación numérica de que, con la etiqueta redefinida sobre celdas nuevas, copiar el estado actual del fuego equivale exactamente al azar — precisamente el defecto que la formulación anterior no corregía, según se detalla en el Anexo~\ref{anx:auditoria}.
+\textbf{La primera es la comprobación de que la etiqueta está bien definida.} El AUPRC de «quemar lo detectado» en prueba coincide con la prevalencia del conjunto ($0{,}004937$). Copiar el estado actual del fuego equivale exactamente al azar, como debe ocurrir cuando las celdas que ya arden quedan fuera de la evaluación.
 
-\textbf{La segunda es la magnitud de la mejora.} El modelo obtiene $0{,}5547$ frente a $0{,}1616$ de la mejor línea base, un factor de \textbf{$3{,}43$}. Frente al azar el factor sería de 268, pero esa cifra no debe usarse para comparar tareas entre sí, por las razones que se exponen en la Sección~\ref{subsec:res_comparativa}.
+\textbf{La segunda: lo que aporta es el contexto espacial, no la recurrencia.} La CNN, en sus tres semillas que convergen, y la ConvLSTM empatan en torno a $0{,}29$. La LSTM, que ve la serie temporal de un único píxel, se queda en $0{,}183$: por debajo del mejor modelo tabular. Las dos redes que ven el entorno superan a ese modelo (XGBoost con la vista rica, $0{,}195$) en un $48\,\%$.
 
-\textbf{Y aquí el modelo tabular no alcanza a la red, ni de lejos.} Es el resultado opuesto al de ignición, y con la misma familia de rivales: XGBoost con 100 variables por píxel se queda en $0{,}1616$. Más revelador todavía es que \emph{XGBoost con los 10 rasgos de la logística pierde contra la propia logística} ($0{,}1047$ frente a $0{,}1260$), y eso ajustándose sobre las \textbf{2\,050\,671} celdas evaluables completas del conjunto de entrenamiento. La lectura es que, más allá de la distancia al fuego, no hay estructura no lineal que un modelo por píxel pueda aprovechar: 600 árboles con un peso de clase de 439 solo fragmentan una relación que la logística modela con un único coeficiente.
+\textbf{La tercera es la variabilidad entre semillas.} La desviación típica de la ConvLSTM es $0{,}027$, del orden de la ventaja de la CNN convergida sobre ella, que es nula. Una de las cuatro corridas de la CNN no aprendió: su pérdida de entrenamiento apenas bajó y su AUPRC de validación se quedó en $0{,}011$. Se reporta en la media principal en lugar de descartarse, y se da aparte la media de las otras tres.
 
-Las importancias del modelo de 100 variables lo confirman de forma contundente. De la importancia acumulada en sus quince variables más usadas, \textbf{un $0{,}911$ corresponde a geometría del frente de fuego} —distancia al fuego $0{,}724$, celdas ardiendo en la vecindad $3\times3$ $0{,}172$, vecindad $7\times7$ y alineación del viento el resto— mientras que las 95 variables físicas y meteorológicas restantes se reparten $0{,}020$. Un modelo tabular por píxel se reduce, en la práctica, a preguntar «¿a qué distancia está el fuego?», que es exactamente la línea base de dilatación calibrada, que obtiene $0{,}0554$.
+\textbf{La cuarta es el nivel absoluto.} Un AUPRC de $0{,}29$ sobre una prevalencia del $0{,}5\,\%$ es un modelo útil para ordenar celdas, no uno que acierte el perímetro de mañana. Como referencia indicativa, Huot et al.~\cite{huot2022} obtienen $0{,}284$ en su conjunto de propagación al día siguiente, con otra etiqueta ---la huella completa--- y otra región.
 
-\textbf{La tercera es la estabilidad entre conjuntos.} El AUPRC de validación ($0{,}5707$) y el de prueba ($0{,}5547$) difieren en $0{,}016$. El modelo no está sobreajustado al conjunto sobre el que se seleccionó. Conviene sin embargo leer esa diferencia junto a la variabilidad por inicialización medida en la Sección~\ref{subsec:res_ablacion}: reentrenada con cuatro semillas, esta misma configuración da una desviación típica de $0{,}0135$ en validación, de modo que la caída de $0{,}016$ entre conjuntos es del mismo orden que el ruido de semilla. La conclusión —no hay sobreajuste al conjunto de selección— se sostiene; lo que no puede afirmarse es que esa diferencia mida algo distinto del azar de la inicialización.
-
-
-La Figura~\ref{fig:historial_propagacion} muestra el historial de la corrida. A diferencia de la de ignición, esta se completó, y conviene fijarse en que el AUPRC de validación se estabiliza antes del final.
-
-\begin{figure}[tb]
-    \centering
-    \includegraphics[width=0.95\textwidth]{figuras/a7_historial_propagacion.pdf}
-    \caption{Historial de la corrida de propagación. A diferencia de la de ignición (Figura~\ref{fig:historial_ignicion}), esta corrida se completó y su óptimo llega en la época 35. La línea discontinua marca el AUPRC obtenido en prueba.}
-    \label{fig:historial_propagacion}
-\end{figure}
-
-Las métricas al umbral de operación, leído del \textit{checkpoint} ($0{,}9904$), se recogen en la Tabla~\ref{tab:spread_umbral}.
-
-\begin{table}[tb]
-    \centering
-    \begin{tabular}{|l|c|}
-    \hline
-    Precisión & 0,4855 \\
-    Recall    & 0,7162 \\
-    F1        & 0,5787 \\
-    IoU       & 0,4072 \\
-    \hline
-    VP / FP / FN / VN & 805 / 853 / 319 / 541\,116 \\
-    \hline
-    \end{tabular}
-    \caption{Métricas de propagación al umbral de operación ($0{,}9904$) sobre el conjunto de prueba.}
-    \label{tab:spread_umbral}
-\end{table}
-
-El valor del umbral —próximo a la unidad— no es anómalo, sino consecuencia directa de la prevalencia: con dos celdas positivas por cada mil, la salida del modelo debe ser muy alta para que la predicción positiva resulte rentable.
-
-\subsection{El alcance de la propagación}
-\label{subsec:res_alcance}
-
-La medición del alcance sobre el conjunto de entrenamiento arroja un resultado nítido, ya anticipado en la Sección~\ref{sec:propagacion}: \textbf{el fuego no salta}. La Tabla~\ref{tab:res_alcance} recoge la probabilidad de que una celda arda en función de su distancia al frente.
-
-\begin{table}[tb]
-    \centering
-    \begin{tabular}{|l|c|}
-    \hline
-    \textbf{Distancia al frente} & \textbf{$p$(arder)} \\
-    \hline
-    1 celda (contigua)                    & 0,1196 \\
-    $\sqrt{2}$ (diagonal)                 & 0,0224 \\
-    $\geq 2$ celdas (38 distancias)       & \textbf{0,0000} \\
-    \hline
-    \end{tabular}
-    \caption{Alcance de la propagación a escala de 1~km y paso diario. De las 40 distancias tabuladas, únicamente la celda contigua y la diagonal presentan probabilidad no nula; en las 38 restantes es exactamente cero.}
-    \label{tab:res_alcance}
-\end{table}
-
-
-La Figura~\ref{fig:alcance} ilustra el hallazgo sobre el alcance del fuego a esta resolución, que es lo que justifica la elección del tamaño de parche.
-
-\begin{figure}[tb]
-    \centering
-    \includegraphics[width=0.8\textwidth]{figuras/a5_alcance_propagacion.pdf}
-    \caption{Alcance de la propagación a escala de 1~km y paso diario. A la izquierda, la vecindad de una celda en llamas con la probabilidad de ignición de cada casilla; a la derecha, la caída cuantitativa. De las cuarenta distancias tabuladas, únicamente la celda contigua y la diagonal presentan probabilidad no nula, lo que justifica el sesgo inductivo local de una arquitectura convolucional.}
-    \label{fig:alcance}
-\end{figure}
-
-La caída es abrupta: un factor de $5{,}3$ entre la celda contigua y la diagonal, y cero a partir de ahí.
-
-\subsection{Qué no mejora el modelo: ablación de la representación de la orientación}
-\label{subsec:res_ablacion}
-
-El AUPRC de $0{,}5547$ y el F1 de $0{,}5787$ de las tablas anteriores son cifras que, leídas al margen de la prevalencia sobre la que se obtienen, parecen modestas. Se ensayó por ello la vía de mejora que el propio conjunto de variables hacía más accesible: \textbf{ampliar la representación de la orientación del terreno} de tres a nueve canales, y \textbf{explotar la simetría del problema} para multiplicar las vistas de entrenamiento. Ninguna de las dos mejoró el modelo; ambas lo empeoraron de forma sustancial. Esta sección documenta la medición, porque un resultado negativo medido con cuidado acota el problema mejor que una hipótesis no ensayada, e identifica de paso un defecto real del \textit{checkpoint} entregado.
-
-\subsubsection*{Primero, la barra de error}
-
-Una ablación con una única ejecución por configuración no puede distinguir una mejora real del ruido de inicialización. Es una carencia extendida en esta literatura, señalada explícitamente por \cite{modularaudit2026}, que promedian tres semillas por configuración precisamente por ese motivo. Antes de comparar nada se reentrenó por tanto la configuración entregada con \textbf{tres semillas adicionales}, en condiciones idénticas a las originales. La Tabla~\ref{tab:spread_ablacion} recoge esas cuatro ejecuciones y las cuatro variantes ensayadas.
+Las métricas al umbral de operación de cada semilla de la ConvLSTM, leído del \textit{checkpoint}, se recogen en la Tabla~\ref{tab:spread_umbral}.
 
 \begin{table}[tb]
     \centering
     \small
-    \begin{tabular}{|l|c|l|c|c|}
+    \begin{tabular}{|c|c|c|c|c|c|c|}
     \hline
-    & \textbf{Vars.} & \textbf{Vistas de entrenamiento} & \textbf{Semilla} & \textbf{AUPRC val} \\
+    \textbf{Semilla} & \textbf{Umbral} & \textbf{Precisión} & \textbf{Recall} & \textbf{F1} & \textbf{IoU} & \textbf{VP / FP / FN} \\
     \hline
-    \multicolumn{5}{|l|}{\textit{Configuración entregada, cuatro semillas}} \\
-    \hline
-    v1 (entregado) & 23 & espejo $\times2$, permutación errónea & 42 & 0,5707 \\
-    v1             & 23 & espejo $\times2$, permutación errónea & 1  & 0,5857 \\
-    v1             & 23 & espejo $\times2$, permutación errónea & 2  & 0,6017 \\
-    v1             & 23 & espejo $\times2$, permutación errónea & 3  & 0,5951 \\
-    \hline
-    \multicolumn{5}{|l|}{\textit{Aislamiento: sin augmentación}} \\
-    \hline
-    A              & 23 & ninguna                              & 1  & 0,5582$^{*}$ \\
-    B              & 29 & ninguna                              & 1  & 0,5109 \\
-    \hline
-    \multicolumn{5}{|l|}{\textit{Variantes ensayadas}} \\
-    \hline
-    v3             & 29 & espejo $\times2$, permutación correcta & 42 & 0,4407 \\
-    v2             & 29 & diédrico $\times8$                     & 42 & 0,4337$^{*}$ \\
-    \hline
-    \multicolumn{5}{|l|}{\footnotesize $^{*}$ Parada temprana: A se detuvo en la época 34 y v2 en la 30; el resto} \\
-    \multicolumn{5}{|l|}{\footnotesize completó las 40. La v2 selecciona además por promediado de pesos (SWA).} \\
+    42 & 0,935 & 0,246 & 0,603 & 0,349 & 0,211 & 921 / 2\,829 / 606 \\
+    1  & 0,894 & 0,245 & 0,622 & 0,351 & 0,213 & 950 / 2\,931 / 577 \\
+    2  & 0,973 & 0,316 & 0,508 & 0,390 & 0,242 & 776 / 1\,676 / 751 \\
+    3  & 0,945 & 0,222 & 0,644 & 0,330 & 0,198 & 984 / 3\,445 / 543 \\
     \hline
     \end{tabular}
-    \caption{Ablación de la representación de la orientación y de la augmentación, sobre el conjunto de validación de propagación. Las cuatro primeras filas son la misma configuración con distinta inicialización y dan la barra de error; las cuatro restantes son las variantes.}
-    \label{tab:spread_ablacion}
+    \caption{Métricas de la ConvLSTM de propagación al umbral de operación, elegido en validación, sobre las 309\,293 celdas evaluables de prueba.}
+    \label{tab:spread_umbral}
 \end{table}
 
-Las cuatro ejecuciones de la configuración entregada dan una media de \textbf{$0{,}5883$} con una desviación típica de \textbf{$0{,}0135$} y un recorrido de $0{,}5707$ a $0{,}6017$. Tres consecuencias.
+\subsection{El alcance de la propagación}
+\label{subsec:res_alcance}
 
-La primera es que \textbf{el $0{,}5707$ reportado es la menor de las cuatro}. El \textit{checkpoint} entregado no es representativo de su propia configuración: es el peor de cuatro sorteos de la inicialización. Esto no altera ninguna cifra de este capítulo —el $0{,}5547$ de prueba es el de ese \textit{checkpoint} concreto, que es el que se entrega y el que se audita— pero sí matiza su lectura: el valor esperado de la configuración está en torno a $0{,}588$, no a $0{,}571$.
+Con la formulación anterior, todas las celdas nuevas estaban a una celda del fuego, y se interpretó que a 1~km y paso diario el fuego no salta. Era una propiedad del borde de rasterización (Sección~\ref{subsec:res_artefacto}), no del fuego. Con el estado tomado de FIRMS, la distancia de las celdas nuevas al fuego detectado se reparte así: el $56\,\%$ a una celda, el $16\,\%$ a dos, el $16\,\%$ entre tres y cinco, y el $11\,\%$ a más de cinco.
 
-La segunda es que la diferencia entre validación y prueba, $0{,}016$, es del mismo orden que la desviación típica entre semillas, $0{,}0135$. La estabilidad entre conjuntos señalada en la Sección~\ref{subsec:res_propagacion} sigue en pie, pero conviene enunciarla con la precisión que permite la medición: la caída de validación a prueba \textbf{no es distinguible del ruido de inicialización}.
+Esa cola tiene dos lecturas, y los datos no permiten separarlas: parte es avance real ---un incendio puede recorrer varios kilómetros en un día---, y parte son omisiones de FIRMS en $t_0$ por nubes, humo o el horario de las pasadas del satélite. En cualquier caso, la propagación ya no es un problema puramente local a una celda, y eso es coherente con que las redes que ven un entorno de $32\times32$ celdas sean las que mejor la resuelven.
 
-La tercera es que ya existe un criterio para juzgar las variantes. La v3 queda a $11{,}0$ desviaciones típicas por debajo de la media, y la v2 a $11{,}5$. \textbf{La degradación es real}, no un sorteo desafortunado.
+\subsection{La convención de la orientación del terreno}
+\label{subsec:res_ablacion}
 
-\subsubsection*{Qué componente cuesta qué}
+Durante la primera formulación se ensayó ampliar la orientación del terreno de tres a nueve canales y explotar la simetría del problema mediante augmentación. Esa ablación se midió sobre la etiqueta descrita en la Sección~\ref{subsec:res_artefacto}, de modo que sus cifras no se trasladan a la formulación actual y no se reproducen aquí. Sí se conserva un hallazgo que no depende de la etiqueta: la verificación de qué discretización sigue la variable de orientación del datacubo.
 
-Las dos ejecuciones sin augmentación descomponen la caída, al separar el efecto de la representación del efecto del espejo:
+Medida sobre \textbf{1\,092\,960 celdas válidas} contra el gradiente de la elevación, con cuatro hipótesis de discretización, el resultado es inequívoco: \texttt{aspect\_\{i+1\}} es el \textbf{intervalo} $[i\cdot45^\circ, (i+1)\cdot45^\circ)$, con un acierto medio de $0{,}672$, frente a $0{,}287$ de la hipótesis que el código daba por supuesta ---sectores centrados en $i\cdot45^\circ$--- y frente a un azar de $0{,}125$. El acierto es consistente entre $0{,}59$ y $0{,}73$ en los ocho canales.
 
-\begin{itemize}
-    \item \textbf{Los seis canales de orientación añadidos cuestan $-0{,}047$} (A frente a B: $0{,}5582 \rightarrow 0{,}5109$, misma semilla, sin augmentación en ninguna de las dos).
-    \item \textbf{El espejo de la v1 aporta $+0{,}027$} ($0{,}5582 \rightarrow 0{,}5857$, misma semilla, 23 variables).
-    \item \textbf{El espejo con la permutación correcta, sobre 29 variables, cuesta $-0{,}070$} ($0{,}5109 \rightarrow 0{,}4407$). Es el término dominante, y el único contraintuitivo: corregir un defecto empeora el resultado.
-\end{itemize}
+De ahí se siguen dos consecuencias. Las tres variables de orientación del conjunto de propagación original, \texttt{aspect\_4}, \texttt{aspect\_5} y \texttt{aspect\_6}, cubren los intervalos $[135^\circ,180^\circ)$, $[180^\circ,225^\circ)$ y $[225^\circ,270^\circ)$: el arco sureste--suroeste, que es el de mayor exposición solar en el hemisferio norte. Y el espejo este--oeste manda el intervalo $i$ al $7-i$, de modo que la permutación correcta es $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_5}$, con $\texttt{aspect\_6} \rightarrow \texttt{aspect\_3}$.
 
-Cuatro explicaciones alternativas se descartaron por medición directa, no por argumento:
-
-\begin{itemize}
-    \item \textbf{No son las estadísticas de normalización.} Los veinte canales compartidos entre el fichero de estadísticas original y el regenerado coinciden con una discrepancia relativa máxima de $9\cdot10^{-6}$, que es ruido de \texttt{float32}.
-    \item \textbf{No son los parches.} Comparadas cuarenta muestras de entrenamiento celda a celda, la diferencia máxima es $0$ en los 23 canales compartidos, y hay $0$ celdas distintas en etiqueta y en máscara. Los parches nuevos son los antiguos más seis canales.
-    \item \textbf{No es el horario de entrenamiento.} La cola de recocido de la tasa de aprendizaje que la v2 se perdió al parar en la época 30 vale $+0{,}0187$, y la ventana mal elegida del promediado de pesos costó otros $0{,}0164$: entre ambas explican $0{,}035$ de una diferencia de $0{,}137$. La v3 corre las 40 épocas completas y no cambia el cuadro.
-    \item \textbf{No es la rotación.} La hipótesis física inicial era que rotar el parche gira los ocho canales de orientación pero no gira la temperatura de superficie, el NDVI ni la humedad del suelo, que viven en la misma celda, produciendo combinaciones imposibles. La explicación es coherente, pero \textbf{no explica los datos}: la v3 no rota nada y obtiene $0{,}4407$, indistinguible del $0{,}4337$ de la v2, que sí rota.
-\end{itemize}
-
-\subsubsection*{La hipótesis que queda: la simetría este--oeste es falsa}
-
-La explicación que mejor se ajusta a la descomposición anterior es que \textbf{el espejo horizontal codifica una invariancia que el problema no tiene}, y que la representación de tres canales impedía al modelo notarlo.
-
-Reflejar un parche en el eje horizontal intercambia el este con el oeste. En la Península eso no es una simetría del fenómeno: la fachada atlántica y la mediterránea tienen regímenes de humedad distintos, el flujo dominante es del oeste, y una ladera orientada al este se seca por la mañana mientras que una orientada al oeste lo hace por la tarde, cuando el combustible acumula ya varias horas de calentamiento. Con sólo tres canales de orientación, todos ellos en el arco sur, el modelo no dispone de la representación necesaria para distinguir el este del oeste: la augmentación por espejo es entonces ruido que preserva la etiqueta, es decir, un regularizador, lo que concuerda con el $+0{,}027$ medido. Con nueve canales el modelo sí puede representar esa asimetría, y el espejo pasa a enseñarle activamente algo falso.
-
-Es una hipótesis compatible con la evidencia disponible, no una conclusión demostrada: sostenerla exigiría un experimento adicional que no se ha ejecutado.
-
-\subsubsection*{Un hallazgo sobre el modelo entregado: la convención del aspecto}
-
-La construcción de los nueve canales obligó a verificar contra el datacubo qué discretización sigue la variable de orientación, en lugar de darla por supuesta. Medida sobre \textbf{1\,092\,960 celdas válidas} contra el gradiente de la elevación, con cuatro hipótesis de discretización, el resultado es inequívoco: \texttt{aspect\_\{i+1\}} es el \textbf{intervalo} $[i\cdot45^\circ, (i+1)\cdot45^\circ)$, con un acierto medio de $0{,}672$, frente a $0{,}287$ de la hipótesis que el código daba por supuesta —sectores centrados en $i\cdot45^\circ$— y frente a un azar de $0{,}125$. El acierto es consistente entre $0{,}59$ y $0{,}73$ en los ocho canales.
-
-De ahí se sigue que las tres variables de orientación del conjunto de propagación, \texttt{aspect\_4}, \texttt{aspect\_5} y \texttt{aspect\_6}, cubren los intervalos $[135^\circ,180^\circ)$, $[180^\circ,225^\circ)$ y $[225^\circ,270^\circ)$: el arco sureste--suroeste, que es el de mayor exposición solar en el hemisferio norte. Y se sigue también que el espejo este--oeste manda el intervalo $i$ al $7-i$, de modo que la permutación correcta es $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_5}$, con $\texttt{aspect\_6} \rightarrow \texttt{aspect\_3}$.
-
-\textbf{El entrenamiento del \textit{checkpoint} entregado permuta $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_6}$ y deja $\texttt{aspect\_5}$ fija.} La mitad espejada de sus muestras lleva, por tanto, la orientación mal asignada, y $\texttt{aspect\_3}$ no forma parte de sus 23 variables, de modo que con la convención correcta el espejo era \emph{inexpresable} en ese conjunto. Es un defecto medido del modelo que se reporta, independiente de que esta ablación haya mejorado el AUPRC o no, y la ironía es que el resultado de la Tabla~\ref{tab:spread_ablacion} sugiere que ese defecto es precisamente lo que le aporta el $+0{,}027$.
-
-\subsubsection*{Limitaciones de esta ablación}
-
-Tres, y conviene declararlas porque acotan lo que la tabla permite afirmar.
-
-La comparación que aísla el espejo correcto sobre 29 variables \textbf{cruza semillas}: el $0{,}5109$ se obtuvo con la semilla 1 y el $0{,}4407$ con la 42. Dado que la desviación típica medida es $0{,}0135$ y la diferencia es de $0{,}070$, el signo del efecto no está en duda, pero su magnitud arrastra el ruido de una semilla. Cerrarlo exige una ejecución adicional que no se ha realizado.
-
-La ejecución A, de 23 variables sin augmentación, \textbf{se detuvo en la época 34} por parada temprana, mientras que la B completó las 40. A no recibió la cola de recocido completa, que en la configuración entregada vale $+0{,}019$, de modo que el $-0{,}047$ atribuido a los seis canales es, si acaso, una cota inferior de la penalización.
-
-Y el conjunto de prueba \textbf{no se ha medido} para ninguna de las variantes. El criterio de éxito se decide en validación, ninguna variante lo supera, y gastar la medición de prueba en un modelo que no se reporta produce un número que después invita a comparar variantes por prueba: exactamente la contaminación que la auditoría del Anexo~\ref{anx:auditoria} cerró.
+\textbf{El \textit{checkpoint} de la primera formulación permutaba $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_6}$}, de modo que la mitad espejada de sus muestras llevaba la orientación mal asignada. Los modelos de la formulación actual (Tabla~\ref{tab:spread_lb}) se entrenan con los nueve canales de orientación y la permutación correcta.
 
 \subsection{La comparación completa: las dos tareas frente a la misma familia de rivales}
+% REVISAR: la fila de ignicion depende del hallazgo de los pixeles negativos repetidos (ver nota en tab:ignicion_lb).
 \label{subsec:res_comparativa}
 
 Las dos secciones anteriores han presentado, para cada tarea por separado, la comparación del modelo propuesto con una escalera de líneas base. Puestas una al lado de la otra, esas dos comparaciones dicen algo que ninguna de las dos dice por sí sola, y que constituye el resultado principal de este capítulo.
 
-Antes de la tabla conviene justificar qué columna se usa para comparar, porque la elección no es inocente. La forma habitual de expresar la calidad de un clasificador sobre datos desequilibrados es el múltiplo sobre el azar, esto es, el cociente entre su AUPRC y la prevalencia del conjunto. Aplicado aquí, ese múltiplo vale $2{,}2$ en ignición y $268$ en propagación, lo que invitaría a concluir que el modelo de propagación es dos órdenes de magnitud mejor. \textbf{Esa conclusión sería un artefacto.} Las prevalencias de los dos conjuntos difieren en un factor de 160 \emph{por construcción}: el conjunto de ignición se equilibró deliberadamente a una proporción de dos negativos por positivo, con negativos difíciles seleccionados por filtro físico, mientras que el de propagación conserva la prevalencia natural de dos celdas por mil. El múltiplo sobre el azar mide, en buena parte, cómo se muestrearon los negativos.
+Antes de la tabla conviene justificar qué columna se usa para comparar, porque la elección no es inocente. La forma habitual de expresar la calidad de un clasificador sobre datos desequilibrados es el múltiplo sobre el azar, esto es, el cociente entre su AUPRC y la prevalencia del conjunto. Aplicado aquí, ese múltiplo vale $2{,}2$ en ignición y $58$ en propagación, lo que invitaría a concluir que el modelo de propagación es un orden de magnitud mejor. \textbf{Esa conclusión sería un artefacto.} Las prevalencias de los dos conjuntos difieren en un factor de 68 \emph{por construcción}: el conjunto de ignición se equilibró deliberadamente a una proporción de dos negativos por positivo, con negativos difíciles seleccionados por filtro físico, mientras que el de propagación conserva la prevalencia natural, de cinco celdas por mil. El múltiplo sobre el azar mide, en buena parte, cómo se muestrearon los negativos.
 
 Las dos columnas que sí permiten comparar entre tareas son el \textbf{AUPRC normalizado} —definido en la Sección~\ref{sct:metricas_teoria} como $(\text{AUPRC} - \pi)/(1 - \pi)$, que corrige por la prevalencia $\pi$— y, sobre todo, el \textbf{múltiplo sobre el mejor rival}, porque la barra que un modelo debe superar no es el azar, sino lo mejor que se consigue sin él.
 
@@ -473,11 +385,11 @@ La Tabla~\ref{tab:comparativa_tareas} reúne las dos tareas en las mismas condic
     \hline
     \textbf{Tarea} & \textbf{Prev.} & \textbf{ConvLSTM} & \textbf{Mejor rival} & \textbf{$\times$ azar} & \textbf{AUPRC norm.} & \textbf{$\times$ rival} \\
     \hline
-    Ignición    & 0,3333  & 0,7438 & 0,8512 & 2,2   & 0,6157 & \textbf{0,87} \\
-    Propagación & 0,0021  & 0,5547 & 0,1616 & 268,0 & 0,5537 & \textbf{3,43} \\
+    Ignición    & 0,3333  & 0,7438 & 0,9041 & 2,2   & 0,6157 & \textbf{0,82} \\
+    Propagación & 0,0049  & 0,2885 & 0,1950 & 58,4  & 0,2850 & \textbf{1,48} \\
     \hline
     \end{tabular}
-    \caption{Las dos tareas comparadas en las mismas condiciones. «Mejor rival» es el mejor AUPRC alcanzado por un modelo no profundo sobre el mismo conjunto de prueba y con el mismo protocolo: XGBoost sobre estadísticos del parche en ignición, XGBoost con vista rica en propagación. La última columna es el cociente entre las dos anteriores: por debajo de $1$ el modelo profundo pierde.}
+    \caption{Las dos tareas comparadas en las mismas condiciones. «Mejor rival» es el mejor AUPRC alcanzado por un modelo no profundo sobre el mismo conjunto de prueba y con el mismo protocolo: XGBoost sobre estadísticos del parche en ignición, XGBoost con vista rica en propagación. La última columna es el cociente entre las dos anteriores: por debajo de $1$ el modelo profundo pierde. En propagación, la ConvLSTM se da con la media de cuatro semillas.}
     \label{tab:comparativa_tareas}
 \end{table}
 
@@ -488,86 +400,74 @@ La Figura~\ref{fig:comparativa_tareas} resume las dos tareas medidas contra la m
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.95\textwidth]{figuras/a9_comparativa_tareas.pdf}
-    \caption{Las dos tareas medidas contra la misma familia de rivales. El panel superior expresa el resultado como cociente entre el AUPRC de la ConvLSTM y el del mejor modelo no profundo de esa tarea; la escala es logarítmica porque el dato es un cociente, y en escala logarítmica $0{,}5\times$ y $2\times$ quedan a igual distancia de la unidad, que es lo que un cociente significa. La línea vertical marca el empate. El panel inferior descarta la lectura de que la propagación sea simplemente «la tarea fácil»: en AUPRC normalizado por la prevalencia, las dos tareas quedan prácticamente empatadas. Lo que las separa no es su dificultad, sino qué clase de modelo las resuelve.}
+    \caption{Las dos tareas medidas contra la misma familia de rivales. El panel superior expresa el resultado como cociente entre el AUPRC de la ConvLSTM y el del mejor modelo no profundo de esa tarea; la escala es logarítmica porque el dato es un cociente, y en escala logarítmica $0{,}5\times$ y $2\times$ quedan a igual distancia de la unidad, que es lo que un cociente significa. La línea vertical marca el empate. El panel inferior descarta la lectura de que la propagación sea simplemente «la tarea fácil»: en AUPRC normalizado por la prevalencia es la más difícil de las dos, y aun así es en la que gana la red.}
     \label{fig:comparativa_tareas}
 \end{figure}
 
-En ignición obtiene $0{,}87$ veces el rendimiento de su mejor rival —es decir, pierde— y el rival que la supera es un modelo de árboles que no observa ni vecindad ni historia. En propagación obtiene $3{,}43$ veces el de su mejor rival, y lo hace frente a un contrincante al que se le concedieron cien variables por píxel precisamente para que la comparación no pudiera tacharse de desigual. Nótese además que en el AUPRC normalizado las dos tareas quedan prácticamente empatadas ($0{,}6157$ frente a $0{,}5537$): la diferencia entre ellas no está en lo difícil que es la tarea, sino en \emph{qué clase de modelo la resuelve}.
+En ignición obtiene $0{,}82$ veces el rendimiento de su mejor rival —es decir, pierde—, y hasta un modelo de árboles que no observa ni vecindad ni historia la supera. En propagación obtiene $1{,}48$ veces el de su mejor rival, y lo hace frente a un contrincante al que se le concedieron cien variables por píxel precisamente para que la comparación no pudiera tacharse de desigual. Nótese además que en el AUPRC normalizado la propagación es claramente la tarea más difícil ($0{,}2850$ frente a $0{,}6157$): la red no gana allí porque la tarea sea fácil, sino porque es la que exige mirar alrededor.
 
-Los dos hallazgos secundarios de las secciones anteriores encajan con esa lectura y la refuerzan desde direcciones opuestas. En ignición, añadir contexto temporal empeoró el modelo tabular ($0{,}8021 \rightarrow 0{,}7801$) mientras que añadir contexto espacial lo mejoró ($\rightarrow 0{,}8512$). En propagación, el modelo tabular dedica el $91\,\%$ de su capacidad explicativa a la geometría del frente de fuego y aun así se queda a un tercio de la red. En ambos casos la señal apunta al mismo sitio: \textbf{lo que la convolución aporta es vecindad, y la vecindad importa cuando el fenómeno se propaga por contacto.} La ignición de un incendio depende de las condiciones del lugar y de una chispa cuya causa —en su mayoría humana, según lo expuesto en el Capítulo~\ref{chp:estado_arte}— no está en el datacubo; la propagación depende, por definición, de dónde hay fuego ya.
+Los dos hallazgos secundarios de las secciones anteriores encajan con esa lectura y la refuerzan desde direcciones opuestas. En ignición, añadir contexto temporal empeoró el modelo tabular ($0{,}8642 \rightarrow 0{,}8441$) mientras que añadir contexto espacial lo mejoró ($\rightarrow 0{,}9041$). En propagación, la ablación lo separa dentro de las propias redes: la CNN, que ve el entorno sin recurrencia, iguala a la ConvLSTM, y la LSTM, que tiene recurrencia sin entorno, cae por debajo de los modelos tabulares. En ambos casos la señal apunta al mismo sitio: \textbf{lo que la convolución aporta es vecindad, y la vecindad importa cuando el fenómeno se propaga por contacto.} La ignición de un incendio depende de las condiciones del lugar y de una chispa cuya causa —en su mayoría humana, según lo expuesto en el Capítulo~\ref{chp:estado_arte}— no está en el datacubo; la propagación depende, por definición, de dónde hay fuego ya.
 
-Conviene delimitar el alcance de esta afirmación. Se sostiene sobre \emph{este} conjunto de datos, con \emph{esta} resolución de 1\,km, \emph{esta} definición de etiqueta y un modelo de ignición cuya corrida quedó interrumpida en la sexta de quince épocas. No se afirma que las arquitecturas convolucionales recurrentes sean inadecuadas para la predicción de ignición en general; se afirma que, en las condiciones medidas y declaradas, no justificaron su coste, y que se comprobó en lugar de suponerse. Las limitaciones se detallan en la Sección~\ref{subsec:disc_amenazas}.
+Conviene delimitar el alcance de esta afirmación. Se sostiene sobre \emph{este} conjunto de datos, con \emph{esta} resolución de 1\,km, \emph{esta} definición de etiqueta ---el estado en $t_0$ tomado de FIRMS, con sus omisiones--- y un modelo de ignición cuya corrida quedó interrumpida en la sexta de quince épocas. No se afirma que las arquitecturas convolucionales recurrentes sean inadecuadas para la predicción de ignición en general; se afirma que, en las condiciones medidas y declaradas, no justificaron su coste, y que se comprobó en lugar de suponerse. Las limitaciones se detallan en la Sección~\ref{subsec:disc_amenazas}.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \subsection{Interpretabilidad}
 \label{subsec:res_shap}
 
-Se calcularon atribuciones SHAP sobre los dos modelos entregados con el explicador
+Se calcularon atribuciones SHAP sobre el modelo de ignición con el explicador
 \texttt{GradientExplainer} (gradientes esperados), que aproxima los valores de Shapley
 mediante integración de gradientes y es el único tratable sobre entradas de este tamaño:
 la vista de ignición tiene $3\times37\times64\times64\approx4{,}5\cdot10^{5}$ componentes,
 donde un explicador agnóstico al modelo por muestreo de coaliciones resulta inviable.
+Las atribuciones que se calcularon para el modelo de propagación corresponden a la primera
+formulación (Sección~\ref{subsec:res_artefacto}) y no se presentan.
 
 Esa aproximación no es aditiva de forma exacta, y el trabajo \textbf{mide} el error en
-lugar de desactivar su comprobación: el residuo relativo es $0{,}23$ en ignición y
-$0{,}27$ en propagación. Por debajo de $0{,}3$ el orden de importancias es legible,
-aunque el reparto fino no deba leerse al detalle.
+lugar de desactivar su comprobación: el residuo relativo es $0{,}23$. Por debajo de $0{,}3$
+el orden de importancias es legible, aunque el reparto fino no deba leerse al detalle.
 
 Como el explicador es estocástico, cada atribución se recalculó sobre una \textbf{segunda
-muestra independiente}. Las correlaciones de Spearman entre los dos órdenes son
-$\rho=0{,}9945$ en ignición ($37$ canales) y $\rho=0{,}9835$ en propagación ($24$ canales).
-En ignición la comprobación es especialmente exigente, porque las dos muestras resultaron
-muy desiguales en composición ($16$ y $37$ positivas de $100$) y el orden se mantuvo igual:
-lo que se mide no depende de qué parches tocaron.
+muestra independiente}. La correlación de Spearman entre los dos órdenes es
+$\rho=0{,}9945$ sobre los $37$ canales. La comprobación es especialmente exigente, porque
+las dos muestras resultaron muy desiguales en composición ($16$ y $37$ positivas de $100$)
+y el orden se mantuvo igual: lo que se mide no depende de qué parches tocaron.
 
-\subsubsection*{El modelo reparte donde gana y colapsa donde pierde}
+\subsubsection*{El modelo colapsa sobre el píxel central}
 
-Contrastar las dos tareas revela un patrón que ninguna de las dos muestra por separado.
-La medida que lo hace visible es la \textbf{concentración}: el cociente entre la fracción de
-atribución que recibe una región y la fracción de \emph{celdas} que esa región contiene.
-Vale $1{,}0$ cuando el reparto es plano y crece cuando la atribución se concentra. Sin ese
-control el perfil radial engaña, porque hay muchas más celdas lejos del centro que cerca.
-
-La Tabla~\ref{tab:shap_concentracion} recoge esa medida para las dos tareas. La fila decisiva es la de concentración espacial: hay un factor de veinticinco entre la tarea que el modelo pierde y la que gana.
+La medida que hace legible la atribución espacial es la \textbf{concentración}: el cociente
+entre la fracción de atribución que recibe una región y la fracción de \emph{celdas} que esa
+región contiene. Vale $1{,}0$ cuando el reparto es plano y crece cuando la atribución se
+concentra. Sin ese control el perfil radial engaña, porque hay muchas más celdas lejos del
+centro que cerca. La Tabla~\ref{tab:shap_concentracion} la recoge.
 
 \begin{table}[tb]
 \centering
-\caption{Concentración de la atribución en las dos tareas.}
+\caption{Concentración de la atribución del modelo de ignición.}
 \label{tab:shap_concentracion}
-\begin{tabular}{lcc}
+\begin{tabular}{lc}
 \hline
- & \textbf{Ignición} (pierde) & \textbf{Propagación} (gana) \\
+ & \textbf{Ignición} \\
 \hline
-Canal más atribuido, sobre el reparto uniforme & $3{,}08\times$ & $1{,}56\times$ \\
-Concentración espacial en la celda central & $\mathbf{42{,}5\times}$ & $\mathbf{1{,}66\times}$ \\
-Atribución más allá del radio 4 & $63\,\%$ & --- \\
+Canal más atribuido, sobre el reparto uniforme & $3{,}08\times$ \\
+Concentración espacial en la celda central & $\mathbf{42{,}5\times}$ \\
+Atribución más allá del radio 4 & $63\,\%$ \\
 \hline
 \end{tabular}
 \end{table}
 
-En \textbf{propagación}, donde el modelo bate a su mejor rival por $3{,}43\times$, la
-atribución es casi plana: el canal más atribuido se lleva $1{,}56$ veces lo que le tocaría
-en un reparto uniforme, y la concentración sobre las celdas que ya arden es de $1{,}66\times$,
-cayendo a $\approx1{,}2\times$ a partir de una celda de distancia. El modelo \textbf{no gana
-concentrándose en la geometría del frente}, sino integrando el parche completo, que es
-precisamente aquello para lo que una arquitectura convolucional recurrente está construida.
-
-En \textbf{ignición}, donde pierde, ocurre lo contrario: la atribución colapsa sobre el
-píxel central con una concentración de $42{,}5\times$ ---veinticinco veces la de
-propagación--- mientras el $63\,\%$ restante queda disperso más allá del radio 4, en celdas
-que individualmente no pesan nada. Para una tarea cuya etiqueta es \emph{un solo píxel}, eso
+La atribución colapsa sobre el píxel central con una concentración de $42{,}5\times$,
+mientras el $63\,\%$ restante queda disperso más allá del radio 4, en celdas que
+individualmente no pesan nada. Para una tarea cuya etiqueta es \emph{un solo píxel}, eso
 describe un modelo que ni se concentra en lo que la etiqueta pide ni aprovecha el contexto
-que se le dio. Es un mecanismo concreto, y medido, para explicar por qué lo supera
-\texttt{xgboost\_parche}, que recibe ese mismo contexto ya resumido en 444 variables.
+que se le dio. Es un mecanismo concreto, y medido, coherente con dos resultados de la
+Tabla~\ref{tab:ignicion_lb}: que la LSTM, que solo ve el píxel central, quede a la altura de
+la ConvLSTM, y que la supere \texttt{xgboost\_parche}, que recibe ese mismo contexto ya
+resumido en 444 variables.
 
 \subsubsection*{Qué variables usa, y la señal de una ventana temporal corta}
 
-En propagación, los canales más atribuidos son el terreno y el estado atmosférico
----\texttt{slope\_mean}, las componentes de orientación, el FWI, la elevación y los índices
-de humedad del suelo SWI---, lo que concuerda con la física del avance del frente.
-
-En ignición, en cambio, los ocho canales más atribuidos son \texttt{dist\_to\_roads\_mean},
+En ignición, los ocho canales más atribuidos son \texttt{dist\_to\_roads\_mean},
 \texttt{slope\_mean}, \texttt{dist\_to\_waterways\_mean}, la proporción de matorral,
 el NDVI, la densidad de población, la proporción agrícola y la pertenencia a la Red Natura
 2000. \textbf{La primera variable meteorológica aparece en el puesto 10}
@@ -598,8 +498,9 @@ cuyos modelos reciben 30 días, se desarrolla en la Sección~\ref{subsec:disc_li
 La pregunta que cierra el objetivo de interpretabilidad es si el modelo profundo y el
 tabular que lo supera se apoyan en lo mismo. Para responderla se explicó
 \texttt{xgboost\_parche} con \texttt{TreeExplainer} sobre el mismo conjunto de prueba
----el modelo persistido es exactamente el que produjo el AUPRC de $0{,}8512$, lo que se
-verifica reproduciendo las seis cifras de la Tabla~\ref{tab:ignicion_lb} bit a bit--- y se
+---el modelo persistido es exactamente el que produjo un AUPRC de $0{,}8512$ ajustado con la
+submuestra de 20\,000 parches, lo que se verificó reproduciendo sus seis cifras bit a bit;
+el ajustado con el conjunto completo no se ha explicado--- y se
 agregaron sus 444 columnas a los 37 canales para que las dos atribuciones sean comparables.
 
 La correlación de Spearman entre los dos órdenes es $\rho=0{,}673$
@@ -647,21 +548,27 @@ Esta sección examina la validez de los resultados presentados. Se organiza en t
 
 Ésta era, en la primera versión de este trabajo, la sección que sostenía su conclusión principal. Decía que la diferencia de AUPRC entre la ConvLSTM y la regresión logística de píxel central medía la aportación de la estructura espacio--temporal, porque ambos modelos recibían las mismas variables y la única diferencia era el contexto observado. El razonamiento parecía sólido y era incorrecto.
 
-Lo que invalidaba el argumento no era la elección de variables ni el protocolo, sino la ausencia de un tercer punto de comparación. Entre «un modelo lineal sobre un píxel» y «una red convolucional recurrente sobre un parche» hay dos diferencias simultáneas —el contexto y la no linealidad— y la comparación con un único rival no permite separarlas. Al introducir modelos de árboles sobre exactamente las mismas 37 variables del píxel central, la atribución se deshizo: XGBoost obtiene $0{,}8021$ sin ver contexto alguno, por encima de los $0{,}7438$ de la red. \textbf{La diferencia que se había atribuido a la estructura era, en su mayor parte, atribuible a la no linealidad.}
+Lo que invalidaba el argumento no era la elección de variables ni el protocolo, sino la ausencia de un tercer punto de comparación. Entre «un modelo lineal sobre un píxel» y «una red convolucional recurrente sobre un parche» hay dos diferencias simultáneas —el contexto y la no linealidad— y la comparación con un único rival no permite separarlas. Al introducir modelos de árboles sobre exactamente las mismas 37 variables del píxel central, la atribución se deshizo: XGBoost obtiene $0{,}8642$ sin ver contexto alguno, por encima de los $0{,}7438$ de la red. \textbf{La diferencia que se había atribuido a la estructura era, en su mayor parte, atribuible a la no linealidad.}
 
 La conclusión que los datos sostienen, una vez completada la escalera de rivales, es más matizada y más interesante que la original:
 
 \begin{itemize}
-    \item \textbf{En ignición, la estructura espaciotemporal no se paga.} Cualquier modelo de árboles sobre el píxel central la supera. Añadir los tres instantes temporales a un modelo tabular incluso lo empeora, lo que sugiere que la información temporal a tres días es en su mayoría redundante con el estado actual.
-    \item \textbf{El contexto espacial sí aporta, pero no hace falta una convolución para explotarlo.} Tres estadísticos por canal sobre el parche —media, máximo y desviación típica— llevan al modelo tabular de $0{,}8021$ a $0{,}8512$. La convolución aprende algo parecido a eso, pero con seis órdenes de magnitud más de parámetros y sin superarlo.
-    \item \textbf{En propagación la conclusión se invierte, y ahí sí se paga.} La red saca $3{,}43$ veces al mejor rival tabular, incluido uno con cien variables por píxel. La diferencia es estructura que un modelo por píxel no alcanza, no falta de variables: se le dieron.
+    \item \textbf{En ignición, la estructura espaciotemporal no se paga.} Cualquier modelo de árboles sobre el píxel central la supera, y las dos ablaciones ---la CNN sin recurrencia y la LSTM sin contexto espacial--- quedan a su misma altura. Añadir los tres instantes temporales a un modelo tabular incluso lo empeora, lo que sugiere que la información temporal a tres días es en su mayoría redundante con el estado actual.
+    \item \textbf{El contexto espacial sí aporta, pero no hace falta una convolución para explotarlo.} Tres estadísticos por canal sobre el parche —media, máximo y desviación típica— llevan al modelo tabular de $0{,}8642$ a $0{,}9041$. La convolución aprende algo parecido a eso, pero con seis órdenes de magnitud más de parámetros y sin superarlo.
+    \item \textbf{En propagación la conclusión se invierte, y ahí sí se paga.} La red saca $1{,}48$ veces al mejor rival tabular, incluido uno con cien variables por píxel. La diferencia es estructura que un modelo por píxel no alcanza, no falta de variables: se le dieron. Y la ablación precisa qué estructura: el contexto espacial, porque la CNN iguala a la ConvLSTM y la LSTM por píxel no alcanza ni al rival tabular.
 \end{itemize}
 
-La explicación de por qué las dos tareas se comportan de forma opuesta está en la naturaleza del fenómeno, no en la del modelo. La propagación es un proceso de contacto: una celda arde mañana porque una celda vecina arde hoy. El sesgo inductivo de una convolución —que la influencia es local y que el mismo patrón vale en cualquier posición— es exactamente el supuesto correcto, y la medición del alcance efectivo (Sección~\ref{subsec:res_alcance}) lo confirma de forma independiente. La ignición, en cambio, no es un proceso de contacto: depende de las condiciones del lugar y de una fuente de ignición cuya causa, mayoritariamente humana, no figura entre las variables disponibles. Sobre un fenómeno así, un modelo que agrega el vecindario no tiene mucho que agregar.
+% REVISAR (iberfire-ff, docs/diagnostico_negativos_ignicion.md en feat/metricas-ignicion):
+% el apilado se midio en test, donde el 99,98 % de los negativos esta en pixeles ya vistos
+% y XGBoost juega con ventaja. En negativos de pixel nuevo (val 2022) la ConvLSTM supera a
+% XGBoost en AUROC (+0,029, IC95 [+0,018; +0,040]). Este parrafo no se sostiene tal cual.
+Cabe una última pregunta en ignición: aunque la ConvLSTM pierda, ¿ve algo que a XGBoost se le escapa? Si fuera así, combinar las dos salidas superaría a XGBoost solo. Se comprobó ajustando en validación una regresión logística sobre el margen de XGBoost y el \textit{logit} de la ConvLSTM, ambos ya entrenados, y evaluándola en prueba. La combinación obtiene un AUPRC de $0{,}8937$, \emph{por debajo} de los $0{,}9041$ de XGBoost solo; el intervalo de confianza al 95\,\% de la diferencia, por \textit{bootstrap} pareado, es $[-0{,}0115,\,-0{,}0093]$. Como control, sustituir la salida de la red por ruido deja el AUPRC en $0{,}9041$. Las dos salidas están además bastante correlacionadas (Spearman $0{,}77$ en prueba). \textbf{La ConvLSTM no aporta información complementaria a la del modelo de árboles}: el peso que recibe en validación, el periodo en que los modelos por píxel rinden peor, no se traslada a prueba.
 
-Queda por descartar una defensa posible, y conviene hacerlo explícitamente porque es la que se habría invocado con los datos de la primera versión. Frente a la regresión logística, la ConvLSTM detecta \emph{menos} incendios —2\,996 verdaderos positivos frente a 3\,597— pero a menos de la mitad del coste en falsas alarmas: 1\,952 frente a 4\,291. Ese desplazamiento no es una mejora uniforme sino un intercambio de sensibilidad por precisión, y en un contexto operativo, donde cada falsa alarma consume recursos de vigilancia, es el intercambio que interesa. Cabría por tanto argumentar que la red, aunque no gane en AUPRC, ocupa un punto de operación preferible.
+La explicación de por qué las dos tareas se comportan de forma opuesta está en la naturaleza del fenómeno, no en la del modelo. La propagación es un proceso de contacto: una celda arde mañana porque el fuego de las celdas de su entorno la alcanza. El sesgo inductivo de una convolución —que la influencia es local y que el mismo patrón vale en cualquier posición— es exactamente el supuesto correcto, y la ablación lo confirma de forma independiente: la CNN, que ve el entorno sin recurrencia, iguala a la ConvLSTM, mientras que la LSTM, que tiene recurrencia sin entorno, cae por debajo de los modelos tabulares. La ignición, en cambio, no es un proceso de contacto: depende de las condiciones del lugar y de una fuente de ignición cuya causa, mayoritariamente humana, no figura entre las variables disponibles. Sobre un fenómeno así, un modelo que agrega el vecindario no tiene mucho que agregar.
 
-\textbf{Frente a XGBoost sobre el parche, ese argumento no se sostiene.} Ese modelo no ofrece un intercambio: domina en las tres dimensiones a la vez. Obtiene más precisión ($0{,}7596$ frente a $0{,}6055$), más sensibilidad ($0{,}7556$ frente a $0{,}6883$) y aproximadamente la mitad de tasa de falsos positivos ($0{,}1196$ frente a $0{,}2242$). En recuentos absolutos sobre las mismas 13\,059 instancias, la comparación es aún más nítida: \textbf{detecta 3\,289 incendios frente a 2\,996, y lo hace con 1\,041 falsas alarmas frente a 1\,952}. Encuentra casi trescientos incendios más y se equivoca novecientas veces menos.
+Queda por descartar una defensa posible, y conviene hacerlo explícitamente porque es la que se habría invocado con los datos de la primera versión. Frente a la regresión logística, la ConvLSTM detecta \emph{menos} incendios —2\,996 verdaderos positivos frente a 3\,525— pero a menos de la mitad del coste en falsas alarmas: 1\,952 frente a 4\,089. Ese desplazamiento no es una mejora uniforme sino un intercambio de sensibilidad por precisión, y en un contexto operativo, donde cada falsa alarma consume recursos de vigilancia, es el intercambio que interesa. Cabría por tanto argumentar que la red, aunque no gane en AUPRC, ocupa un punto de operación preferible.
+
+\textbf{Frente a XGBoost sobre el parche, ese argumento no se sostiene.} Ese modelo no ofrece un intercambio: domina en las tres dimensiones a la vez. Obtiene más precisión ($0{,}8494$ frente a $0{,}6055$), más sensibilidad ($0{,}7774$ frente a $0{,}6883$) y menos de un tercio de tasa de falsos positivos ($0{,}0689$ frente a $0{,}2242$). En recuentos absolutos sobre las mismas 13\,059 instancias, la comparación es aún más nítida: \textbf{detecta 3\,384 incendios frente a 2\,996, y lo hace con 600 falsas alarmas frente a 1\,952}. Encuentra casi cuatrocientos incendios más y da más de mil trescientas falsas alarmas menos.
 
 No hay, por tanto, un régimen de costes relativos en el que la ConvLSTM sea preferible, porque no hay ningún error que cometa menos a menudo. Declararlo así es más útil que buscar la métrica en la que el modelo propuesto salga favorecido.
 
@@ -672,7 +579,7 @@ Que un modelo de árboles con refuerzo de gradiente supere a una arquitectura pr
 
 \subsubsection*{El fenómeno general en datos tabulares}
 
-La referencia más directa es el estudio de Grinsztajn, Oyallon y Varoquaux~\cite{grinsztajn2022}, que compara modelos de árboles —XGBoost y Random Forest— con arquitecturas profundas específicamente diseñadas para datos tabulares, sobre 45 conjuntos de datos de dominios variados y con búsqueda de hiperparámetros para ambas familias. Su conclusión es que los modelos de árboles \textbf{siguen siendo el estado del arte en conjuntos de tamaño medio} (del orden de $10^4$ muestras), incluso sin contar su ventaja en velocidad. Los autores atribuyen la diferencia a tres sesgos inductivos: las redes neuronales tienden a funciones excesivamente suaves, son menos robustas a variables no informativas, y no aprovechan la falta de invariancia a rotaciones propia de los datos tabulares. Los tres se aplican al caso de este trabajo: el conjunto tabular de ignición tiene $2\cdot10^4$ muestras, y de las 444 variables de la mejor vista, la mayoría son poco informativas.
+La referencia más directa es el estudio de Grinsztajn, Oyallon y Varoquaux~\cite{grinsztajn2022}, que compara modelos de árboles —XGBoost y Random Forest— con arquitecturas profundas específicamente diseñadas para datos tabulares, sobre 45 conjuntos de datos de dominios variados y con búsqueda de hiperparámetros para ambas familias. Su conclusión es que los modelos de árboles \textbf{siguen siendo el estado del arte en conjuntos de tamaño medio} (del orden de $10^4$ muestras), incluso sin contar su ventaja en velocidad. Los autores atribuyen la diferencia a tres sesgos inductivos: las redes neuronales tienden a funciones excesivamente suaves, son menos robustas a variables no informativas, y no aprovechan la falta de invariancia a rotaciones propia de los datos tabulares. Los tres se aplican al caso de este trabajo: el conjunto tabular de ignición tiene del orden de $10^5$ muestras, y de las 444 variables de la mejor vista, la mayoría son poco informativas.
 
 Shwartz-Ziv y Armon~\cite{shwartzziv2022} llegan a la misma conclusión por otra vía, y añaden una observación de índole práctica que también se verificó aquí: los modelos profundos son \textbf{considerablemente más difíciles de optimizar} que XGBoost. En este trabajo, la corrida de ignición requirió seis épocas, quedó interrumpida por un fallo de infraestructura y entregó como mejor modelo el de la primera época; los modelos tabulares se ajustaron en minutos y sin incidencias.
 
@@ -682,9 +589,9 @@ El patrón se ha observado también fuera de los datos tabulares. Zeng \emph{et 
 
 En el dominio específico de este trabajo, la literatura no es unánime, y el desacuerdo es informativo.
 
-\textbf{En propagación, el resultado de este trabajo coincide con el de la literatura.} Huot \emph{et al.}~\cite{huot2022}, sobre el conjunto \textit{Next Day Wildfire Spread}, comparan un autocodificador convolucional con una regresión logística, un Random Forest y una línea base de persistencia, y emplean el AUPRC como métrica principal precisamente por el desequilibrio de clases. Obtienen $28{,}4\,\%$ para la red, $22{,}5\,\%$ para el Random Forest, $19{,}8\,\%$ para la logística y $11{,}5\,\%$ para la persistencia. La red gana, igual que aquí. Conviene advertir, no obstante, que las cifras absolutas \textbf{no son comparables} con las de este trabajo: que su línea base de persistencia alcance un $11{,}5\,\%$ frente a una prevalencia muy inferior indica que su evaluación incluye celdas que ya ardían el día anterior, mientras que la etiqueta empleada aquí las excluye por construcción —lo que se verifica en que la línea base equivalente puntúa exactamente la prevalencia (Sección~\ref{subsec:res_propagacion})—. Ambos trabajos miden que la convolución ayuda en propagación; miden objetivos distintos.
+\textbf{En propagación, el resultado de este trabajo coincide con el de la literatura.} Huot \emph{et al.}~\cite{huot2022}, sobre el conjunto \textit{Next Day Wildfire Spread}, comparan un autocodificador convolucional con una regresión logística, un Random Forest y una línea base de persistencia, y emplean el AUPRC como métrica principal precisamente por el desequilibrio de clases. Obtienen $28{,}4\,\%$ para la red, $22{,}5\,\%$ para el Random Forest, $19{,}8\,\%$ para la logística y $11{,}5\,\%$ para la persistencia. La red gana, igual que aquí. Conviene advertir, no obstante, que las cifras absolutas \textbf{no son comparables} con las de este trabajo: que su línea base de persistencia alcance un $11{,}5\,\%$ frente a una prevalencia muy inferior indica que su evaluación incluye celdas que ya ardían el día anterior, mientras que la etiqueta empleada aquí las excluye por construcción —lo que se verifica en que la línea base equivalente puntúa exactamente la prevalencia (Sección~\ref{subsec:res_propagacion})—. Ambos trabajos miden que la convolución ayuda en propagación; miden objetivos distintos. Que el AUPRC de la ConvLSTM de este trabajo ($0{,}289$) quede al nivel del suyo ($0{,}284$) es, por tanto, una coincidencia de orden de magnitud y no una comparación.
 
-La dirección se repite en trabajos posteriores. Dayan~\cite{dayan2026} compara las tres familias sobre la misma tarea de propagación —tabular (\emph{LightGBM}, AUROC $0{,}854$), convolucional (\emph{Tiny U-Net}, $0{,}969$) y de grafos (\emph{ResGNN-UNet}, $0{,}964$)— y concluye que los modelos espaciales son $4{,}2\times$ más eficientes que el tabular a igual cobertura del fuego, un cociente del mismo orden que el $3{,}43\times$ medido aquí. Conviene añadir un contrapunto: Rösch \emph{et al.}~\cite{gnneuropa2024} aplican una red de grafos espaciotemporal a la propagación en Portugal y el Mediterráneo y obtienen un IoU macro ponderado de $0{,}37$ y $0{,}36$, insuficiente para uso operativo. Que la arquitectura profunda gane a sus rivales no implica, por tanto, que el problema esté resuelto.
+La dirección se repite en trabajos posteriores. Dayan~\cite{dayan2026} compara las tres familias sobre la misma tarea de propagación —tabular (\emph{LightGBM}, AUROC $0{,}854$), convolucional (\emph{Tiny U-Net}, $0{,}969$) y de grafos (\emph{ResGNN-UNet}, $0{,}964$)— y concluye que los modelos espaciales son $4{,}2\times$ más eficientes que el tabular a igual cobertura del fuego. La dirección coincide con el $1{,}48\times$ medido aquí, aunque las dos cifras no miden lo mismo. Conviene añadir un contrapunto: Rösch \emph{et al.}~\cite{gnneuropa2024} aplican una red de grafos espaciotemporal a la propagación en Portugal y el Mediterráneo y obtienen un IoU macro ponderado de $0{,}37$ y $0{,}36$, insuficiente para uso operativo. Que la arquitectura profunda gane a sus rivales no implica, por tanto, que el problema esté resuelto.
 
 \textbf{En ignición, en cambio, la literatura más cercana obtiene el resultado opuesto al de este trabajo}, y eso obliga a examinarlo en lugar de omitirlo. Prapas \emph{et al.}~\cite{prapas2021} predicen el peligro de incendio a un día en la cuenca mediterránea y comparan varias arquitecturas profundas contra una línea base de Random Forest. Su conclusión es que basta contexto espacial o temporal para superar al Random Forest, y que la ConvLSTM, que explota ambos, es la mejor. Su configuración es además notablemente parecida a la de este trabajo: muestrean dos negativos por cada positivo, estratificados por cobertura del suelo, lo que da una prevalencia de prueba de $0{,}24$ frente al $0{,}33$ empleado aquí.
 
@@ -694,21 +601,21 @@ Dos de las tres observaciones que siguen se formularon frente a Prapas \emph{et 
 
 Tres observaciones acotan ese desacuerdo antes de explicarlo.
 
-\textbf{La primera es la robustez del rival.} Su única línea base no profunda es un Random Forest. En este trabajo, el Random Forest sobre el píxel central obtiene $0{,}7781$ y \emph{también} supera a la ConvLSTM ($0{,}7438$), pero es el más débil de los cuatro modelos tabulares probados: XGBoost sobre estadísticos del parche llega a $0{,}8512$. Una comparación que se detiene en el Random Forest no puede descartar que exista un modelo tabular mejor, y en el caso medido aquí existía.
+\textbf{La primera es la robustez del rival.} Su única línea base no profunda es un Random Forest. En este trabajo, el Random Forest sobre el píxel central obtiene $0{,}8694$ y \emph{también} supera a la ConvLSTM ($0{,}7438$), pero XGBoost sobre estadísticos del parche llega a $0{,}9041$. Una comparación que se detiene en el Random Forest no puede descartar que exista un modelo tabular mejor, y en el caso medido aquí existía.
 
 \textbf{La segunda es la magnitud de su ventaja.} La diferencia que reportan entre Random Forest y ConvLSTM es de $+0{,}028$ de AUROC ($0{,}898 \rightarrow 0{,}926$), y en las métricas al umbral el desplazamiento es un intercambio, no una mejora uniforme: la sensibilidad sube de $0{,}508$ a $0{,}646$ mientras la precisión \emph{baja} de $0{,}832$ a $0{,}798$. Es una ventaja estrecha, del orden de la que aquí bastó invertir al reforzar el rival.
 
-\textbf{La tercera es la métrica, con una salvedad que debe hacerse.} Prapas \emph{et al.} reportan AUROC, precisión, sensibilidad y $F_1$, pero \textbf{no AUPRC}; y según lo argumentado en la Sección~\ref{sct:metricas_teoria}, el AUROC es optimista bajo prevalencia baja porque los verdaderos negativos abundantes inflan su denominador. Sería tentador concluir que la discrepancia se explica por la métrica. \textbf{Pero esa explicación no se sostiene con los datos de este trabajo}, y conviene decirlo: aquí los modelos tabulares superan a la ConvLSTM también en AUROC ($0{,}8941$ y $0{,}8559$ frente a $0{,}8184$), de modo que el cambio de métrica no es lo que invierte el orden. La salvedad se mantiene como recomendación metodológica —reportar AUPRC junto al AUROC en tareas desequilibradas— y no como explicación del desacuerdo.
+\textbf{La tercera es la métrica, con una salvedad que debe hacerse.} Prapas \emph{et al.} reportan AUROC, precisión, sensibilidad y $F_1$, pero \textbf{no AUPRC}; y según lo argumentado en la Sección~\ref{sct:metricas_teoria}, el AUROC es optimista bajo prevalencia baja porque los verdaderos negativos abundantes inflan su denominador. Sería tentador concluir que la discrepancia se explica por la métrica. \textbf{Pero esa explicación no se sostiene con los datos de este trabajo}, y conviene decirlo: aquí los modelos tabulares superan a la ConvLSTM también en AUROC ($0{,}9307$ y $0{,}9174$ frente a $0{,}8184$), de modo que el cambio de métrica no es lo que invierte el orden. La salvedad se mantiene como recomendación metodológica —reportar AUPRC junto al AUROC en tareas desequilibradas— y no como explicación del desacuerdo.
 
 \textbf{La cuarta explicación es la que resuelve el desacuerdo, y no requiere que ninguna de las dos partes se haya equivocado: los trabajos no dan a sus modelos profundos el mismo tipo de contexto.} El código publicado de Becker \emph{et al.} permite comprobarlo sin ambigüedad. Su conjunto entrega a cada modelo un tensor de forma $(30, 24)$ ---treinta días por veinticuatro variables--- \textbf{sin ninguna dimensión espacial}: son series temporales por punto. Sus siete arquitecturas, incluida la que denominan convolucional, operan sobre la matriz \emph{tiempo}$\times$\emph{variable}, no sobre el territorio. El modelo de este trabajo recibe lo contrario: un parche de $64\times64$ celdas con 37 canales, pero solo \textbf{tres} instantes.
 
-Los dos trabajos, por tanto, prueban hipótesis distintas. Becker \emph{et al.} miden si la \emph{profundidad temporal} basta para superar a los árboles, y obtienen que sí, por un margen de $0{,}889$ frente a $0{,}872$, es decir $1{,}02\times$. Este trabajo mide si el \emph{contexto espacial} basta, y obtiene que no: $0{,}7438$ frente a $0{,}8512$, esto es $0{,}87\times$. Ninguno de los dos contradice al otro, porque ninguno de los dos prueba lo que prueba el otro.
+Los dos trabajos, por tanto, prueban hipótesis distintas. Becker \emph{et al.} miden si la \emph{profundidad temporal} basta para superar a los árboles, y obtienen que sí, por un margen de $0{,}889$ frente a $0{,}872$, es decir $1{,}02\times$. Este trabajo mide si el \emph{contexto espacial} basta, y obtiene que no: $0{,}7438$ frente a $0{,}9041$, esto es $0{,}82\times$. Ninguno de los dos contradice al otro, porque ninguno de los dos prueba lo que prueba el otro.
 
-Lo relevante es que \textbf{las atribuciones del propio modelo de este trabajo respaldan esa lectura}, y no es un argumento tomado prestado. Según la Sección~\ref{subsec:res_shap}, el modelo de ignición dedica la mitad de su atribución al más antiguo de los tres instantes que recibe ---la señal que busca parece empezar antes de su ventana---, se apoya en geografía estática antes que en dinámica meteorológica, y concentra $42{,}5\times$ sobre el píxel central mientras dispersa el $63\,\%$ restante en el campo lejano. Es el perfil de un modelo al que se le dio contexto ancho en el eje que su tarea no premia y corto en el que sí. El mismo modelo, en propagación, reparte la atribución casi uniformemente ($1{,}66\times$ frente a $42{,}5\times$) y \emph{gana} por $3{,}43\times$.
+Lo relevante es que \textbf{las atribuciones del propio modelo de este trabajo respaldan esa lectura}, y no es un argumento tomado prestado. Según la Sección~\ref{subsec:res_shap}, el modelo de ignición dedica la mitad de su atribución al más antiguo de los tres instantes que recibe ---la señal que busca parece empezar antes de su ventana---, se apoya en geografía estática antes que en dinámica meteorológica, y concentra $42{,}5\times$ sobre el píxel central mientras dispersa el $63\,\%$ restante en el campo lejano. Es el perfil de un modelo al que se le dio contexto ancho en el eje que su tarea no premia y corto en el que sí. La misma arquitectura, en propagación, \emph{gana} por $1{,}48\times$, y la ablación muestra que lo que gana es precisamente el contexto espacial.
 
 De ahí se sigue la lectura conjunta de las dos tareas que sostiene este capítulo: \textbf{el contexto espacial rinde en propagación, donde existe un frente con geometría, y no en ignición, donde la señal es la evolución temporal local de la sequedad}. La ventaja que Becker \emph{et al.} obtienen en ignición procede de una profundidad temporal que el modelo de este trabajo no tuvo. Es una hipótesis contrastable, y la comprobación ---reentrenar la ignición con una ventana de varias semanas--- se recoge entre el trabajo futuro.
 
-Queda una quinta explicación, que este trabajo no puede descartar y que se declara como tal: \textbf{su corrida de ignición se completó y la de este trabajo no}. El modelo entregado aquí es el de la primera época de una corrida interrumpida en la sexta de quince, que ya sobreajustaba. No puede afirmarse que una ConvLSTM entrenada hasta el final no hubiera alcanzado a XGBoost. Lo que sí puede afirmarse es que la que se entrenó no lo hizo, y que la diferencia es de $+0{,}107$ de AUPRC. Una segunda corrida, llevada hasta la octava época, alcanzó $0{,}7368$ de AUPRC en validación —un máximo por encima del $0{,}7250$ del modelo entregado, y todavía en ascenso al interrumpirse—, de modo que entrenar más sí parece mejorar el modelo. La magnitud, sin embargo, no cambia el cuadro: ocho épocas añadieron $+0{,}012$ en validación, mientras que la diferencia por cerrar es de $+0{,}107$. La cuestión se recoge en la Sección~\ref{subsec:disc_corrida} y entre el trabajo futuro.
+Queda una quinta explicación, que este trabajo no puede descartar y que se declara como tal: \textbf{su corrida de ignición se completó y la de este trabajo no}. El modelo entregado aquí es el de la primera época de una corrida interrumpida en la sexta de quince, que ya sobreajustaba. No puede afirmarse que una ConvLSTM entrenada hasta el final no hubiera alcanzado a XGBoost. Lo que sí puede afirmarse es que la que se entrenó no lo hizo, y que la diferencia es de $+0{,}160$ de AUPRC. Una segunda corrida, llevada hasta la octava época, alcanzó $0{,}7368$ de AUPRC en validación —un máximo por encima del $0{,}7250$ del modelo entregado, y todavía en ascenso al interrumpirse—, de modo que entrenar más sí parece mejorar el modelo. La magnitud, sin embargo, no cambia el cuadro: ocho épocas añadieron $+0{,}012$ en validación, mientras que la diferencia por cerrar es de $+0{,}160$. Las dos ablaciones, entrenadas hasta su parada temprana, tampoco la cierran: la CNN se queda en $0{,}7322$ y la LSTM en $0{,}7189$. La cuestión se recoge en la Sección~\ref{subsec:disc_corrida} y entre el trabajo futuro.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -753,38 +660,31 @@ El segundo es que un sistema de este tipo no se utiliza marcando celdas sobre el
 
 La conclusión defendible, entonces, es doble: el modelo es útil como \textbf{priorizador de vigilancia} y no es utilizable como \textbf{detector}. La distinción no es retórica, y separar ambas cosas es probablemente la contribución más transferible de este trabajo.
 
-\subsection{Por qué el resultado de propagación es el más sólido}
+\subsection{Qué enseña la etiqueta de propagación descartada}
+\label{subsec:disc_solidez}
 
-De los dos modelos, el de propagación soporta mejor el examen, y por cuatro razones acumulativas.
+En una versión anterior, esta sección se titulaba «Por qué el resultado de propagación es el más sólido», y lo defendía con cuatro razones: la etiqueta estaba verificada porque la línea base trivial puntuaba exactamente la prevalencia, la fuga estaba medida, las líneas base eran exigentes y escalonadas, y el resultado llevaba barra de error. Las cuatro comprobaciones eran correctas, y el resultado medía un artefacto (Sección~\ref{subsec:res_artefacto}).
 
-\textbf{La etiqueta está verificada.} La coincidencia exacta entre el AUPRC de la línea base trivial ($0{,}0020696$) y la prevalencia del conjunto ($0{,}0020696$) demuestra que copiar el estado actual del fuego no puntúa por encima del azar. Es una comprobación que la formulación anterior no pasaba, y que muy pocos trabajos de la literatura revisada realizan.
+La lección es incómoda y conviene enunciarla tal cual: \textbf{ninguna de esas comprobaciones examina de dónde sale la variable de entrada}. Todas verifican la coherencia interna entre la etiqueta, la entrada y la métrica, y una etiqueta construida a partir de la misma fuente que la entrada ---dos rasterizaciones del mismo polígono--- las pasa todas. Lo que la delató fue leer la documentación del datacubo y contrastarla con los datos, no ninguna métrica.
 
-\textbf{La fuga está medida.} Se verificó cuántas celdas etiquetadas como positivas eran visibles como fuego en la entrada: 34 de 7\,442, un $0{,}5\,\%$ residual atribuible a la resolución temporal de las detecciones.
-
-\textbf{Las líneas base son exigentes y escalonadas.} No se contrasta el modelo únicamente contra el azar, sino contra una dilatación geométrica calibrada, una logística por píxel reforzada con descriptores del frente y dos modelos de árboles con refuerzo de gradiente, el segundo con 100 variables por píxel. La distancia de $3{,}43$ veces se mide sobre la más fuerte de las cinco, no sobre la más débil. Y es la única de las dos tareas en la que la red resiste ese contraste.
-
-\textbf{No hay sobreajuste al conjunto de selección, y el resultado lleva barra de error.} La diferencia entre validación ($0{,}5707$) y prueba ($0{,}5547$) es de $0{,}016$, comparable a la desviación típica de $0{,}0135$ que la configuración exhibe entre semillas (Sección~\ref{subsec:res_ablacion}). Reportar esa desviación es, por sí mismo, una garantía que la mayoría de los trabajos revisados no ofrece: de los incluidos en esta revisión, sólo \cite{modularaudit2026} promedia varias inicializaciones.
-
-A esto se añade la coherencia entre el hallazgo físico y la arquitectura elegida. Que la probabilidad de propagación sea nula más allá de la celda diagonal justifica el sesgo inductivo de una red convolucional, cuyo supuesto implícito es precisamente que la influencia es local. La arquitectura no se eligió por ese motivo —se eligió antes de medirlo— pero la medición la respalda \textit{a posteriori}.
+La formulación actual pasa las mismas comprobaciones: «quemar lo detectado» puntúa exactamente la prevalencia ($0{,}004937$), las celdas que ardieron en cualquiera de los tres días de contexto quedan fuera de la evaluación por construcción, las líneas base incluyen un bosque aleatorio y XGBoost con cien variables, y cada red lleva cuatro semillas. Además, el estado del fuego procede ahora de una fuente independiente de la etiqueta: detecciones de satélite frente a perímetros cartografiados. Su debilidad es otra, y se declara: FIRMS omite fuego bajo nubes o humo y entre pasadas, de modo que una parte de las celdas positivas son omisiones del estado inicial y no avance.
 
 \subsection{La calibración ausente}
 
-El modelo de propagación entregado no incluye calibración: el campo correspondiente del \textit{checkpoint} está vacío. La implicación debe enunciarse con precisión, porque es fácil confundir dos cosas distintas.
+Los modelos de propagación no incluyen calibración. La implicación debe enunciarse con precisión, porque es fácil confundir dos cosas distintas.
 
-El modelo \textbf{ordena correctamente} el riesgo, y eso es lo que su AUPRC de $0{,}5547$ certifica. Lo que \textbf{no} puede afirmarse es que una salida de $0{,}7$ signifique una probabilidad del 70\,\% de que esa celda arda. Sin curva de fiabilidad ni \textit{Brier score}, el valor numérico es un orden, no una probabilidad.
+El modelo \textbf{ordena} el riesgo, y eso es lo que su AUPRC certifica. Lo que \textbf{no} puede afirmarse es que una salida de $0{,}7$ signifique una probabilidad del 70\,\% de que esa celda arda. Sin curva de fiabilidad ni \textit{Brier score}, el valor numérico es un orden, no una probabilidad.
 
-Para el uso propuesto —priorizar vigilancia— el orden basta. Para cualquier uso que combine la salida con un coste esperado, no. Es la única pieza de la especificación del modelo que queda sin cubrir, y se recoge como tal en las conclusiones.
+Para el uso propuesto —priorizar vigilancia— el orden basta. Para cualquier uso que combine la salida con un coste esperado, no.
 
-\subsection{El límite del modelo de propagación no está en la arquitectura}
+\subsection{El límite del modelo de propagación}
 \label{subsec:disc_limite}
 
-La ablación de la Sección~\ref{subsec:res_ablacion} tiene una lectura que va más allá de su resultado inmediato. Se ensayaron dos de las palancas que la práctica habitual sugiere primero —enriquecer la representación de una variable física y multiplicar los datos explotando una simetría— y las dos empeoraron el modelo de forma medible. Ninguna de las explicaciones de implementación resistió la comprobación: ni las estadísticas de normalización, ni los parches, ni el horario de entrenamiento, ni la augmentación por rotación.
+La ablación de arquitecturas acota dónde no está el límite: la CNN y la ConvLSTM empatan, de modo que añadir recurrencia sobre el contexto espacial no aporta, y es improbable que una arquitectura más elaborada sobre la misma entrada cambie el cuadro. El patrón coincide con lo que se observa en la literatura reciente. \cite{wildfirespreadbench2026}, sobre un \emph{benchmark} de propagación a un día con tubería de evaluación compartida, miden que \textbf{ampliar la entrada de 7 a 23 canales cambia la precisión media en $0{,}03$}: los canales de entrada no son, en esta tarea, la palanca que determina el rendimiento.
 
-Ese patrón coincide con lo que se observa en la literatura reciente. \cite{wildfirespreadbench2026}, sobre un \emph{benchmark} de propagación a un día con tubería de evaluación compartida, miden que \textbf{ampliar la entrada de 7 a 23 canales cambia la precisión media en $0{,}03$}. Los canales de entrada no son, en esta tarea, la palanca que determina el rendimiento, y la coincidencia entre esa medición independiente y la de este trabajo es difícil de atribuir al azar.
+La restricción activa es más probablemente el \textbf{volumen y la calidad de la supervisión}. El conjunto de entrenamiento contiene \textbf{1\,216 incendios}, porque FIRMS no cubre los años anteriores a 2012, y su etiqueta hereda las omisiones del satélite. En el mismo sentido apunta la variabilidad entre semillas ($\sigma = 0{,}027$ sobre una cifra de $0{,}29$) y que una de las cuatro corridas de la CNN no llegara a aprender.
 
-La restricción activa es más probablemente el \textbf{volumen de supervisión}. El conjunto de entrenamiento de propagación contiene \textbf{2\,141 incendios} y \textbf{4\,656 celdas positivas}: un número de ejemplos que sitúa cualquier ampliación de la representación en el régimen en el que el coste en capacidad supera la información aportada, que es exactamente lo que el $-0{,}047$ de los seis canales adicionales cuantifica. En el mismo sentido apunta que el conjunto sea, según la ablación, sensible a la inicialización en un $\pm 0{,}0135$ sobre una cifra de $0{,}59$.
-
-De ahí que la vía de mejora que este trabajo señala para la propagación no sea arquitectónica sino de datos: más eventos etiquetados, o una resolución temporal que convierta cada incendio en varias muestras en lugar de una. Los conjuntos publicados en 2026 —\emph{FireSpread\_MedEU} \cite{firespreadmedeu2026}, con perímetros diarios a 3~m sobre el mismo ámbito mediterráneo, y \emph{WildfireCube} \cite{wildfirecube2026}, a 30~m y 3~h— son precisamente movimientos en esa dirección, y aparecieron después de fijado el conjunto de este trabajo. Se recogen como línea de continuación en las conclusiones.
+De ahí que la vía de mejora que este trabajo señala para la propagación no sea arquitectónica sino de datos: más eventos etiquetados, o una resolución temporal que convierta cada incendio en varias muestras en lugar de una. Las propias detecciones de FIRMS, con su hora de paso, permitirían construir tiempos de llegada por celda para un tercio de los incendios. Los conjuntos publicados en 2026 —\emph{FireSpread\_MedEU} \cite{firespreadmedeu2026}, con perímetros diarios a 3~m sobre el mismo ámbito mediterráneo, y \emph{WildfireCube} \cite{wildfirecube2026}, a 30~m y 3~h— son precisamente movimientos en esa dirección, y aparecieron después de fijado el conjunto de este trabajo. Se recogen como línea de continuación en las conclusiones.
 
 \subsection{Amenazas a la validez}
 \label{subsec:disc_amenazas}
@@ -792,15 +692,15 @@ De ahí que la vía de mejora que este trabajo señala para la propagación no s
 Se resumen aquí, agrupadas, las limitaciones que afectan a la interpretación de los resultados de este capítulo.
 
 \begin{itemize}
-    \item \textbf{La ConvLSTM de ignición no supera a los modelos tabulares.} Cuatro modelos no profundos la superan sobre el mismo conjunto y protocolo, el mejor por $+0{,}107$ de AUPRC. La arquitectura no está justificada en esa tarea. Secciones~\ref{subsec:res_comparativa} y~\ref{subsec:disc_estructura}.
+    \item \textbf{Ninguna red de ignición supera a los modelos tabulares.} Cuatro modelos de árboles superan a las tres arquitecturas sobre el mismo conjunto y protocolo, el mejor a la ConvLSTM por $+0{,}160$ de AUPRC. La arquitectura no está justificada en esa tarea. Secciones~\ref{subsec:res_comparativa} y~\ref{subsec:disc_estructura}.
     \item \textbf{La corrida de ignición quedó en 6 de 15 épocas.} No puede descartarse que las épocas no ejecutadas hubieran reducido la diferencia anterior, aunque el historial de validación no lo respalde. Es la principal amenaza a la conclusión de ignición. Secciones~\ref{subsec:disc_corrida} y~\ref{subsec:disc_literatura}.
-    \item \textbf{La vista rica de propagación submuestreó los negativos de entrenamiento al 20\,\%.} Se conservaron todos los positivos y la evaluación se hizo sobre las celdas completas, pero el modelo de 10 rasgos —ajustado sobre los 2\,050\,671 casos completos— tampoco superó a la logística, de modo que el volumen de datos no parece ser la restricción activa.
+    \item \textbf{La CNN y la ConvLSTM de ignición tienen una sola semilla.} Cada corrida cuesta unas nueve horas. La diferencia entre las tres redes es del orden de la variación entre semillas de la LSTM, de modo que su orden no puede afirmarse.
+    \item \textbf{La vista rica de propagación submuestreó los negativos de entrenamiento al 20\,\%.} Se conservaron todos los positivos y la evaluación se hizo sobre las celdas completas.
     \item \textbf{El conjunto de prueba de ignición no reproduce la prevalencia de despliegue.} Las métricas dependientes de la proporción de clases no son trasladables. Sección~\ref{subsec:disc_prevalencia}.
     \item \textbf{Los negativos de ignición no representan al dominio.} Pasaron un filtro de condiciones físicas, de modo que la tasa de falsos positivos es una cota superior y la precisión reponderada una cota inferior.
     \item \textbf{El modelo de propagación no está calibrado.} Su salida ordena pero no es una probabilidad literal.
-    \item \textbf{La augmentación por espejo del \textit{checkpoint} de propagación entregado permuta mal la orientación.} Medida la convención del datacubo, el espejo este--oeste exige $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_5}$, y el entrenamiento aplica $\texttt{aspect\_4} \leftrightarrow \texttt{aspect\_6}$: la mitad espejada de sus muestras lleva la orientación mal asignada. La ablación indica que el efecto neto es favorable, pero por una razón accidental. Sección~\ref{subsec:res_ablacion}.
-    \item \textbf{El \textit{checkpoint} de propagación entregado es la peor de cuatro semillas.} Su $0{,}5707$ de validación está $0{,}0176$ por debajo de la media de su propia configuración. Las cifras de prueba que se reportan son las de ese \textit{checkpoint} y son correctas, pero subestiman lo que la configuración rinde en promedio. Sección~\ref{subsec:res_ablacion}.
-    \item \textbf{Las variantes de la ablación no se han medido en prueba.} Ninguna supera el criterio en validación, de modo que la comparación entre ellas está acotada a ese conjunto. Sección~\ref{subsec:res_ablacion}.
+    \item \textbf{El estado inicial de propagación hereda las omisiones de FIRMS.} Una parte de las celdas positivas son fuego que el satélite no detectó en $t_0$, no avance posterior. Sección~\ref{subsec:res_alcance}.
+    \item \textbf{Una de las cuatro semillas de la CNN de propagación no aprendió.} Se reporta dentro de la media y se da aparte la de las tres restantes. Sección~\ref{subsec:res_propagacion}.
     \item \textbf{La fuente meteorológica difiere entre entrenamiento e inferencia.} El modelo se entrena con ERA5-Land y se sirve con Open-Meteo, y la transferencia entre ambos productos no se ha cuantificado. Sección~\ref{sec:sistema}.
     \item \textbf{El ámbito excluye Canarias.} El datacubo de partida cubre la España peninsular y las Islas Baleares, de modo que ninguna conclusión se extiende al archipiélago canario.
     \item \textbf{El horizonte de propagación no está declarado por la etiqueta.} EFFIS asigna la huella completa a la fecha de inicio del incendio, de modo que la etiqueta no especifica cuántos días cubre.

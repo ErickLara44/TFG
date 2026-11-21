@@ -67,7 +67,8 @@ def test_la_api_construye_la_arquitectura_que_declara_el_checkpoint(
     modelo = _sirve(monkeypatch, _checkpoint(tmp_path, arquitectura))
     assert type(modelo).__name__ == clase
     assert not modelo.training
-    assert inf._ignition_meta == {"umbral": 0.3, "cuantiles": {"q90": 0.8, "q99": 0.95}}
+    assert inf._ignition_meta == {"umbral": 0.3, "cuantiles": {"q90": 0.8, "q99": 0.95},
+                                  "relleno": "cero"}
     # Y acepta el tensor que construye el fetcher: (1, T, canales, 64, 64).
     with torch.no_grad():
         salida = modelo(torch.zeros(1, 3, N_IGNITION_CHANNELS, 64, 64))
@@ -80,6 +81,13 @@ def test_un_checkpoint_anterior_al_contrato_es_un_aviso(
     ruta = tmp_path / "viejo.pth"
     torch.save({"model_state_dict": {}, "umbral": 0.3}, ruta)
     with pytest.raises(RuntimeError, match="n_channels"):
+        _sirve(monkeypatch, ruta)
+
+
+def test_un_fichero_que_no_es_un_checkpoint_es_un_aviso_legible(monkeypatch, tmp_path):
+    ruta = tmp_path / "roto.pth"
+    ruta.write_bytes(b"esto no es un checkpoint")
+    with pytest.raises(RuntimeError, match="No se puede leer el checkpoint"):
         _sirve(monkeypatch, ruta)
 
 

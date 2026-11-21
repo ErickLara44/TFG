@@ -20,7 +20,7 @@ from src.paths import local_dir, processed_dir
 from src.ingesta import recorte
 from src.features import (
     IGNITION_FEATURES, IGNITION_CHANNELS, N_IGNITION_CHANNELS,
-    REGISTRY, Kind, Transform, apply_transform, nan_fill_values,
+    REGISTRY, RELLENO_ACTUAL, Kind, Transform, apply_transform, nan_fill_values,
 )
 
 # Globals
@@ -753,7 +753,8 @@ def _load_ignition_stats() -> dict:
 
 
 async def get_ignition_tensor(lat: float, lon: float, date: str,
-                              fuente=None) -> tuple[np.ndarray, dict]:
+                              fuente=None,
+                              relleno=RELLENO_ACTUAL) -> tuple[np.ndarray, dict]:
     """Tensor de ignicion y metadatos de la consulta.
 
     `date` es el ULTIMO DIA DE LA VENTANA de entrada, no el dia para el que
@@ -763,10 +764,18 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
 
     `fuente` decide de donde salen estaticas y dinamicas. Sin ella, la ruta
     del cubo de siempre.
+
+    `relleno` es la politica con la que se rellenaron los huecos al entrenar
+    el modelo que se va a servir ("media" o "cero"). La declara su checkpoint,
+    y quien sirve la pasa: un modelo entrenado con huecos a 0 crudo no puede
+    recibirlos a la media. Admite el valor o una funcion que lo devuelva
+    (`src.api.inference.relleno_del_modelo`), que se llama al rellenar.
     """
     if fuente is None:
         fuente = FuenteCubo(get_datacube(), date)
     ds = fuente.rejilla
+    # `situar` para si el punto cae fuera de la rejilla: `celda_desde_xy` no
+    # recorta al dominio y de ahi salia un parche inventado. [G6]
     cy, cx, x_3035, y_3035 = situar(ds, lat, lon)
 
     half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
@@ -781,13 +790,20 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
 
     n_ch = N_IGNITION_CHANNELS
     H, W = y_e - y_s, x_e - x_s
-    raw = np.zeros((T, n_ch, H, W), dtype=np.float32)
+    # Ventana centrada en el pixel pedido, como en el entrenamiento
+    # (IgnitionDataset.__getitem__): lo que cae fuera del cubo es NaN y lo
+    # rellena nan_fill_values; el calendario se difunde al parche entero.
+    # Antes el recorte se centraba en el parche ("dy = (64-H)//2") y se rellenaba
+    # con 0 crudo: en el borde, el pixel pedido no quedaba en (32,32). [A1]
+    oy, ox = y_s - (cy - half), x_s - (cx - half)
+    raw = np.full((T, n_ch, 64, 64), np.nan, dtype=np.float32)
     last_3 = climate_window[-T:]
 
     # Valor crudo de la celda consultada en el ultimo frame, y procedencia de
     # las dinamicas: lo que ensenya la hoja de condiciones. Se toma del MISMO
     # bloque que entra al tensor, asi que la lectura y lo que ve el modelo no
-    # pueden ser de celdas distintas.
+    # pueden ser de celdas distintas. `py, px` indexan el bloque leido (H x W),
+    # no el parche de 64 x 64.
     py, px = cy - y_s, cx - x_s
     crudo_centro, bloques = {}, {}
 
@@ -799,22 +815,15 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
         if procedencia is not None:
             bloques[var] = _procedencia_de_la_celda(procedencia, py, px)
         transformed = apply_transform(var, block)
-        if feat.transform is Transform.CIRCULAR_DEG:
-            raw[:, c] = transformed[0]
-            raw[:, c + 1] = transformed[1]
-            c += 2
-        else:
-            raw[:, c] = transformed
+        planos = transformed if feat.transform is Transform.CIRCULAR_DEG else (transformed,)
+        for plano in planos:
+            if feat.kind is Kind.CALENDAR:
+                raw[:, c] = plano[:, :1, :1]
+            else:
+                raw[:, c, oy:oy + H, ox:ox + W] = plano
             c += 1
 
     assert c == n_ch, f"se escribieron {c} canales, se esperaban {n_ch}"
-
-    # Padding a 64x64
-    if H < 64 or W < 64:
-        padded = np.zeros((T, n_ch, 64, 64), dtype=np.float32)
-        dy, dx = (64 - H) // 2, (64 - W) // 2
-        padded[:, :, dy:dy+H, dx:dx+W] = raw
-        raw = padded
 
     # Limpiar NaNs en unidades crudas, ANTES de normalizar -- igual que hace el
     # entrenamiento (`IgnitionDataset.__getitem__`, "Limpiar NaNs en la entrada").
@@ -830,12 +839,15 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
     # Relleno POR CANAL, no un 0.0 uniforme: los canales marcados nan_neutral
     # (LAI) reciben su media, que tras normalizar vale exactamente 0. El
     # entrenamiento usa el mismo vector desde el mismo registro. [R56]
-    _fill = np.array(nan_fill_values(IGNITION_CHANNELS, _load_ignition_stats()),
+    # Las estadisticas primero: si faltan, es lo que hay que decir, antes de
+    # ir a por el modelo.
+    stats = _load_ignition_stats()
+    politica = relleno() if callable(relleno) else relleno
+    _fill = np.array(nan_fill_values(IGNITION_CHANNELS, stats, politica),
                      dtype=np.float32).reshape(1, -1, 1, 1)
     raw = np.where(np.isnan(raw), _fill, raw)
 
     # Normalización con las mismas estadísticas que usó el entrenamiento.
-    stats = _load_ignition_stats()
     means = np.array([stats[n]["mean"] for n in IGNITION_CHANNELS], dtype=np.float32)
     stds = np.array([stats[n]["std"] for n in IGNITION_CHANNELS], dtype=np.float32)
     raw = (raw - means.reshape(1, -1, 1, 1)) / stds.reshape(1, -1, 1, 1)
@@ -985,7 +997,11 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
 # Main exports remain but point to specialized engines
 # Sigue aqui porque la importan guiones de depuracion de la raiz del repo (debug_*.py, verify_*.py).
 async def get_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
-    return await get_ignition_tensor(lat, lon, date)
+    # El tensor que va al modelo se rellena con la politica con la que el modelo
+    # se entreno (la declara su checkpoint), no con la de hoy por defecto.
+    from src.api.inference import relleno_del_modelo
+    # Se pasa la funcion: el modelo se carga al rellenar, despues de leer.
+    return await get_ignition_tensor(lat, lon, date, relleno=relleno_del_modelo)
 
 async def get_spread_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
     return await get_spread_tensor(lat, lon, date)

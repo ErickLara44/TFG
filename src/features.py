@@ -104,34 +104,39 @@ _ALL: list[Feature] = [
     _f("is_natura2000", Kind.STATIC, "bool", 0.0, 1.0),
 
     # --- Meteorología ---
-    _f("t2m_mean", Kind.DYNAMIC, "degC", -30.0, 55.0),
-    _f("t2m_max", Kind.DYNAMIC, "degC", -25.0, 55.0),
+    # Todas las dinamicas continuas son nan_neutral (media del canal). El cubo
+    # trae NaN fuera de Espanya (~74 % de las celdas) y dentro (1,1 % un dia de
+    # agosto de 2019); con 0,0 crudo eran 0 hPa, 0 K, 0 % de humedad o 0 C en
+    # agosto, y el 21-25 % de los parches de ignicion llevaba esas celdas, mas
+    # en positivos que en negativos. Ver tests/test_relleno_ignicion.py.
+    _f("t2m_mean", Kind.DYNAMIC, "degC", -30.0, 55.0, nan_neutral=True),
+    _f("t2m_max", Kind.DYNAMIC, "degC", -25.0, 55.0, nan_neutral=True),
     # Llega del datacubo desplazada exactamente -273.15: se construyo restando un
     # valor en kelvin de otro en celsius. NO esta rota. Corregida da mediana 9,06 C
     # de amplitud diaria, 0,0000% negativa y correlacion 0,96 con (t2m_max-t2m_mean).
     # vmin/vmax declaran el dato CRUDO (observado [-272,57, -251,93]); OFFSET_K lo
     # corrige al construir el tensor. [R12 revisado]
-    _f("t2m_range", Kind.DYNAMIC, "degC (crudo: desplazado -273.15)", -275.0, -250.0, Transform.OFFSET_K),
-    _f("RH_min", Kind.DYNAMIC, "percent", 0.0, 100.0),
-    _f("RH_max", Kind.DYNAMIC, "percent", 0.0, 101.0),
-    _f("wind_speed_mean", Kind.DYNAMIC, "m/s", 0.0, 45.0),
-    _f("wind_speed_max", Kind.DYNAMIC, "m/s", 0.0, 70.0),
-    _f("wind_direction_mean", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG),
-    _f("wind_direction_at_max_speed", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG),
-    _f("surface_pressure_mean", Kind.DYNAMIC, "hPa", 700.0, 1100.0),
-    _f("total_precipitation_mean", Kind.DYNAMIC, "mm", 0.0, 400.0),
+    _f("t2m_range", Kind.DYNAMIC, "degC (crudo: desplazado -273.15)", -275.0, -250.0, Transform.OFFSET_K, nan_neutral=True),
+    _f("RH_min", Kind.DYNAMIC, "percent", 0.0, 100.0, nan_neutral=True),
+    _f("RH_max", Kind.DYNAMIC, "percent", 0.0, 101.0, nan_neutral=True),
+    _f("wind_speed_mean", Kind.DYNAMIC, "m/s", 0.0, 45.0, nan_neutral=True),
+    _f("wind_speed_max", Kind.DYNAMIC, "m/s", 0.0, 70.0, nan_neutral=True),
+    _f("wind_direction_mean", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG, nan_neutral=True),
+    _f("wind_direction_at_max_speed", Kind.DYNAMIC, "deg", 0.0, 360.0, Transform.CIRCULAR_DEG, nan_neutral=True),
+    _f("surface_pressure_mean", Kind.DYNAMIC, "hPa", 700.0, 1100.0, nan_neutral=True),
+    _f("total_precipitation_mean", Kind.DYNAMIC, "mm", 0.0, 400.0, nan_neutral=True),
 
     # --- Vegetación y suelo ---
-    _f("NDVI", Kind.DYNAMIC, "index", -1.0, 1.0),
+    _f("NDVI", Kind.DYNAMIC, "index", -1.0, 1.0, nan_neutral=True),
     # LAI entra y FAPAR no: medido dentro de España, FAPAR correlaciona 0,946
     # con NDVI (es casi la misma senyal) mientras LAI se queda en 0,835. A las
     # dos les falta el 15%, asi que solo compensa pagar ese hueco por la que
     # aporta algo distinto. [R56]
     _f("LAI", Kind.DYNAMIC, "m2/m2", 0.0, 8.0, nan_neutral=True),
-    _f("SWI_001", Kind.DYNAMIC, "percent", 0.0, 100.0),
-    _f("SWI_020", Kind.DYNAMIC, "percent", 0.0, 100.0),
-    _f("FWI", Kind.DYNAMIC, "index", 0.0, 200.0),
-    _f("LST", Kind.DYNAMIC, "K", 170.0, 350.0, clip_fill=True),
+    _f("SWI_001", Kind.DYNAMIC, "percent", 0.0, 100.0, nan_neutral=True),
+    _f("SWI_020", Kind.DYNAMIC, "percent", 0.0, 100.0, nan_neutral=True),
+    _f("FWI", Kind.DYNAMIC, "index", 0.0, 200.0, nan_neutral=True),
+    _f("LST", Kind.DYNAMIC, "K", 170.0, 350.0, clip_fill=True, nan_neutral=True),
 
     # --- Cobertura dinámica y física derivada ---
     _f("CLC_current_forest_proportion", Kind.DERIVED, "fraction", 0.0, 1.0),
@@ -280,7 +285,17 @@ N_IGNITION_CHANNELS: int = len(IGNITION_CHANNELS)
 N_SPREAD_CHANNELS: int = len(SPREAD_CHANNELS)
 
 
-def nan_fill_values(channels: list[str], stats: dict) -> list[float]:
+# Politica de relleno de los parches que se generan hoy. La declara el checkpoint
+# (src.train.guardar_checkpoint) y la API la lee de el: un modelo entrenado con
+# otra politica tiene que servirse con la suya.
+#   "media": nan_neutral (todas las dinamicas continuas) -> media del canal.
+#   "cero":  la anterior a 6c75ef5: solo LAI con su media, el resto 0.0 crudo.
+RELLENO_ACTUAL = "media"
+_MEDIA_EN_RELLENO_CERO = frozenset({"LAI"})
+
+
+def nan_fill_values(channels: list[str], stats: dict,
+                    relleno: str = RELLENO_ACTUAL) -> list[float]:
     """Valor de relleno por canal, en unidades CRUDAS.
 
     Existe para que entrenamiento y API rellenen identico: los dos limpian NaN
@@ -288,11 +303,15 @@ def nan_fill_values(channels: list[str], stats: dict) -> list[float]:
     que el valor debe expresarse en crudo en ambos sitios. Un canal marcado
     `nan_neutral` recibe su media, que tras normalizar es exactamente 0.
     """
+    if relleno not in ("media", "cero"):
+        raise ValueError(f"relleno desconocido: {relleno!r} (media | cero)")
     out = []
     for name in channels:
         base = name.rsplit("_sin", 1)[0].rsplit("_cos", 1)[0]
         feat = REGISTRY.get(base)
-        if feat is not None and feat.nan_neutral:
+        con_media = (feat is not None and feat.nan_neutral) if relleno == "media" \
+            else base in _MEDIA_EN_RELLENO_CERO
+        if con_media:
             if name not in stats:
                 raise KeyError(
                     f"{name} necesita su media para rellenar huecos y no esta "

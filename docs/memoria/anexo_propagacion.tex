@@ -55,16 +55,18 @@ La función encargada de centrar la ventana de análisis lo hacía en el centroi
 
 \section{Formulación alternativa descartada}
 
-Antes de adoptar la definición sobre celdas nuevas se evaluó y descartó una alternativa: definir el frente diario directamente sobre la variable de detección \texttt{is\_fire} del datacubo. La medición mostró que esa formulación produce únicamente \textbf{150 incendios y 754 píxeles positivos en catorce años} de entrenamiento, con la tasa de positivos triplicándose entre entrenamiento y prueba por efecto de la mejora en la cobertura satelital a lo largo del periodo.
+Antes de adoptar la definición sobre celdas nuevas se evaluó y descartó una alternativa: definir el frente diario directamente sobre la variable \texttt{is\_fire} del datacubo, que entonces se tomaba por una variable de detección. La medición mostró que esa formulación produce únicamente \textbf{150 incendios y 754 píxeles positivos en catorce años} de entrenamiento, con la tasa de positivos triplicándose entre entrenamiento y prueba por efecto de la mejora en la cobertura satelital a lo largo del periodo.
 
 Ambas cifras la descartan: el volumen es insuficiente para entrenar, y la deriva en la tasa de positivos entre particiones introduciría un sesgo temporal que contaminaría cualquier conclusión sobre generalización.
+
+La segunda auditoría (Sección~\ref{subsec:res_artefacto}) explica a posteriori esas cifras: \texttt{is\_fire} no son detecciones, sino los polígonos finales de EFFIS marcados en todos los días del incendio, de modo que apenas cambia de un día a otro y su «frente diario» es casi vacío.
 
 \section{Decisiones adoptadas}
 
 De la auditoría se derivaron las siguientes decisiones, todas ellas aplicadas:
 
 \begin{itemize}
-    \item \textbf{Redefinir la etiqueta} como la huella de EFFIS menos las celdas ya en llamas en $t_0$, de modo que la persistencia quede reducida al azar.
+    \item \textbf{Redefinir la etiqueta} como la huella de EFFIS menos las celdas ya en llamas, de modo que la persistencia quede reducida al azar. Tras la segunda auditoría, el estado del fuego se toma de las detecciones de FIRMS y no de \texttt{is\_fire}.
     \item \textbf{Sustituir el IoU} a umbral fijo por el AUPRC agregado sobre celdas como métrica de selección y de reporte.
     \item \textbf{Corregir el centrado} de los parches sobre las detecciones del incendio concreto de cada muestra.
     \item \textbf{Retirar el \textit{endpoint} de propagación} del servicio de inferencia hasta disponer de un modelo que superase su línea base. Se considera preferible no ofrecer una predicción a ofrecer una que no se sostiene.
@@ -78,3 +80,5 @@ De la auditoría se derivaron las siguientes decisiones, todas ellas aplicadas:
 El valor de este episodio no está en el modelo descartado, sino en lo que revela sobre la evaluación de modelos de propagación. La combinación de una etiqueta que solapa con la entrada y una métrica que premia el caso vacío puede producir cifras aparentemente razonables para un modelo que no ha aprendido la dinámica del fenómeno. Ninguna de las dos patologías es detectable observando únicamente la curva de pérdida o el valor de la métrica de selección.
 
 La única salvaguarda que las detecta es la comparación sistemática contra una línea base trivial. En este trabajo, la persistencia —copiar el estado anterior— es esa línea base, y su cálculo requiere un esfuerzo mínimo frente a la información que aporta. De ahí que se haya adoptado como criterio general, extendido también a la tarea de ignición, que \textbf{ninguna métrica se considera un resultado hasta que se ha contrastado con la referencia mínima que el propio problema impone}.
+
+La segunda auditoría añade un matiz a ese criterio: la línea base trivial es necesaria, pero no suficiente. La formulación sobre celdas nuevas construida con \texttt{is\_fire} la pasaba ---copiar el fuego puntuaba exactamente la prevalencia--- y aun así medía un artefacto, porque la entrada y la etiqueta procedían del mismo polígono. Ninguna comprobación interna lo detecta; hay que saber de dónde sale cada variable.

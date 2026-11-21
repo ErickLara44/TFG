@@ -23,6 +23,7 @@ from baselines_ignicion import ESPERAS_REINTENTO
 from src import config
 from src.data.data_ignition_improved import build_channel_stats_arrays
 from src.features import IGNITION_CHANNELS, IGNITION_FEATURES
+from src.paths import esperar_soporte
 from src.train import cargar_stats, indices_existentes
 
 
@@ -37,6 +38,9 @@ def _leer_estricto(ruta):
         try:
             return torch.load(ruta, weights_only=False)
         except Exception:
+            # Volumen desmontado: se espera y el siguiente intento lee el mismo
+            # fichero. Ver src.paths.esperar_soporte.
+            esperar_soporte(Path(ruta).parent)
             time.sleep(espera)
     try:
         return torch.load(ruta, weights_only=False)

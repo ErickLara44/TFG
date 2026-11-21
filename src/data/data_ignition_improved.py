@@ -1,6 +1,9 @@
 import json
+import os
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, get_worker_info
+import sys
+import time
 import json
 import numpy as np
 import pandas as pd
@@ -17,7 +20,7 @@ from src.features import (
     nan_fill_values,
     channel_names,
 )
-from src.paths import processed_dir
+from src.paths import esperar_soporte, processed_dir
 
 
 class SoporteDegradado(RuntimeError):
@@ -308,7 +311,18 @@ class IgnitionDataset(Dataset):
         # Único generador semillado para todo el muestreo (positivos, negativos
         # y shuffle final): reproducibilidad — regenerar el dataset debe dar el
         # mismo resultado. Prohibido usar la API global np.random.*.
-        rng = np.random.default_rng(42)
+        #
+        # La semilla depende de la FECHA del primer día válido. Era
+        # default_rng(42) a secas, y como precompute_data.py crea un dataset
+        # por mes, cada mes reiniciaba la misma secuencia: los negativos salían
+        # de 5.507 píxeles fijos, compartidos por train, val y test, y las
+        # variables estáticas bastaban para reconocerlos
+        # (docs/diagnostico_negativos_ignicion.md). Con la fecha, cada mes
+        # sortea por su cuenta y regenerar el mismo mes da lo mismo, venga
+        # troceado como venga.
+        dia0 = self.datacube.time.values[min(self.valid_time_indices)]
+        dias_epoch = int(np.datetime64(dia0, "D").astype(np.int64))
+        rng = np.random.default_rng([42, dias_epoch])
         fire_samples = []
         # Set de (t_target, y, x) con fuego REAL (sin filtro físico) para rechazar negativos.
         # Clave: spec "no-fire instances que no interfieran con fire instances".
@@ -515,26 +529,26 @@ class IgnitionDataset(Dataset):
         t0 = sample["time_index"]
         cy, cx = sample["y"], sample["x"] # Centro del parche
         
-        # Calcular límites del parche
+        # Ventana centrada SIEMPRE en el pixel etiquetado. Antes, junto al borde
+        # del cubo, la ventana se desplazaba para seguir midiendo patch_size y la
+        # etiqueta quedaba fuera de (32,32), que es donde lee la cabeza
+        # (pool_centrado) y lo que conserva el aumento centrado: ruido de
+        # etiqueta en el ~0,7 % de los parches (A2 de la auditoria del 21-11).
+        # Ahora se lee la parte que cae dentro del cubo y lo que queda fuera se
+        # completa con NaN, que luego rellena nan_fill_values como cualquier
+        # hueco. La API hace lo mismo (data_fetcher.get_ignition_tensor).
         half_size = self.patch_size // 2
-        y_start = max(0, cy - half_size)
-        y_end = min(self.datacube.sizes['y'], cy + half_size)
-        x_start = max(0, cx - half_size)
-        x_end = min(self.datacube.sizes['x'], cx + half_size)
-        
-        # Ajustar si el parche es más pequeño que patch_size (bordes)
-        # Simplemente aceptamos parches más pequeños o hacemos padding luego.
-        # Aquí haremos padding simple con edge replication si es necesario, 
-        # o mejor: movemos la ventana para que quepa siempre si es posible.
-        
-        # Estrategia: Mover ventana para que sea siempre patch_size (si el mapa es > patch_size)
-        if y_end - y_start < self.patch_size:
-            if y_start == 0: y_end = min(self.datacube.sizes['y'], self.patch_size)
-            if y_end == self.datacube.sizes['y']: y_start = max(0, self.datacube.sizes['y'] - self.patch_size)
-            
-        if x_end - x_start < self.patch_size:
-            if x_start == 0: x_end = min(self.datacube.sizes['x'], self.patch_size)
-            if x_end == self.datacube.sizes['x']: x_start = max(0, self.datacube.sizes['x'] - self.patch_size)
+        H_cubo, W_cubo = self.datacube.sizes['y'], self.datacube.sizes['x']
+        y_start, y_end = max(0, cy - half_size), min(H_cubo, cy + half_size)
+        x_start, x_end = max(0, cx - half_size), min(W_cubo, cx + half_size)
+        pad_y = (y_start - (cy - half_size), (cy + half_size) - y_end)
+        pad_x = (x_start - (cx - half_size), (cx + half_size) - x_end)
+
+        def completar(a):
+            """(T, h, w) recortado al cubo -> (T, patch, patch) con NaN fuera."""
+            if pad_y == (0, 0) and pad_x == (0, 0):
+                return a
+            return np.pad(a, ((0, 0), pad_y, pad_x), constant_values=np.nan)
 
         # Rango temporal
         t_start = t0 - (self.temporal_context - 1)
@@ -553,9 +567,11 @@ class IgnitionDataset(Dataset):
         for var in self.feature_vars:
             if var in VIRTUAL_TIME_VARS:
                 # Serie escalar por time → broadcast espacial a (T_read, H, W)
+                # El calendario vale lo mismo en todo el parche, tambien fuera
+                # del cubo: se difunde al parche entero, sin NaN.
                 vals = self._virtual_cache[var][t_start:t_end]
                 arr = np.broadcast_to(
-                    vals[:, None, None], (len(vals), H_patch, W_patch)
+                    vals[:, None, None], (len(vals), self.patch_size, self.patch_size)
                 ).astype(np.float32).copy()
                 if pad_time_left > 0:
                     first_frame = arr[0:1]
@@ -568,6 +584,7 @@ class IgnitionDataset(Dataset):
                     y=slice(y_start, y_end),
                     x=slice(x_start, x_end)
                 ).values.astype(np.float32)
+                arr = completar(arr)
 
                 # Padding temporal
                 if pad_time_left > 0:
@@ -582,6 +599,7 @@ class IgnitionDataset(Dataset):
                 ).values.astype(np.float32)
                 # Repetir temporalmente
                 arr = np.repeat(arr_static[np.newaxis, ...], self.temporal_context, axis=0)
+                arr = completar(arr)
 
             # Aplicar la transformación del registro. CIRCULAR_DEG devuelve
             # (sin, cos): ambos se añaden como canales separados, sin primero.
@@ -707,13 +725,36 @@ _ANGLE_PAIRS = tuple(
 )
 
 
-def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> torch.Tensor:
+def _destino_del_centro(h: int, w: int, flip_x: bool, flip_y: bool, k_rot: int):
+    """Donde acaba el pixel (h//2, w//2) tras los mismos flip y rot90."""
+    marca = torch.zeros(h, w)
+    marca[h // 2, w // 2] = 1.0
+    if flip_x:
+        marca = torch.flip(marca, dims=[-1])
+    if flip_y:
+        marca = torch.flip(marca, dims=[-2])
+    if k_rot:
+        marca = torch.rot90(marca, k_rot, dims=[-2, -1])
+    i = int(torch.argmax(marca))
+    return i // marca.shape[-1], i % marca.shape[-1]
+
+
+def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int,
+                  centrar: bool = False) -> torch.Tensor:
     """Flip y rotación del parche, transformando también los canales direccionales.
 
     Girar la geometría sin girar el ángulo del viento produce muestras físicamente
     imposibles. El pipeline de propagación ya lo hacía bien; el de ignición no. [F-09]
 
     Convención de canales: sin -> componente x (este), cos -> componente y (norte).
+
+    `centrar`: el parche es 64x64, par, y `torch.flip` manda el índice 32 al 31,
+    así que 12 de las 16 combinaciones sacaban la etiqueta del píxel que lee
+    `pool_centrado` (ignition_pendiente.md). Con `centrar=True` se desplaza el
+    resultado (como mucho una celda por eje, con `torch.roll`) para que el píxel
+    (H//2, W//2) vuelva a su sitio. La fila o columna que da la vuelta queda en el
+    borde opuesto, lejos de la cabeza. Por defecto es False para que las corridas
+    ya entregadas se reproduzcan igual.
     """
     if not flip_x and not flip_y and not k_rot:
         return x
@@ -725,6 +766,10 @@ def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> to
         out = torch.flip(out, dims=[-2])
     if k_rot:
         out = torch.rot90(out, k_rot, dims=[-2, -1])
+    if centrar:
+        h, w = out.shape[-2], out.shape[-1]
+        dy, dx = _destino_del_centro(x.shape[-2], x.shape[-1], flip_x, flip_y, k_rot)
+        out = torch.roll(out, (h // 2 - dy, w // 2 - dx), dims=(-2, -1))
 
     if not _ANGLE_PAIRS:
         return out
@@ -765,12 +810,13 @@ class PrecomputedIgnitionDataset(Dataset):
     Evita la lectura lenta del NetCDF durante el entrenamiento.
     """
     def __init__(self, patches_dir, indices, mode="convlstm", stats=None, augment=False,
-                 return_meta=False):
+                 return_meta=False, aumento_centrado=False, sustituir=True):
         self.patches_dir = Path(patches_dir)
         self.indices = indices
         self.mode = mode
         self.stats = stats
         self.augment = augment
+        self.aumento_centrado = aumento_centrado
         self.return_meta = return_meta
         # Se resuelve en el primer uso, ya dentro del worker. Ver semilla_de_worker.
         self._rng = None
@@ -791,6 +837,10 @@ class PrecomputedIgnitionDataset(Dataset):
             )
         self._nan_fill = fill.view(1, -1, 1, 1)
         self._sustituidos = set()
+        # False en evaluacion: un parche ilegible para en vez de sustituirse,
+        # porque un duplicado en el sitio de una muestra perdida cambia la cifra
+        # de test sin que `n` lo refleje (M5 del informe del 22-09).
+        self.sustituir = sustituir
 
         # Verificar que existen los archivos
         if not self.patches_dir.exists():
@@ -811,6 +861,24 @@ class PrecomputedIgnitionDataset(Dataset):
     # El limite que de verdad importa es MAX_FRACCION_SUSTITUIDA, que mira el
     # total; este solo debe ser lo bastante grande para cruzar un agujero. [R61]
     MAX_SALTOS = 2000
+    # Argumentos de src.paths.esperar_soporte; los tests los acortan.
+    ESPERA_SOPORTE = {}
+    # Reintentos sobre el MISMO fichero antes de darlo por ilegible, como
+    # baselines_ignicion._cargar: el 25-09 hubo tormentas transitorias de 5.187
+    # y 7.433 fallos de 13.059 que se leian bien al reintentar.
+    ESPERAS_REINTENTO = (0.0, 0.5, 2.0, 5.0)
+
+    def _cargar_mismo(self, real_idx):
+        """torch.load del parche, reintentando el mismo fichero con espera."""
+        ruta = self.patches_dir / f"patch_{real_idx}.pt"
+        ultimo = None
+        for espera in self.ESPERAS_REINTENTO:
+            try:
+                return torch.load(ruta)
+            except Exception as e:  # ver el comentario del try de abajo
+                ultimo = e
+                time.sleep(espera)
+        raise ultimo
 
     def _cargar_con_reintento(self, idx, max_saltos=None):
         """Carga un parche; si el disco no lo entrega, usa el siguiente.
@@ -828,7 +896,8 @@ class PrecomputedIgnitionDataset(Dataset):
         """
         n = len(self.indices)
         max_saltos = max_saltos or self.MAX_SALTOS
-        for salto in range(max_saltos):
+        salto = 0
+        while salto < max_saltos:
             real_idx = self.indices[(idx + salto) % n]
             try:
                 # El try envuelve SOLO la carga. Un fichero que no se puede
@@ -838,10 +907,28 @@ class PrecomputedIgnitionDataset(Dataset):
                 # y enumerarlas seria frágil. Como aqui dentro no hay codigo
                 # propio, cualquier excepcion significa "este fichero no sirve"
                 # y no puede enmascarar un fallo mio.
-                datos = torch.load(self.patches_dir / f"patch_{real_idx}.pt")
+                datos = self._cargar_mismo(real_idx)
             except Exception as e:
+                # Sin la carpeta, el que falla es el volumen (el disco externo
+                # se desmonta y vuelve), no el fichero: se espera y se reintenta
+                # el MISMO parche, sin contarlo como sustituido.
+                if esperar_soporte(self.patches_dir, **self.ESPERA_SOPORTE):
+                    continue
+                if not self.sustituir:
+                    raise RuntimeError(
+                        f"patch_{real_idx}.pt de {self.patches_dir} no se puede leer "
+                        f"tras {len(self.ESPERAS_REINTENTO)} intentos, y este "
+                        f"conjunto se evalua sin sustituir.") from e
                 self._sustituidos.add(real_idx)
-                if len(self._sustituidos) > max(1, int(n * self.MAX_FRACCION_SUSTITUIDA)):
+                # El conjunto vive en cada worker, asi que el tope tambien: con
+                # 4 workers y el tope sobre el split entero se toleraba el 4 %.
+                info = get_worker_info()
+                trabajadores = info.num_workers if info is not None else 1
+                print(f"⚠️  patch_{real_idx}.pt ilegible en {self.patches_dir.name}: "
+                      f"sustituido por el siguiente ({len(self._sustituidos)} en este "
+                      f"lector). {e!r}", file=sys.stderr, flush=True)
+                if len(self._sustituidos) > max(
+                        1, int(n * self.MAX_FRACCION_SUSTITUIDA / trabajadores)):
                     raise RuntimeError(
                         f"{len(self._sustituidos)} parches ilegibles de {n} en "
                         f"{self.patches_dir.name}: mas del "
@@ -849,6 +936,7 @@ class PrecomputedIgnitionDataset(Dataset):
                         f"El soporte se esta degradando demasiado deprisa para "
                         f"que el entrenamiento sea reproducible."
                     ) from e
+                salto += 1
                 continue
             return datos, real_idx
         raise RuntimeError(
@@ -884,6 +972,7 @@ class PrecomputedIgnitionDataset(Dataset):
                 flip_x=bool(rng.random() > 0.5),
                 flip_y=bool(rng.random() > 0.5),
                 k_rot=int(rng.integers(0, 4)),
+                centrar=self.aumento_centrado,
             )
 
         # 3. Normalización
@@ -943,6 +1032,11 @@ def precompute_patches(dataset, output_dir, start_index=0):
             saved_count += 1
             continue
 
+        # Se escribe a un temporal y se renombra. Si el disco se corta a mitad
+        # de torch.save (el externo se desconecta), lo que queda es el .tmp, que
+        # no casa con patch_*.pt; un patch_k.pt truncado, en cambio, el guardia
+        # de arriba lo daria por bueno al reanudar.
+        tmp_path = output_path / f"{save_path.name}.tmp"
         try:
             x, y = dataset[i]
             meta = dataset.samples[i]
@@ -952,9 +1046,14 @@ def precompute_patches(dataset, output_dir, start_index=0):
                 'time_index': int(meta['time_index']),
                 'cy': int(meta['y']),
                 'cx': int(meta['x']),
-            }, save_path)
+            }, tmp_path)
+            os.replace(tmp_path, save_path)
             saved_count += 1
         except OSError as e:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
             # Solo se capturan fallos de E/S (lectura de dataset o escritura a disco).
             # El codigo propio (lectura de metadata, clonacion de tensores) debe
             # fallar ruidosamente. Contraste: PrecomputedIgnitionDataset._cargar_con_reintento

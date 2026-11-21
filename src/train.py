@@ -40,7 +40,7 @@ from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
                                              semilla_de_worker)
 from src.data.series_ignicion import SeriesCentrales
 from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
-                          N_IGNITION_CHANNELS)
+                          N_IGNITION_CHANNELS, RELLENO_ACTUAL)
 from src.models.ignition import (ARQUITECTURAS_IGNICION,
                                  construir_modelo_ignicion)
 
@@ -155,6 +155,8 @@ def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
         "hidden_dims": list(model.hidden_dims),
         "canales": list(IGNITION_CHANNELS),
         "arquitectura": model.arquitectura,
+        # Con que relleno de huecos se generaron los parches: la API lo sigue.
+        "relleno": RELLENO_ACTUAL,
     }, path)
 
 
@@ -278,7 +280,47 @@ def cargar_stats():
     return stats
 
 
-def entrenar_una_epoca(model, loader, criterion, optimizer, device, T):
+HIDDEN_POR_DEFECTO = [64, 128]
+
+
+def leer_hidden(texto: str | None) -> list[int]:
+    """`--hidden 32,64` -> [32, 64]. Sin el flag, la configuracion entregada."""
+    if texto is None:
+        return list(HIDDEN_POR_DEFECTO)
+    try:
+        dims = [int(t) for t in texto.split(",") if t.strip()]
+    except ValueError:
+        raise SystemExit(f"--hidden espera enteros separados por comas, no {texto!r}")
+    if not dims or min(dims) < 1:
+        raise SystemExit(f"--hidden espera enteros positivos, no {texto!r}")
+    return dims
+
+
+def construir_scheduler(optimizer, epocas: int, pasos_por_epoca: int,
+                        calentamiento: float = 0):
+    """Devuelve (scheduler, por_paso).
+
+    Sin calentamiento es el coseno por epoca de siempre, para que las corridas ya
+    entregadas se reproduzcan. Con calentamiento se pasa a un horario por paso:
+    sube linealmente desde el 10 % del lr durante `calentamiento` epocas y despues
+    baja en coseno hasta cero al final de la ultima.
+    """
+    if not calentamiento:
+        return optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epocas), False
+    total = max(1, epocas * pasos_por_epoca)
+    calor = max(1, int(round(calentamiento * pasos_por_epoca)))
+
+    def factor(paso):
+        if paso < calor:
+            return 0.1 + 0.9 * paso / calor
+        resto = (paso - calor) / max(1, total - calor)
+        return 0.5 * (1 + np.cos(np.pi * min(1.0, resto)))
+
+    return optim.lr_scheduler.LambdaLR(optimizer, factor), True
+
+
+def entrenar_una_epoca(model, loader, criterion, optimizer, device, T,
+                       scheduler_por_paso=None):
     model.train()
     total, n_batches = 0.0, 0
     pbar = tqdm(loader, desc="Train")
@@ -297,6 +339,8 @@ def entrenar_una_epoca(model, loader, criterion, optimizer, device, T):
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        if scheduler_por_paso is not None:
+            scheduler_por_paso.step()
         total += loss.item()
         n_batches += 1
         pbar.set_postfix({"loss": f"{loss.item():.4f}"})
@@ -385,7 +429,22 @@ def main():
     ap.add_argument("--series", default=None,
                     help="Cache de series centrales (extraer_series_ignicion.py). "
                          "Solo con --arquitectura lstm.")
+    ap.add_argument("--lr", type=float, default=None,
+                    help="Learning rate (por defecto config.TRAINING_CONFIG).")
+    ap.add_argument("--weight-decay", type=float, default=None)
+    ap.add_argument("--hidden", default=None,
+                    help="Capas ocultas, p. ej. 32,64 (por defecto 64,128).")
+    ap.add_argument("--calentamiento", type=float, default=0,
+                    help="Epocas de calentamiento lineal del lr; activa el horario "
+                         "por paso. 0 = coseno por epoca, como hasta ahora.")
+    ap.add_argument("--aumento-centrado", action="store_true",
+                    help="Flip y rotacion que conservan el pixel etiquetado en "
+                         "(32,32). Ver augment_patch.")
     args = ap.parse_args()
+    hidden = leer_hidden(args.hidden)
+    lr = args.lr or config.TRAINING_CONFIG["learning_rate"]
+    wd = (args.weight_decay if args.weight_decay is not None
+          else config.TRAINING_CONFIG["weight_decay"])
 
     # Primero de todo, antes de tocar parches ni disco: `models/` no esta en git
     # y una corrida sin --etiqueta apunta al checkpoint entregado.
@@ -425,6 +484,7 @@ def main():
         datasets[split] = PrecomputedIgnitionDataset(
             patches_dir=split_dir, indices=idx, mode="convlstm",
             stats=stats, augment=(split == "train"),
+            aumento_centrado=args.aumento_centrado,
         )
         print(f"   {split}: {len(idx):,} muestras")
 
@@ -457,7 +517,7 @@ def main():
         raise SystemExit(f"Se piden {T} dias y el parche trae {t_real}.")
 
     model = construir_modelo_ignicion(args.arquitectura, c_real, T,
-                                      [64, 128]).to(DEVICE)
+                                      hidden).to(DEVICE)
 
     if args.series:
         # La cache ya tiene todas las etiquetas en memoria: se mide sobre el
@@ -479,14 +539,17 @@ def main():
     pos_weight = float((len(ys) - n_pos) / n_pos)
     print(f"⚖️  neg/pos medido: {pos_weight:.2f}")
 
-    optimizer = optim.AdamW(model.parameters(),
-                            lr=config.TRAINING_CONFIG["learning_rate"],
-                            weight_decay=config.TRAINING_CONFIG["weight_decay"])
+    optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
     epochs = args.epochs or config.TRAINING_CONFIG["epochs"]
     # UN solo scheduler. CosineAnnealingWarmRestarts recalculaba el lr desde
     # base_lrs y borraba cada reduccion de ReduceLROnPlateau: el lr volvia a
     # 1,0e-03 en las epocas 10 y 30. El plateau era decorativo.
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+    scheduler, por_paso = construir_scheduler(optimizer, epochs, len(train_loader),
+                                              args.calentamiento)
+    hiper = {"lr": lr, "weight_decay": wd, "hidden": hidden, "batch_size": bs,
+             "calentamiento": args.calentamiento,
+             "aumento_centrado": args.aumento_centrado, "semilla": args.semilla}
+    print(f"⚙️  {hiper}")
     criterion = nn.BCEWithLogitsLoss(
         pos_weight=torch.tensor([pos_weight], device=DEVICE))
 
@@ -525,9 +588,11 @@ def main():
 
     for epoch in range(epochs):
         print(f"\nEpoch {epoch + 1}/{epochs}")
-        tr = entrenar_una_epoca(model, train_loader, criterion, optimizer, DEVICE, T)
+        tr = entrenar_una_epoca(model, train_loader, criterion, optimizer, DEVICE, T,
+                                scheduler_por_paso=scheduler if por_paso else None)
         vl, auprc, y_true, probs = validar(model, val_loader, criterion, DEVICE, T)
-        scheduler.step()
+        if not por_paso:
+            scheduler.step()
         lr = optimizer.param_groups[0]["lr"]
         print(f"   train {tr:.4f} | val {vl:.4f} | AUPRC {auprc:.4f} | lr {lr:.2e}")
 
@@ -557,7 +622,8 @@ def main():
         raise SystemExit("Ninguna epoca produjo un modelo: revisa los datos.")
 
     finalizar(model, mejor_estado, mejor_epoca, historial, val_loader,
-              criterion, DEVICE, T, save_path, ruta_parcial, args.etiqueta)
+              criterion, DEVICE, T, save_path, ruta_parcial, args.etiqueta,
+              {"hiperparametros": hiper})
 
 
 if __name__ == "__main__":

@@ -178,7 +178,7 @@ def test_guardar_checkpoint_conserva_las_claves_exactas(tmp_path):
     claves_esperadas = {
         "model_state_dict", "umbral", "auprc", "epoch", "cuantiles",
         "n_channels", "temporal_context", "hidden_dims", "canales",
-        "arquitectura",
+        "arquitectura", "relleno",
     }
     assert set(checkpoint) == claves_esperadas, set(checkpoint)
     assert set(checkpoint["cuantiles"]) == {"q90", "q99"}, checkpoint["cuantiles"]
@@ -345,7 +345,7 @@ def test_finalizar_desde_parcial_produce_un_checkpoint_con_umbral(tmp_path, monk
     ck = torch.load(modelos / "ignition_convlstm_v2.pth", weights_only=False)
     assert set(ck) == {"model_state_dict", "umbral", "auprc", "epoch", "cuantiles",
                        "n_channels", "temporal_context", "hidden_dims", "canales",
-                       "arquitectura"}
+                       "arquitectura", "relleno"}
     assert np.isfinite(ck["umbral"]), ck["umbral"]
     assert set(ck["cuantiles"]) == {"q90", "q99"}
     assert ck["n_channels"] == N_IGNITION_CHANNELS

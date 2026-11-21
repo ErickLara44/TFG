@@ -79,6 +79,33 @@ def test_sampling_is_reproducible(synthetic_datacube):
     assert a.samples == b.samples
 
 
+def test_months_with_same_data_draw_different_negatives(synthetic_datacube):
+    """precompute_data.py crea un IgnitionDataset por mes. Con una semilla fija
+    dentro de _generate_spatial_samples, cada mes repetia la misma secuencia y los
+    negativos salian de 5.507 pixeles fijos, compartidos por train, val y test
+    (docs/diagnostico_negativos_ignicion.md). La semilla debe depender de la fecha:
+    el mismo cubo desplazado un anyo tiene que dar otros pixeles negativos."""
+    ds = synthetic_datacube
+    otro_anyo = ds.assign_coords(time=ds.time + np.timedelta64(365, "D"))
+    mask = ds["is_spain"].values > 0.5
+    # Pocos dias: con 30, los ~600 negativos cubririan casi todas las ~640 celdas
+    # validas del cubo sintetico y el solape seria alto aunque el sorteo fuera libre.
+    idx = _indices(ds, n=3)
+
+    a = IgnitionDataset(ds, idx, spatial_mask=mask, samples_per_epoch=0)
+    b = IgnitionDataset(otro_anyo, idx, spatial_mask=mask, samples_per_epoch=0)
+
+    def negativos(d):
+        return {(s["y"], s["x"]) for s in d.samples if s["label"] == 0.0}
+
+    na, nb = negativos(a), negativos(b)
+    assert na and nb
+    compartidos = len(na & nb) / min(len(na), len(nb))
+    # Al azar, ~60 negativos sobre ~640 celdas validas comparten en torno al 10 %.
+    # Con la semilla fija era el 100 %.
+    assert compartidos < 0.5, f"{compartidos:.0%} de pixeles negativos compartidos"
+
+
 def test_realized_ratio_is_exposed(synthetic_datacube):
     """El ratio conseguido es un dato consultable, no solo un print. [R22]"""
     ds = synthetic_datacube

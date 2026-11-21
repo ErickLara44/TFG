@@ -128,20 +128,25 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
                 "Esa celda está fuera de España. El modelo solo se entrenó con "
                 "celdas españolas y fuera de ellas su salida no significa nada."
             )
-        return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente)
+        # La politica de relleno la declara el checkpoint del modelo servido.
+        # Se pasa la funcion y no su valor: asi el modelo se carga al rellenar,
+        # despues de leer, y un disco desconectado se sigue diciendo como tal
+        # aunque el modelo tampoco estuviera.
+        return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente,
+                                            relleno=inference.relleno_del_modelo)
     except (OSError, RuntimeError) as exc:
         if isinstance(fuente, df.FuenteCubo):
-            lectura = _es_fallo_de_lectura(exc)
-            if lectura:
+            if _es_fallo_de_lectura(exc):
                 # El `Dataset` queda inservible, este el fichero o no: el disco
                 # pudo irse y volver entre dos consultas.
                 df.olvidar_cubo()
-            if not df.cubo_accesible():
-                df.olvidar_cubo()
-                raise df.CuboNoDisponible(df.mensaje_sin_cubo()) from exc
-            if lectura:
+                if not df.cubo_accesible():
+                    raise df.CuboNoDisponible(df.mensaje_sin_cubo()) from exc
                 print(f"[API ERROR] Falló la lectura del datacubo: {exc!r}")
                 raise RuntimeError(LECTURA_FALLIDA) from exc
+        # Un fallo propio de la API (faltan las estadisticas, no esta el
+        # checkpoint del modelo) lleva su mensaje y no es cosa del disco, este
+        # montado o no.
         raise
 
 
