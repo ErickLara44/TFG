@@ -719,13 +719,36 @@ _ANGLE_PAIRS = tuple(
 )
 
 
-def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> torch.Tensor:
+def _destino_del_centro(h: int, w: int, flip_x: bool, flip_y: bool, k_rot: int):
+    """Donde acaba el pixel (h//2, w//2) tras los mismos flip y rot90."""
+    marca = torch.zeros(h, w)
+    marca[h // 2, w // 2] = 1.0
+    if flip_x:
+        marca = torch.flip(marca, dims=[-1])
+    if flip_y:
+        marca = torch.flip(marca, dims=[-2])
+    if k_rot:
+        marca = torch.rot90(marca, k_rot, dims=[-2, -1])
+    i = int(torch.argmax(marca))
+    return i // marca.shape[-1], i % marca.shape[-1]
+
+
+def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int,
+                  centrar: bool = False) -> torch.Tensor:
     """Flip y rotación del parche, transformando también los canales direccionales.
 
     Girar la geometría sin girar el ángulo del viento produce muestras físicamente
     imposibles. El pipeline de propagación ya lo hacía bien; el de ignición no. [F-09]
 
     Convención de canales: sin -> componente x (este), cos -> componente y (norte).
+
+    `centrar`: el parche es 64x64, par, y `torch.flip` manda el índice 32 al 31,
+    así que 12 de las 16 combinaciones sacaban la etiqueta del píxel que lee
+    `pool_centrado` (ignition_pendiente.md). Con `centrar=True` se desplaza el
+    resultado (como mucho una celda por eje, con `torch.roll`) para que el píxel
+    (H//2, W//2) vuelva a su sitio. La fila o columna que da la vuelta queda en el
+    borde opuesto, lejos de la cabeza. Por defecto es False para que las corridas
+    ya entregadas se reproduzcan igual.
     """
     if not flip_x and not flip_y and not k_rot:
         return x
@@ -737,6 +760,10 @@ def augment_patch(x: torch.Tensor, flip_x: bool, flip_y: bool, k_rot: int) -> to
         out = torch.flip(out, dims=[-2])
     if k_rot:
         out = torch.rot90(out, k_rot, dims=[-2, -1])
+    if centrar:
+        h, w = out.shape[-2], out.shape[-1]
+        dy, dx = _destino_del_centro(x.shape[-2], x.shape[-1], flip_x, flip_y, k_rot)
+        out = torch.roll(out, (h // 2 - dy, w // 2 - dx), dims=(-2, -1))
 
     if not _ANGLE_PAIRS:
         return out
@@ -777,12 +804,13 @@ class PrecomputedIgnitionDataset(Dataset):
     Evita la lectura lenta del NetCDF durante el entrenamiento.
     """
     def __init__(self, patches_dir, indices, mode="convlstm", stats=None, augment=False,
-                 return_meta=False):
+                 return_meta=False, aumento_centrado=False):
         self.patches_dir = Path(patches_dir)
         self.indices = indices
         self.mode = mode
         self.stats = stats
         self.augment = augment
+        self.aumento_centrado = aumento_centrado
         self.return_meta = return_meta
         # Se resuelve en el primer uso, ya dentro del worker. Ver semilla_de_worker.
         self._rng = None
@@ -896,6 +924,7 @@ class PrecomputedIgnitionDataset(Dataset):
                 flip_x=bool(rng.random() > 0.5),
                 flip_y=bool(rng.random() > 0.5),
                 k_rot=int(rng.integers(0, 4)),
+                centrar=self.aumento_centrado,
             )
 
         # 3. Normalización
