@@ -37,6 +37,7 @@ from sklearn.preprocessing import StandardScaler
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
+from src.paths import esperar_soporte
 from src.data.data_ignition_improved import SoporteDegradado
 from src.features import IGNITION_CHANNELS
 from src.train import elegir_umbral, indices_existentes
@@ -181,6 +182,9 @@ El disco externo se cae bajo carga sostenida y vuelve: dos corridas seguidas
                 d = torch.load(ruta, weights_only=False)
                 break
             except Exception:
+                # Si el volumen se ha desmontado, se espera a que vuelva; el
+                # siguiente intento lee el mismo fichero. Ver esperar_soporte.
+                esperar_soporte(split_dir)
                 time.sleep(espera)
         if d is None:
             # Ultimo intento sin red: si tambien falla, el parche se descarta.

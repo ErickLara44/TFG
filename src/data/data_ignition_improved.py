@@ -18,7 +18,7 @@ from src.features import (
     nan_fill_values,
     channel_names,
 )
-from src.paths import processed_dir
+from src.paths import esperar_soporte, processed_dir
 
 
 class SoporteDegradado(RuntimeError):
@@ -851,6 +851,8 @@ class PrecomputedIgnitionDataset(Dataset):
     # El limite que de verdad importa es MAX_FRACCION_SUSTITUIDA, que mira el
     # total; este solo debe ser lo bastante grande para cruzar un agujero. [R61]
     MAX_SALTOS = 2000
+    # Argumentos de src.paths.esperar_soporte; los tests los acortan.
+    ESPERA_SOPORTE = {}
 
     def _cargar_con_reintento(self, idx, max_saltos=None):
         """Carga un parche; si el disco no lo entrega, usa el siguiente.
@@ -868,7 +870,8 @@ class PrecomputedIgnitionDataset(Dataset):
         """
         n = len(self.indices)
         max_saltos = max_saltos or self.MAX_SALTOS
-        for salto in range(max_saltos):
+        salto = 0
+        while salto < max_saltos:
             real_idx = self.indices[(idx + salto) % n]
             try:
                 # El try envuelve SOLO la carga. Un fichero que no se puede
@@ -880,6 +883,11 @@ class PrecomputedIgnitionDataset(Dataset):
                 # y no puede enmascarar un fallo mio.
                 datos = torch.load(self.patches_dir / f"patch_{real_idx}.pt")
             except Exception as e:
+                # Sin la carpeta, el que falla es el volumen (el disco externo
+                # se desmonta y vuelve), no el fichero: se espera y se reintenta
+                # el MISMO parche, sin contarlo como sustituido.
+                if esperar_soporte(self.patches_dir, **self.ESPERA_SOPORTE):
+                    continue
                 self._sustituidos.add(real_idx)
                 if len(self._sustituidos) > max(1, int(n * self.MAX_FRACCION_SUSTITUIDA)):
                     raise RuntimeError(
@@ -889,6 +897,7 @@ class PrecomputedIgnitionDataset(Dataset):
                         f"El soporte se esta degradando demasiado deprisa para "
                         f"que el entrenamiento sea reproducible."
                     ) from e
+                salto += 1
                 continue
             return datos, real_idx
         raise RuntimeError(
