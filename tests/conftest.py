@@ -8,6 +8,33 @@ import xarray as xr
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+
+def _sin_disco_externo():
+    """Sin el disco externo, la bateria se importa y salta lo que necesita datos.
+
+    `.env` apunta IBERFIRE_PROCESSED_DIR y DATACUBE_PATH al disco externo, que se
+    desmonta a menudo. src.paths resuelve el directorio al importar src.train y
+    los datasets, asi que con el disco fuera 15 modulos ni se importaban. Si el
+    volumen no esta, se apuntan a una carpeta temporal vacia y a un cubo que no
+    existe: los tests de datos reales se saltan solos (miran si existe). Con el
+    disco montado no se toca nada. Va antes de cualquier import de src.
+    """
+    import tempfile
+    try:
+        from dotenv import dotenv_values
+        env = {**dotenv_values(PROJECT_ROOT / ".env"), **os.environ}
+    except ImportError:
+        env = dict(os.environ)
+    procesado = env.get("IBERFIRE_PROCESSED_DIR")
+    if procesado and not Path(procesado).parent.exists():
+        os.environ["IBERFIRE_PROCESSED_DIR"] = tempfile.mkdtemp(prefix="iberfire_sin_disco_")
+    cubo = env.get("DATACUBE_PATH")
+    if cubo and not Path(cubo).exists():
+        os.environ["DATACUBE_PATH"] = str(Path(tempfile.gettempdir()) / "iberfire_sin_disco.nc")
+
+
+_sin_disco_externo()
+
 N_TIME, N_Y, N_X = 40, 80, 80
 
 STATIC_VARS = [

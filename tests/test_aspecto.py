@@ -81,8 +81,8 @@ def test_la_convencion_del_datacubo_es_la_supuesta():
     """
     import xarray as xr
     ruta = os.environ.get("DATACUBE_PATH")
-    if not ruta:
-        pytest.skip("DATACUBE_PATH no definido")
+    if not ruta or not os.path.exists(ruta):
+        pytest.skip("DATACUBE_PATH no definido o sin el disco externo")
 
     ds = xr.open_dataset(ruta)
     z = ds["elevation_mean"].values.astype(np.float64)
