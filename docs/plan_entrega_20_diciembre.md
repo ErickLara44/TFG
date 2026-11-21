@@ -218,3 +218,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - Orden cuando acabe el pxd0 de iberfire-ff: espacio libre → parches → líneas base → repetición de píxeles con `ignicion_negativos_fijos.py` → ConvLSTM, CNN, LSTM.
 - 21-11 (00:26): **pxd0 de iberfire-ff terminado** (pliegue 0 con píxeles disjuntos; corrida interrumpida por el disco tras 4 épocas, una semilla). AUPRC test: ConvLSTM 0,760 frente a XGBoost parche 0,782; val 0,711 frente a 0,665. La distancia publicada de 0,16 queda en ~0,02. Detalle en `docs/diagnostico_negativos_ignicion.md` de `feat/metricas-ignicion`.
 - 21-11: `51da2cc` (escritura atómica de parches; `precompute_data.py` para en el primer mes que falla). **Regeneración v3 lanzada** con `caffeinate`; log en `logs/precompute_v3.log`. Reanudar con `REANUDAR=1 PASO=parches bash scripts/exploracion/regenerar_ignicion_v3.sh`.
+- 21-11: el disco se cayó tres veces más entre las 00:34 y las 01:00. Hechos para que la cadena aguante sin nadie delante:
+  - `1689f45`: la regeneración espera al disco y reanuda sola.
+  - `ed14916`: los lectores de parches (entrenador, evaluación, líneas base, series) esperan al disco desmontado en vez de contarlo como parches ilegibles. Así murió el pxd0.
+  - `2f72197`: el aumento centrado de iberfire-3e, commiteado tal cual. Cierra E8 en el reentrenamiento.
+  - `aed0b74`: `cadena_ignicion_v3.sh`, **lanzada y en espera**. Cuando los parches cuadren: líneas base → puerta de repetición (para si >40 % de los negativos de test cae en píxel visto; la caché vieja da el 99,98 %) → ConvLSTM y CNN (lote 16, aumento centrado) → LSTM s42/s1/s2. Salidas con sufijo `_negv3`; checkpoints y cachés en `models/negv3/` del disco interno. Log: `logs/cadena_ignicion_v3.log`.
