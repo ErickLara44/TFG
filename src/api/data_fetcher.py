@@ -17,7 +17,7 @@ from src.api.legacy_spread_config import SPREAD_CHANNELS, SPREAD_STATS
 from src.paths import processed_dir
 from src.features import (
     IGNITION_FEATURES, IGNITION_CHANNELS, N_IGNITION_CHANNELS,
-    REGISTRY, Kind, Transform, apply_transform, nan_fill_values,
+    REGISTRY, RELLENO_ACTUAL, Kind, Transform, apply_transform, nan_fill_values,
 )
 
 # Globals
@@ -334,7 +334,8 @@ def _load_ignition_stats() -> dict:
     return __ignition_stats_cache
 
 
-async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
+async def get_ignition_tensor(lat: float, lon: float, date: str,
+                              relleno: str = RELLENO_ACTUAL) -> tuple[np.ndarray, dict]:
     from src.grid import celda_desde_xy
 
     ds = get_datacube(); x_3035, y_3035 = __transformer_to_3035.transform(lon, lat)
@@ -401,7 +402,7 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
     # Relleno POR CANAL, no un 0.0 uniforme: los canales marcados nan_neutral
     # (LAI) reciben su media, que tras normalizar vale exactamente 0. El
     # entrenamiento usa el mismo vector desde el mismo registro. [R56]
-    _fill = np.array(nan_fill_values(IGNITION_CHANNELS, _load_ignition_stats()),
+    _fill = np.array(nan_fill_values(IGNITION_CHANNELS, _load_ignition_stats(), relleno),
                      dtype=np.float32).reshape(1, -1, 1, 1)
     raw = np.where(np.isnan(raw), _fill, raw)
 
@@ -574,7 +575,10 @@ async def get_features_for_point(lat: float, lon: float, date: str) -> dict:
     return features
 
 async def get_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
-    return await get_ignition_tensor(lat, lon, date)
+    # El tensor que va al modelo se rellena con la politica con la que el modelo
+    # se entreno (la declara su checkpoint), no con la de hoy por defecto.
+    from src.api.inference import relleno_del_modelo
+    return await get_ignition_tensor(lat, lon, date, relleno=relleno_del_modelo())
 
 async def get_spread_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
     return await get_spread_tensor(lat, lon, date)

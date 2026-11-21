@@ -285,7 +285,17 @@ N_IGNITION_CHANNELS: int = len(IGNITION_CHANNELS)
 N_SPREAD_CHANNELS: int = len(SPREAD_CHANNELS)
 
 
-def nan_fill_values(channels: list[str], stats: dict) -> list[float]:
+# Politica de relleno de los parches que se generan hoy. La declara el checkpoint
+# (src.train.guardar_checkpoint) y la API la lee de el: un modelo entrenado con
+# otra politica tiene que servirse con la suya.
+#   "media": nan_neutral (todas las dinamicas continuas) -> media del canal.
+#   "cero":  la anterior a 6c75ef5: solo LAI con su media, el resto 0.0 crudo.
+RELLENO_ACTUAL = "media"
+_MEDIA_EN_RELLENO_CERO = frozenset({"LAI"})
+
+
+def nan_fill_values(channels: list[str], stats: dict,
+                    relleno: str = RELLENO_ACTUAL) -> list[float]:
     """Valor de relleno por canal, en unidades CRUDAS.
 
     Existe para que entrenamiento y API rellenen identico: los dos limpian NaN
@@ -293,11 +303,15 @@ def nan_fill_values(channels: list[str], stats: dict) -> list[float]:
     que el valor debe expresarse en crudo en ambos sitios. Un canal marcado
     `nan_neutral` recibe su media, que tras normalizar es exactamente 0.
     """
+    if relleno not in ("media", "cero"):
+        raise ValueError(f"relleno desconocido: {relleno!r} (media | cero)")
     out = []
     for name in channels:
         base = name.rsplit("_sin", 1)[0].rsplit("_cos", 1)[0]
         feat = REGISTRY.get(base)
-        if feat is not None and feat.nan_neutral:
+        con_media = (feat is not None and feat.nan_neutral) if relleno == "media" \
+            else base in _MEDIA_EN_RELLENO_CERO
+        if con_media:
             if name not in stats:
                 raise KeyError(
                     f"{name} necesita su media para rellenar huecos y no esta "

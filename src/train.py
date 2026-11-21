@@ -40,7 +40,7 @@ from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
                                              semilla_de_worker)
 from src.data.series_ignicion import SeriesCentrales
 from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
-                          N_IGNITION_CHANNELS)
+                          N_IGNITION_CHANNELS, RELLENO_ACTUAL)
 from src.models.ignition import (ARQUITECTURAS_IGNICION,
                                  construir_modelo_ignicion)
 
@@ -155,6 +155,8 @@ def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
         "hidden_dims": list(model.hidden_dims),
         "canales": list(IGNITION_CHANNELS),
         "arquitectura": model.arquitectura,
+        # Con que relleno de huecos se generaron los parches: la API lo sigue.
+        "relleno": RELLENO_ACTUAL,
     }, path)
 
 

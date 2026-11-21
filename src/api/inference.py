@@ -77,8 +77,18 @@ def get_ignition_model():
 
     _ignition_model = model
     _ignition_meta = {"umbral": float(ck["umbral"]),
-                      "cuantiles": dict(ck.get("cuantiles", {}))}
+                      "cuantiles": dict(ck.get("cuantiles", {})),
+                      # Sin la clave, el checkpoint es anterior a 6c75ef5 y se
+                      # entreno con el relleno a cero: servirle el de la media
+                      # cambiaria sus entradas en mar, borde y dias sin dato.
+                      "relleno": ck.get("relleno", "cero")}
     return _ignition_model
+
+
+def relleno_del_modelo() -> str:
+    """Politica de relleno con la que se entreno el modelo servido."""
+    get_ignition_model()
+    return _ignition_meta["relleno"]
 
 
 def nivel_de_riesgo(prob: float, meta: dict) -> str:
