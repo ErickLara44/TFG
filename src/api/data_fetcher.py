@@ -339,6 +339,10 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
 
     ds = get_datacube(); x_3035, y_3035 = __transformer_to_3035.transform(lon, lat)
     cy, cx = celda_desde_xy(ds, x_3035, y_3035)
+    # celda_desde_xy no recorta al dominio, y la caja lat/lon que acepta la API es
+    # mas ancha que el cubo: sin esto, un punto fuera daba un parche inventado. [G6]
+    if not (0 <= cy < ds.sizes['y'] and 0 <= cx < ds.sizes['x']):
+        raise ValueError(f"({lat}, {lon}) cae fuera del datacubo (celda {cy}, {cx}).")
 
     half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
 
@@ -359,7 +363,13 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
     T = 3
     n_ch = N_IGNITION_CHANNELS
     H, W = y_e - y_s, x_e - x_s
-    raw = np.zeros((T, n_ch, H, W), dtype=np.float32)
+    # Ventana centrada en el pixel pedido, como en el entrenamiento
+    # (IgnitionDataset.__getitem__): lo que cae fuera del cubo es NaN y lo
+    # rellena nan_fill_values; el calendario se difunde al parche entero.
+    # Antes el recorte se centraba en el parche ("dy = (64-H)//2") y se rellenaba
+    # con 0 crudo: en el borde, el pixel pedido no quedaba en (32,32). [A1]
+    oy, ox = y_s - (cy - half), x_s - (cx - half)
+    raw = np.full((T, n_ch, 64, 64), np.nan, dtype=np.float32)
     last_3 = climate_window[-3:]
 
     c = 0
@@ -367,22 +377,15 @@ async def get_ignition_tensor(lat: float, lon: float, date: str) -> tuple[np.nda
         feat = REGISTRY[var]
         block = _read_feature_block(ds, var, feat, t_idx, y_s, y_e, x_s, x_e, last_3, date, T)
         transformed = apply_transform(var, block)
-        if feat.transform is Transform.CIRCULAR_DEG:
-            raw[:, c] = transformed[0]
-            raw[:, c + 1] = transformed[1]
-            c += 2
-        else:
-            raw[:, c] = transformed
+        planos = transformed if feat.transform is Transform.CIRCULAR_DEG else (transformed,)
+        for plano in planos:
+            if feat.kind is Kind.CALENDAR:
+                raw[:, c] = plano[:, :1, :1]
+            else:
+                raw[:, c, oy:oy + H, ox:ox + W] = plano
             c += 1
 
     assert c == n_ch, f"se escribieron {c} canales, se esperaban {n_ch}"
-
-    # Padding a 64x64
-    if H < 64 or W < 64:
-        padded = np.zeros((T, n_ch, 64, 64), dtype=np.float32)
-        dy, dx = (64 - H) // 2, (64 - W) // 2
-        padded[:, :, dy:dy+H, dx:dx+W] = raw
-        raw = padded
 
     # Limpiar NaNs en unidades crudas, ANTES de normalizar -- igual que hace el
     # entrenamiento (`IgnitionDataset.__getitem__`, "Limpiar NaNs en la entrada").

@@ -529,26 +529,26 @@ class IgnitionDataset(Dataset):
         t0 = sample["time_index"]
         cy, cx = sample["y"], sample["x"] # Centro del parche
         
-        # Calcular límites del parche
+        # Ventana centrada SIEMPRE en el pixel etiquetado. Antes, junto al borde
+        # del cubo, la ventana se desplazaba para seguir midiendo patch_size y la
+        # etiqueta quedaba fuera de (32,32), que es donde lee la cabeza
+        # (pool_centrado) y lo que conserva el aumento centrado: ruido de
+        # etiqueta en el ~0,7 % de los parches (A2 de la auditoria del 21-11).
+        # Ahora se lee la parte que cae dentro del cubo y lo que queda fuera se
+        # completa con NaN, que luego rellena nan_fill_values como cualquier
+        # hueco. La API hace lo mismo (data_fetcher.get_ignition_tensor).
         half_size = self.patch_size // 2
-        y_start = max(0, cy - half_size)
-        y_end = min(self.datacube.sizes['y'], cy + half_size)
-        x_start = max(0, cx - half_size)
-        x_end = min(self.datacube.sizes['x'], cx + half_size)
-        
-        # Ajustar si el parche es más pequeño que patch_size (bordes)
-        # Simplemente aceptamos parches más pequeños o hacemos padding luego.
-        # Aquí haremos padding simple con edge replication si es necesario, 
-        # o mejor: movemos la ventana para que quepa siempre si es posible.
-        
-        # Estrategia: Mover ventana para que sea siempre patch_size (si el mapa es > patch_size)
-        if y_end - y_start < self.patch_size:
-            if y_start == 0: y_end = min(self.datacube.sizes['y'], self.patch_size)
-            if y_end == self.datacube.sizes['y']: y_start = max(0, self.datacube.sizes['y'] - self.patch_size)
-            
-        if x_end - x_start < self.patch_size:
-            if x_start == 0: x_end = min(self.datacube.sizes['x'], self.patch_size)
-            if x_end == self.datacube.sizes['x']: x_start = max(0, self.datacube.sizes['x'] - self.patch_size)
+        H_cubo, W_cubo = self.datacube.sizes['y'], self.datacube.sizes['x']
+        y_start, y_end = max(0, cy - half_size), min(H_cubo, cy + half_size)
+        x_start, x_end = max(0, cx - half_size), min(W_cubo, cx + half_size)
+        pad_y = (y_start - (cy - half_size), (cy + half_size) - y_end)
+        pad_x = (x_start - (cx - half_size), (cx + half_size) - x_end)
+
+        def completar(a):
+            """(T, h, w) recortado al cubo -> (T, patch, patch) con NaN fuera."""
+            if pad_y == (0, 0) and pad_x == (0, 0):
+                return a
+            return np.pad(a, ((0, 0), pad_y, pad_x), constant_values=np.nan)
 
         # Rango temporal
         t_start = t0 - (self.temporal_context - 1)
@@ -567,9 +567,11 @@ class IgnitionDataset(Dataset):
         for var in self.feature_vars:
             if var in VIRTUAL_TIME_VARS:
                 # Serie escalar por time → broadcast espacial a (T_read, H, W)
+                # El calendario vale lo mismo en todo el parche, tambien fuera
+                # del cubo: se difunde al parche entero, sin NaN.
                 vals = self._virtual_cache[var][t_start:t_end]
                 arr = np.broadcast_to(
-                    vals[:, None, None], (len(vals), H_patch, W_patch)
+                    vals[:, None, None], (len(vals), self.patch_size, self.patch_size)
                 ).astype(np.float32).copy()
                 if pad_time_left > 0:
                     first_frame = arr[0:1]
@@ -582,6 +584,7 @@ class IgnitionDataset(Dataset):
                     y=slice(y_start, y_end),
                     x=slice(x_start, x_end)
                 ).values.astype(np.float32)
+                arr = completar(arr)
 
                 # Padding temporal
                 if pad_time_left > 0:
@@ -596,6 +599,7 @@ class IgnitionDataset(Dataset):
                 ).values.astype(np.float32)
                 # Repetir temporalmente
                 arr = np.repeat(arr_static[np.newaxis, ...], self.temporal_context, axis=0)
+                arr = completar(arr)
 
             # Aplicar la transformación del registro. CIRCULAR_DEG devuelve
             # (sin, cos): ambos se añaden como canales separados, sin primero.
