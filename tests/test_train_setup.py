@@ -149,7 +149,9 @@ def _dataset_falso(tmp_path, n=20):
     for i in range(n):
         torch.save({"x": torch.zeros(3, N_IGNITION_CHANNELS, 64, 64),
                     "y": torch.tensor([0.0])}, tmp_path / f"patch_{i}.pt")
-    return PrecomputedIgnitionDataset(tmp_path, list(range(n)), stats=None)
+    ds = PrecomputedIgnitionDataset(tmp_path, list(range(n)), stats=None)
+    ds.ESPERAS_REINTENTO = (0.0,)     # sin esperas reales en los tests
+    return ds
 
 
 def test_un_parche_ilegible_no_mata_el_entrenamiento(tmp_path):

@@ -1,7 +1,9 @@
 import json
 import os
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, get_worker_info
+import sys
+import time
 import json
 import numpy as np
 import pandas as pd
@@ -804,7 +806,7 @@ class PrecomputedIgnitionDataset(Dataset):
     Evita la lectura lenta del NetCDF durante el entrenamiento.
     """
     def __init__(self, patches_dir, indices, mode="convlstm", stats=None, augment=False,
-                 return_meta=False, aumento_centrado=False):
+                 return_meta=False, aumento_centrado=False, sustituir=True):
         self.patches_dir = Path(patches_dir)
         self.indices = indices
         self.mode = mode
@@ -831,6 +833,10 @@ class PrecomputedIgnitionDataset(Dataset):
             )
         self._nan_fill = fill.view(1, -1, 1, 1)
         self._sustituidos = set()
+        # False en evaluacion: un parche ilegible para en vez de sustituirse,
+        # porque un duplicado en el sitio de una muestra perdida cambia la cifra
+        # de test sin que `n` lo refleje (M5 del informe del 22-09).
+        self.sustituir = sustituir
 
         # Verificar que existen los archivos
         if not self.patches_dir.exists():
@@ -853,6 +859,22 @@ class PrecomputedIgnitionDataset(Dataset):
     MAX_SALTOS = 2000
     # Argumentos de src.paths.esperar_soporte; los tests los acortan.
     ESPERA_SOPORTE = {}
+    # Reintentos sobre el MISMO fichero antes de darlo por ilegible, como
+    # baselines_ignicion._cargar: el 25-09 hubo tormentas transitorias de 5.187
+    # y 7.433 fallos de 13.059 que se leian bien al reintentar.
+    ESPERAS_REINTENTO = (0.0, 0.5, 2.0, 5.0)
+
+    def _cargar_mismo(self, real_idx):
+        """torch.load del parche, reintentando el mismo fichero con espera."""
+        ruta = self.patches_dir / f"patch_{real_idx}.pt"
+        ultimo = None
+        for espera in self.ESPERAS_REINTENTO:
+            try:
+                return torch.load(ruta)
+            except Exception as e:  # ver el comentario del try de abajo
+                ultimo = e
+                time.sleep(espera)
+        raise ultimo
 
     def _cargar_con_reintento(self, idx, max_saltos=None):
         """Carga un parche; si el disco no lo entrega, usa el siguiente.
@@ -881,15 +903,28 @@ class PrecomputedIgnitionDataset(Dataset):
                 # y enumerarlas seria frágil. Como aqui dentro no hay codigo
                 # propio, cualquier excepcion significa "este fichero no sirve"
                 # y no puede enmascarar un fallo mio.
-                datos = torch.load(self.patches_dir / f"patch_{real_idx}.pt")
+                datos = self._cargar_mismo(real_idx)
             except Exception as e:
                 # Sin la carpeta, el que falla es el volumen (el disco externo
                 # se desmonta y vuelve), no el fichero: se espera y se reintenta
                 # el MISMO parche, sin contarlo como sustituido.
                 if esperar_soporte(self.patches_dir, **self.ESPERA_SOPORTE):
                     continue
+                if not self.sustituir:
+                    raise RuntimeError(
+                        f"patch_{real_idx}.pt de {self.patches_dir} no se puede leer "
+                        f"tras {len(self.ESPERAS_REINTENTO)} intentos, y este "
+                        f"conjunto se evalua sin sustituir.") from e
                 self._sustituidos.add(real_idx)
-                if len(self._sustituidos) > max(1, int(n * self.MAX_FRACCION_SUSTITUIDA)):
+                # El conjunto vive en cada worker, asi que el tope tambien: con
+                # 4 workers y el tope sobre el split entero se toleraba el 4 %.
+                info = get_worker_info()
+                trabajadores = info.num_workers if info is not None else 1
+                print(f"⚠️  patch_{real_idx}.pt ilegible en {self.patches_dir.name}: "
+                      f"sustituido por el siguiente ({len(self._sustituidos)} en este "
+                      f"lector). {e!r}", file=sys.stderr, flush=True)
+                if len(self._sustituidos) > max(
+                        1, int(n * self.MAX_FRACCION_SUSTITUIDA / trabajadores)):
                     raise RuntimeError(
                         f"{len(self._sustituidos)} parches ilegibles de {n} en "
                         f"{self.patches_dir.name}: mas del "

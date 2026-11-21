@@ -53,7 +53,10 @@ def main():
         raise SystemExit(f"No hay parches de {args.split} en {test_dir}")
 
     stats = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())
-    ds = PrecomputedIgnitionDataset(test_dir, indices=idx, stats=stats, augment=False)
+    # Sin sustituir: un parche ilegible para la evaluacion. Sustituirlo por el
+    # vecino duplicaria una muestra en el sitio de otra y `n` no lo diria. [M5]
+    ds = PrecomputedIgnitionDataset(test_dir, indices=idx, stats=stats, augment=False,
+                                    sustituir=False)
     loader = DataLoader(ds, batch_size=args.batch_size, shuffle=False)
     print(f"📂 {len(idx):,} muestras de {args.split}")
 
@@ -109,9 +112,12 @@ def main():
         tn_ = int(((pr == 0) & (y_true == 0)).sum())
         t = vp / (vp + fn_) if vp + fn_ else 0.0
         f = fp_ / (fp_ + tn_) if fp_ + tn_ else 0.0
-        if f == 0.0 and t == 0.0:
-            continue   # precision_a_prevalencia lanza en el caso degenerado 0/0
-        curva.append({"umbral": u, "tpr": t, "fpr": f,
+        if fp_ == 0:
+            # Sin un solo falso positivo la precision a prevalencia real sale 1,0,
+            # que no es una medida sino falta de muestra: en test el ultimo punto
+            # lo daba con 1 FP o ninguno. Fuera de la curva. [G2]
+            continue
+        curva.append({"umbral": u, "tpr": t, "fpr": f, "vp": vp, "fp": fp_,
                       "precision_real": precision_a_prevalencia(
                           t, f, PREVALENCIA_MEDIDA)})
     res["curva_operativa"] = curva
@@ -122,7 +128,9 @@ def main():
             continue
         print(f"   {k:26s} {v}")
 
-    print("\n📉 Recall que queda al exigir precision operativa "
+    # Descriptivo: los umbrales de esta tabla salen de test y NO son puntos de
+    # operacion; el umbral del modelo es el de validacion (arriba). [G2]
+    print("\n📉 [descriptivo, sobre test] Recall al exigir precision operativa "
           f"(prevalencia real {PREVALENCIA_MEDIDA:.3e}):")
     for objetivo in (1e-4, 1e-3, 1e-2, 0.1):
         vale = [c for c in curva if c["precision_real"] >= objetivo]
