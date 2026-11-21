@@ -122,19 +122,23 @@ def test_el_conversor_da_los_tres_vectores():
         assert len(out[k]) == N_IGNITION_CHANNELS, f"{k} no cubre todos los canales"
 
 
-def test_lai_se_rellena_con_su_media_y_el_resto_con_cero():
-    """LAI es el unico canal marcado nan_neutral: 0 m2/m2 es un valor fisico
-    real ('suelo sin una hoja'), no un 'no lo se'. [R56]"""
+def test_las_dinamicas_continuas_reciben_su_media_y_el_resto_cero():
+    """Las dinamicas continuas (LAI desde [R56]; la meteorologia y el resto de la
+    vegetacion desde el 21-11, ver tests/test_relleno_ignicion.py) reciben la
+    media del canal. Proporciones, booleanos y calendario siguen a 0.0 crudo."""
     from src.data.data_ignition_improved import build_channel_stats_arrays
-    from src.features import IGNITION_FEATURES
+    from src.features import IGNITION_FEATURES, REGISTRY
 
     stats = {c: {"mean": 7.0, "std": 1.0} for c in IGNITION_CHANNELS}
     fill = build_channel_stats_arrays(IGNITION_FEATURES, stats)["fill"]
 
-    i_lai = IGNITION_CHANNELS.index("LAI")
-    assert float(fill[i_lai]) == 7.0, "LAI debe recibir la media del canal"
-    otros = [float(v) for j, v in enumerate(fill) if j != i_lai]
-    assert set(otros) == {0.0}, "el resto de canales se rellena con 0.0 crudo"
+    for j, c in enumerate(IGNITION_CHANNELS):
+        base = c.rsplit("_sin", 1)[0].rsplit("_cos", 1)[0]
+        esperado = 7.0 if REGISTRY.get(base) and REGISTRY[base].nan_neutral else 0.0
+        assert float(fill[j]) == esperado, c
+    assert float(fill[IGNITION_CHANNELS.index("LAI")]) == 7.0
+    assert float(fill[IGNITION_CHANNELS.index("surface_pressure_mean")]) == 7.0
+    assert float(fill[IGNITION_CHANNELS.index("CLC_2018_forest_proportion")]) == 0.0
 
 
 def _dataset_falso(tmp_path, n=20):
