@@ -232,3 +232,4 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - Generación v3 parada y borrada (llevaba el relleno a 0); se relanza con todo lo anterior.
   - **Pendiente de medir antes de relanzar (A3):** si CLC_2018 trae ya quemados los incendios de 2016-2017 (`scripts/exploracion/fuga_clc_postincendio.py`). Si sí, CLC por año con el último inventario anterior al fuego.
   - Sin tocar, para la web (otra rama): `get_datacube` se traga errores, `cuantiles` no obligatorio, la API ignora `ck["arquitectura"]`.
+  - `101dc7a`: el checkpoint declara `"relleno": "media"|"cero"` (sin la clave, "cero") y la API sirve cada modelo con el suyo. Lo detectó la sesión de la web: tras `6c75ef5` la API pasaba la media a v2. Para la memoria (nota de iberfire-ff): mientras se sirva v2, en el ~0,7 % de celdas a <32 km del borde del cubo v2 ve un parche centrado que no vio al entrenar (se entrenó con la ventana desplazada).
