@@ -33,7 +33,7 @@ SPREAD_HORIZON_DAYS = 1
 
 
 def get_ignition_model():
-    """Carga el modelo con la arquitectura que declara el checkpoint."""
+    """Carga el modelo con la arquitectura y las dimensiones que declara el checkpoint."""
     global _ignition_model, _ignition_meta
     if _ignition_model is not None:
         return _ignition_model
@@ -45,7 +45,7 @@ def get_ignition_model():
             "IGNITION_MODEL_PATH al fichero si está en otro sitio."
         )
 
-    from src.models.ignition import RobustFireIgnitionModel
+    from src.models.ignition import construir_modelo_ignicion
 
     ck = torch.load(MODEL_SAVE_PATH, map_location="cpu", weights_only=False)
     # `hidden_dims` entra en la lista de obligatorias: leerlo con
@@ -67,13 +67,27 @@ def get_ignition_model():
             f"el forward fallaría. Reentrena."
         )
 
-    model = RobustFireIgnitionModel(
-        num_input_channels=ck["n_channels"],
-        temporal_context=ck["temporal_context"],
-        hidden_dims=ck["hidden_dims"],
-        dropout=0.2,
-    )
-    model.load_state_dict(ck["model_state_dict"])
+    # La arquitectura la declara el checkpoint. Aqui se construia siempre una
+    # ConvLSTM: una CNN o una LSTM de las ablaciones no cargaban. Sin la clave,
+    # el checkpoint es anterior a las ablaciones y es una ConvLSTM, igual que
+    # en `src.train.cargar_checkpoint`.
+    #
+    # No se importa `cargar_checkpoint` aunque sea el lector de referencia:
+    # `src.train` resuelve el directorio de parches al importarse, y la API
+    # tiene que servir fechas en vivo con el disco externo desconectado.
+    arquitectura = ck.get("arquitectura", "convlstm")
+    try:
+        model = construir_modelo_ignicion(
+            arquitectura, ck["n_channels"], ck["temporal_context"], ck["hidden_dims"])
+    except ValueError as exc:
+        raise RuntimeError(f"{MODEL_SAVE_PATH}: {exc}") from exc
+    try:
+        model.load_state_dict(ck["model_state_dict"])
+    except RuntimeError as exc:
+        raise RuntimeError(
+            f"{MODEL_SAVE_PATH} declara la arquitectura '{arquitectura}' pero sus "
+            f"pesos no casan con ella (fichero renombrado o parcial de otra corrida)."
+        ) from exc
     model.eval()
 
     _ignition_model = model
