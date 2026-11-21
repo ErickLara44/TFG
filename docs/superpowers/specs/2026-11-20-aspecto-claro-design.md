@@ -48,7 +48,7 @@ cabe más», o color usado como adorno. El color es del nivel de riesgo; lo dem�
 | tinta media | `#404b45` | etiquetas de campo, frase de origen |
 | tinta suave | `#505c55` | texto secundario (6,9:1 sobre blanco) |
 | línea | `#dfe4e0` | separadores de fila |
-| borde de campo | `#98a39c` | borde de los campos |
+| borde de campo | `#808b85` | borde de los campos (3,5:1; era `#98a39c`, que no llegaba a 3:1) |
 | monte | `#1e5b3c` | el botón «Consultar», con texto blanco |
 | bajo / moderado / alto / extremo | `#24804f` / `#e2b224` / `#e37a2b` / `#c42d1f` | solo el nivel de riesgo |
 | texto sobre el nivel | blanco / `#2e2400` / `#2b1200` / blanco | la etiqueta del nivel |
@@ -88,8 +88,8 @@ cadenas unidas por puntos medios):
      días anteriores, hasta el 19 de noviembre de 2026.»
    - Si hay lecturas antiguas, un aviso con fondo ámbar claro y línea a la izquierda: «5 de
      las 13 lecturas tienen más de 10 días. La más antigua es de hace 688 días. Están
-     marcadas más abajo.» En singular: «1 de las 13 lecturas tiene más de 10 días (688).
-     Está marcada más abajo.»
+     marcadas más abajo.» En singular: «1 de las 13 lecturas tiene más de 10 días: es de
+     hace 688 días. Está marcada más abajo.»
 5. **Condiciones de la celda.** Un título y tres grupos (Meteorología, Terreno, Satélite e
    índices). Cada grupo, su nombre subrayado con un filete de tinta. Cada fila, el nombre a
    la izquierda y el valor con su unidad a la derecha.
@@ -104,7 +104,7 @@ cadenas unidas por puntos medios):
      suelo, 20 días (SWI), Temperatura de superficie (LST). Se asignan en el frontend por
      la clave de la variable; una clave desconocida enseña la etiqueta de la API.
 6. **Pie.** «La rejilla es la del modelo: celdas de 1 km en la proyección europea LAEA
-   (EPSG:3035). Por eso se ve girada.»
+   (EPSG:3035). Al acercar el mapa se ve girada respecto al norte.»
 
 Estados: mientras consulta, «Consultando el modelo…»; un aviso de la API, en un recuadro
 con línea roja a la izquierda y el texto en tinta.

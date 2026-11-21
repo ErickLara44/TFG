@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { escalones, tituloDe, tokenDe } from "./riesgo";
+import { escalones, tituloDe } from "./riesgo";
 
 // Los cortes del checkpoint servido, models/ignition_convlstm_v2.pth.
 const CORTES = { moderado: 0.3247738182544708, alto: 0.9238260984420776, extremo: 0.9894728064537048 };
@@ -25,9 +25,6 @@ describe("escalones", () => {
         expect(tituloDe("extremo")).toBe("Extremo");
     });
 
-    it("da el token de color de cada nivel", () => {
-        expect(tokenDe("extremo")).toBe("--extremo");
-    });
 });
 
 describe("riesgo.ts", () => {

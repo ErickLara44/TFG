@@ -75,7 +75,7 @@ describe("resumenAntiguedad", () => {
 
     it("con una sola, en singular", () => {
         expect(resumenAntiguedad([METEO, ESTATICA, BASE])).toBe(
-            "1 de las 3 lecturas tiene más de 10 días (79). Está marcada más abajo.",
+            "1 de las 3 lecturas tiene más de 10 días: es de hace 79 días. Está marcada más abajo.",
         );
     });
 

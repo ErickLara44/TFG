@@ -128,9 +128,11 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                 // y «no ha cargado» se leen igual.
                 const n = r.datos.focos.length;
                 setFocos(r.datos.focos);
+                // La ventana la dice la respuesta; el «24 h» del rótulo apagado
+                // es solo lo que se pide por defecto.
                 setRotuloFocos(
-                    `${ROTULO_FOCOS}: ${numero(n, 0)} ${n === 1 ? "detección" : "detecciones"} ` +
-                        `(${sensorLegible(r.datos.sensor)})`,
+                    `Anomalías térmicas, ${numero(r.datos.ventana_horas, 0)} h: ${numero(n, 0)} ` +
+                        `${n === 1 ? "detección" : "detecciones"} (${sensorLegible(r.datos.sensor)})`,
                 );
             } else {
                 // Un fallo no es una capa encendida y vacia: el conmutador se

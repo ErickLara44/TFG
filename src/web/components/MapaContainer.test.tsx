@@ -153,6 +153,18 @@ describe("MapaContainer", () => {
         expect(boton.getAttribute("aria-pressed")).toBe("true");
     });
 
+    it("la ventana de las anomalías es la que dice la respuesta, no un 24 escrito a mano", async () => {
+        vi.mocked(consultarFocos).mockResolvedValue({
+            ok: true, datos: { ...FOCOS, ventana_horas: 48, focos: [] },
+        });
+        montar(null);
+        fireEvent.click(screen.getByRole("button", { name: "Anomalías térmicas, 24 h" }));
+        const boton = await screen.findByRole("button", {
+            name: "Anomalías térmicas, 48 h: 0 detecciones (VIIRS NOAA20)",
+        });
+        expect(boton.getAttribute("aria-pressed")).toBe("true");
+    });
+
     it("las anomalías se dibujan con su clase y el rótulo las cuenta", async () => {
         const foco = { lat: 40.2, lon: -5.1, frp: 12.4, confianza: "h", fecha: "2026-11-20" };
         vi.mocked(consultarFocos).mockResolvedValue({ ok: true, datos: { ...FOCOS, focos: [foco] } });

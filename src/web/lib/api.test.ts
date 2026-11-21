@@ -193,7 +193,7 @@ describe("el rango de fechas", () => {
 });
 
 describe("consultarFocos", () => {
-    it("devuelve los focos y el rotulo que da la API", async () => {
+    it("devuelve los focos, la ventana y el sensor que da la API", async () => {
         respondeCon({
             focos: [{ lat: 40.2, lon: -5.1, frp: 12.4, confianza: "n", fecha: "2026-09-21" }],
             sensor: "VIIRS_NOAA20_NRT",
@@ -204,9 +204,9 @@ describe("consultarFocos", () => {
         expect(r.ok).toBe(true);
         if (r.ok) {
             expect(r.datos.focos).toHaveLength(1);
-            // El rotulo lo decide el backend, que es quien sabe que filtros
-            // ha podido aplicar. El frontend no lo reescribe.
-            expect(r.datos.rotulo).toBe("anomalías térmicas 24 h");
+            // El conmutador escribe la ventana y el sensor de la respuesta.
+            expect(r.datos.ventana_horas).toBe(24);
+            expect(r.datos.sensor).toBe("VIIRS_NOAA20_NRT");
         }
     });
 
@@ -227,8 +227,9 @@ describe("consultarFocos", () => {
         ["con lat de texto", { ...FOCOS, focos: [{ ...FOCO, lat: "40.2" }] }],
         ["sin frp, que da el radio", { ...FOCOS, focos: [sin(FOCO, "frp")] }],
         ["sin confianza, que da la opacidad", { ...FOCOS, focos: [sin(FOCO, "confianza")] }],
+        ["sin ventana_horas, que se escribe en el conmutador", sin(FOCOS, "ventana_horas")],
+        ["con ventana_horas de texto", { ...FOCOS, ventana_horas: "24" }],
         ["con un foco que no es un objeto", { ...FOCOS, focos: [null] }],
-        ["sin rotulo", sin(FOCOS, "rotulo")],
         ["sin sensor", sin(FOCOS, "sensor")],
     ])("una respuesta %s sale como aviso, no como excepcion", async (_caso, cuerpo) => {
         respondeCon(cuerpo);

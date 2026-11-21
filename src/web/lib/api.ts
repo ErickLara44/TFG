@@ -274,11 +274,12 @@ export interface Focos {
     sensor: string;
     ventana_horas: number;
     /**
-     * Lo decide el backend, que es quien sabe qué filtros ha podido aplicar.
-     * Hoy dice «anomalías térmicas», no «incendios activos», porque el filtro
-     * de fuego de vegetación no existe en los productos NRT.
+     * Cómo llama el backend a la capa: «anomalías térmicas», no «incendios
+     * activos», porque el filtro de fuego de vegetación no existe en los
+     * productos NRT. La interfaz ya no lo escribe tal cual (compone su rótulo
+     * con `ventana_horas` y `sensor`), así que no se exige.
      */
-    rotulo: string;
+    rotulo?: string;
 }
 
 /**
@@ -293,10 +294,13 @@ function esFoco(dato: unknown): boolean {
     return esNumero(f.lat) && esNumero(f.lon) && esNumero(f.frp) && esTexto(f.confianza);
 }
 
-/** La capa entera: cada foco, y el rótulo y el sensor que se escriben en el conmutador. */
+/** La capa entera: cada foco, y la ventana y el sensor que se escriben en el conmutador. */
 function esFocos(d: Record<string, unknown>): boolean {
     return (
-        Array.isArray(d.focos) && d.focos.every(esFoco) && esTexto(d.rotulo) && esTexto(d.sensor)
+        Array.isArray(d.focos) &&
+        d.focos.every(esFoco) &&
+        esNumero(d.ventana_horas) &&
+        esTexto(d.sensor)
     );
 }
 

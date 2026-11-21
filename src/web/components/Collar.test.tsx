@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ignicion } from "@/lib/api";
 import Collar from "./Collar";
 
@@ -108,7 +108,7 @@ describe("Collar", () => {
             <Collar {...BASE} ignicion={{ ...IGNICION, ruta: "en vivo", variables }} />,
         );
         expect(container.querySelector(".antiguedad")?.textContent).toBe(
-            "1 de las 2 lecturas tiene más de 10 días (79). Está marcada más abajo.",
+            "1 de las 2 lecturas tiene más de 10 días: es de hace 79 días. Está marcada más abajo.",
         );
     });
 
@@ -134,9 +134,57 @@ describe("Collar", () => {
         expect((screen.getByLabelText("Longitud") as HTMLInputElement).value).toBe("-5,1400");
     });
 
-    it("explica por que la rejilla se ve girada", () => {
+    it("explica que rejilla es y por que se ve girada al acercar", () => {
         const { container } = render(<Collar {...BASE} />);
-        expect(container.querySelector(".pie")?.textContent).toContain("EPSG:3035");
+        // Con el zoom inicial no hay rejilla a la vista: la frase no puede dar
+        // por hecho que se está viendo.
+        expect(container.querySelector(".pie")?.textContent).toBe(
+            "La rejilla es la del modelo: celdas de 1 km en la proyección europea LAEA (EPSG:3035). " +
+                "Al acercar el mapa se ve girada respecto al norte.",
+        );
+    });
+
+    it("no deja consultar con las coordenadas vacías sin decir nada", () => {
+        render(<Collar {...BASE} punto={null} />);
+        expect((screen.getByLabelText("Latitud") as HTMLInputElement).required).toBe(true);
+        expect((screen.getByLabelText("Longitud") as HTMLInputElement).required).toBe(true);
+    });
+
+    it("lo que cambia tras consultar va en una zona que el lector de pantalla anuncia", () => {
+        const { container, rerender } = render(<Collar {...BASE} punto={null} />);
+        const salida = container.querySelector(".salida");
+        expect(salida?.getAttribute("aria-live")).toBe("polite");
+        expect(salida?.querySelector(".invitacion")).not.toBeNull();
+        rerender(<Collar {...BASE} ignicion={IGNICION} />);
+        // La misma zona, no una nueva: si se desmontara, no anunciaría nada.
+        expect(container.querySelector(".salida")).toBe(salida);
+        expect(salida?.querySelector(".lectura-cifra")).not.toBeNull();
+    });
+
+    describe("en una ventana estrecha, donde el panel queda bajo el mapa o lejos del clic", () => {
+        const aLaVista = vi.fn();
+        beforeEach(() => {
+            aLaVista.mockClear();
+            Element.prototype.scrollIntoView = aLaVista;
+        });
+        const conVentana = (estrecha: boolean) =>
+            vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: estrecha, media: consulta }));
+        afterEach(() => vi.unstubAllGlobals());
+
+        it("al llegar el resultado lo trae a la vista", () => {
+            conVentana(true);
+            const { rerender } = render(<Collar {...BASE} consultando />);
+            expect(aLaVista).not.toHaveBeenCalled();
+            rerender(<Collar {...BASE} ignicion={IGNICION} />);
+            expect(aLaVista).toHaveBeenCalledTimes(1);
+        });
+
+        it("en una ventana ancha no mueve nada", () => {
+            conVentana(false);
+            const { rerender } = render(<Collar {...BASE} consultando />);
+            rerender(<Collar {...BASE} ignicion={IGNICION} />);
+            expect(aLaVista).not.toHaveBeenCalled();
+        });
     });
 
     it("no tiene bloque de avance", () => {

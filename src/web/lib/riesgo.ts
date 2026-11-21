@@ -14,10 +14,6 @@ import { numero } from "./formato";
  */
 const ORDEN: readonly NombreNivel[] = ["bajo", "moderado", "alto", "extremo"];
 
-export function tokenDe(nivel: NombreNivel): string {
-    return `--${nivel}`;
-}
-
 /** El nivel como se escribe en pantalla: «Moderado». */
 export function tituloDe(nivel: NombreNivel): string {
     return nivel.charAt(0).toUpperCase() + nivel.slice(1);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordenadaDesde, fecha, fechaCompleta, fechaCorta, fechaLarga, numero } from "./formato";
+import { coordenadaDesde, fechaCompleta, fechaCorta, fechaLarga, numero } from "./formato";
 
 describe("numero", () => {
     it("usa coma decimal", () => {
@@ -12,12 +12,6 @@ describe("numero", () => {
 
     it("mantiene los decimales pedidos aunque sobren ceros", () => {
         expect(numero(0, 1)).toBe("0,0");
-    });
-});
-
-describe("fecha", () => {
-    it("pasa de ISO a dd/mm/aaaa", () => {
-        expect(fecha("2024-08-14")).toBe("14/08/2024");
     });
 });
 

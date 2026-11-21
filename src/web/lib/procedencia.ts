@@ -73,6 +73,6 @@ export function resumenAntiguedad(variables: Variable[]): string | null {
     const umbral = `más de ${numero(UMBRAL_ANTIGUEDAD_DIAS, 0)} días`;
     const maximo = numero(Math.max(...dias), 0);
     return dias.length === 1
-        ? `${total} tiene ${umbral} (${maximo}). Está marcada más abajo.`
+        ? `${total} tiene ${umbral}: es de hace ${maximo} días. Está marcada más abajo.`
         : `${total} tienen ${umbral}. La más antigua es de hace ${maximo} días. Están marcadas más abajo.`;
 }

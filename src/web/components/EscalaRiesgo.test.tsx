@@ -73,6 +73,18 @@ describe("EscalaRiesgo", () => {
         expect(container.querySelector(".escalon-activo")?.className).toContain("nivel-extremo");
     });
 
+    it("el título es un encabezado y los niveles son una lista, también para Safari", () => {
+        const { container } = escala();
+        expect(screen.getByRole("heading", { name: "Probabilidad de ignición" })).not.toBeNull();
+        // `list-style: none` le quita la semántica de lista en Safari con VoiceOver.
+        expect(container.querySelector(".escala")?.getAttribute("role")).toBe("list");
+    });
+
+    it("la cifra y el nivel se leen separados", () => {
+        const { container } = escala();
+        expect(container.querySelector(".lectura")?.textContent).toBe("0,670 Moderado");
+    });
+
     it("nunca escribe un porcentaje: la lectura es la probabilidad", () => {
         const { container } = escala();
         expect(container.textContent).not.toContain("%");

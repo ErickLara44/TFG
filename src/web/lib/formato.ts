@@ -15,12 +15,6 @@ export function numero(valor: number, decimales: number): string {
     });
 }
 
-/** ISO (`2024-08-14`) a la forma corta con barras (`14/08/2024`). */
-export function fecha(iso: string): string {
-    const [anyo, mes, dia] = iso.split("-");
-    return `${dia}/${mes}/${anyo}`;
-}
-
 /**
  * Las fechas escritas. Se formatean en UTC a proposito: un ISO sin hora es un
  * dia, no un instante, y leido en la zona del navegador se corre al dia

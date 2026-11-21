@@ -60,6 +60,7 @@ export default function Consulta({ fecha, onFecha, punto, onPunto }: ConsultaPro
                     <input
                         className="campo"
                         inputMode="decimal"
+                        required
                         value={lat}
                         onChange={(e) => setLat(e.target.value)}
                     />
@@ -69,6 +70,7 @@ export default function Consulta({ fecha, onFecha, punto, onPunto }: ConsultaPro
                     <input
                         className="campo"
                         inputMode="decimal"
+                        required
                         value={lon}
                         onChange={(e) => setLon(e.target.value)}
                     />

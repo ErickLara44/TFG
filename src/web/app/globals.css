@@ -21,7 +21,8 @@
     --tinta-suave: #505c55;
     --linea: #dfe4e0;
     --borde-panel: #cdd5cf;
-    --borde-campo: #98a39c;
+    /* 3,5:1 sobre blanco: el borde de un campo es lo que dice dónde se escribe. */
+    --borde-campo: #808b85;
     --monte: #1e5b3c;
     --monte-hondo: #174a31;
     --foco-teclado: #2f6fdd;
@@ -152,11 +153,6 @@ body {
     background: var(--monte-hondo);
 }
 
-.accion:disabled {
-    cursor: default;
-    opacity: 0.55;
-}
-
 .campo:focus-visible,
 .accion:focus-visible,
 .conmutador:focus-visible {
@@ -168,6 +164,12 @@ body {
     margin: 0;
     font-size: 15.5px;
     color: var(--tinta-suave);
+}
+
+/* Antes de la primera consulta la invitación de abajo ya lo dice: dos frases
+   iguales a 80 px sobran. */
+.collar:has(.invitacion) .consulta-pista {
+    display: none;
 }
 
 /* --- Estados: sin consulta, consultando, aviso ---------------------------- */

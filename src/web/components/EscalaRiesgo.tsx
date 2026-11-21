@@ -29,13 +29,14 @@ export default function EscalaRiesgo({ probabilidad, nivel, cortes, fechaObjetiv
     const lectura = numero(probabilidad, DECIMALES);
     return (
         <section className="resultado">
-            <p className="resultado-titulo">Probabilidad de ignición</p>
+            <h2 className="resultado-titulo">Probabilidad de ignición</h2>
             <p className="resultado-fecha">{fechaLarga(fechaObjetivo)}</p>
             <p className="lectura">
-                <span className="lectura-cifra">{lectura}</span>
+                <span className="lectura-cifra">{lectura}</span>{" "}
                 <span className={`lectura-nivel nivel-${nivel}`}>{tituloDe(nivel)}</span>
             </p>
-            <ol className="escala" aria-label="Niveles de riesgo">
+            {/* `role="list"`: con `list-style: none`, Safari deja de anunciarla como lista. */}
+            <ol className="escala" role="list" aria-label="Niveles de riesgo">
                 {escalones(cortes).map((escalon) => {
                     const activo = escalon.nombre === nivel;
                     return (
