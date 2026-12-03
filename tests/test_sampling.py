@@ -204,3 +204,47 @@ def test_negatives_still_avoid_continuation_cells(synthetic_datacube):
                 f"negativo en celda con fuego: t+1={s['time_index']+1}, "
                 f"({s['y']},{s['x']})"
             )
+
+
+def _celda_interior(mask, margen=4):
+    """Una celda de Espanya con todo su entorno de 9x9 dentro del mapa."""
+    for y, x in np.argwhere(mask):
+        if margen <= y < mask.shape[0] - margen and margen <= x < mask.shape[1] - margen:
+            return int(y), int(x)
+    raise AssertionError("sin celda interior")
+
+
+def test_el_fuego_que_avanza_desde_la_celda_vecina_no_es_ignicion(synthetic_datacube):
+    """Arder en t+1 a <= 2 celdas de una que ya ardia en t es propagacion.
+
+    Con FIRMS era el 24 % de los "fuegos nuevos" (36 % en 2022). Decidido el
+    03-12: ignicion es un fuego que empieza lejos de cualquier fuego activo.
+    """
+    ds = _clear_fire(synthetic_datacube)
+    mask = np.ones(ds["is_spain"].shape, bool)
+    y, x = _celda_interior(mask)
+    ds["is_fire_firms"].values[10, y, x] = 1          # fuego activo en t=10
+    ds["is_fire_firms"].values[11, y, x + 2] = 1      # a 2 celdas en t+1: avanza
+    ds["is_fire_firms"].values[11, y, x + 3] = 1      # a 3 celdas: otro arranque
+
+    d = IgnitionDataset(ds, _indices(ds), spatial_mask=mask, samples_per_epoch=0)
+    pos = {(s["time_index"] + 1, s["y"], s["x"]) for s in d.samples if s["label"] == 1.0}
+    assert (11, y, x + 2) not in pos
+    assert (11, y, x + 3) in pos
+    assert (10, y, x) in pos, "el primero si arranca lejos de todo"
+
+
+def test_los_negativos_tampoco_caen_junto_a_un_fuego_activo(synthetic_datacube):
+    ds = _clear_fire(synthetic_datacube)
+    mask = np.zeros(ds["is_spain"].shape, bool)
+    y, x = _celda_interior(np.ones_like(mask))
+    mask[y - 3:y + 4, x - 3:x + 4] = True               # solo un 7x7 alrededor
+    ds["is_fire_firms"].values[10, y, x] = 1            # activo en t=10 (arranque)
+
+    d = IgnitionDataset(ds, _indices(ds), spatial_mask=mask, samples_per_epoch=0,
+                        balance_ratio=200.0)
+    negativos_en_11 = [(s["y"], s["x"]) for s in d.samples
+                       if s["label"] == 0.0 and s["time_index"] == 10]
+    assert negativos_en_11, "con 200 negativos por positivo alguno cae en t=10"
+    assert all(max(abs(yy - y), abs(xx - x)) > IgnitionDataset.RADIO_FUEGO_ACTIVO
+               for yy, xx in negativos_en_11)

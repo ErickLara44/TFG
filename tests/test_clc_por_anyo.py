@@ -84,10 +84,11 @@ def test_falta_un_inventario_y_falla_al_construir(synthetic_datacube):
 
 def test_el_contrato_sale_del_estado_de_los_parches(tmp_path):
     assert contrato_de_parches(tmp_path) == contrato_actual() == {
-        "relleno": "media", "clc": "por_anyo", "retardo_vegetacion": 20}
+        "relleno": "media", "clc": "por_anyo", "retardo_vegetacion": 20, "radio_fuego_activo": 2}
     (tmp_path / "estado.json").write_text(json.dumps({"meses_hechos": [], "indices": {}}))
     assert contrato_de_parches(tmp_path) == {"relleno": "cero", "clc": "2018",
-                                             "retardo_vegetacion": 0}, "FULL, el v2"
+                                             "retardo_vegetacion": 0,
+                                             "radio_fuego_activo": 0}, "FULL, el v2"
     (tmp_path / "estado.json").write_text(json.dumps({"meses_hechos": [], "indices": {},
                                                       **contrato_actual()}))
     assert contrato_de_parches(tmp_path) == contrato_actual()

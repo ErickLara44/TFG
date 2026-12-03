@@ -7,6 +7,7 @@ import time
 import json
 import numpy as np
 import pandas as pd
+from scipy.ndimage import binary_dilation
 from tqdm import tqdm
 from pathlib import Path
 
@@ -40,10 +41,11 @@ class SoporteDegradado(RuntimeError):
 
 
 def contrato_actual() -> dict:
-    """Con que relleno, inventario CLC y retardo de vegetacion genera parches
-    el codigo de hoy."""
+    """Con que relleno, inventario CLC, retardo de vegetacion y exclusion de
+    fuego activo genera parches el codigo de hoy."""
     return {"relleno": RELLENO_ACTUAL, "clc": CLC_ACTUAL,
-            "retardo_vegetacion": RETARDO_VEGETACION}
+            "retardo_vegetacion": RETARDO_VEGETACION,
+            "radio_fuego_activo": IgnitionDataset.RADIO_FUEGO_ACTIVO}
 
 
 def contrato_de_parches(patches_dir) -> dict:
@@ -51,8 +53,8 @@ def contrato_de_parches(patches_dir) -> dict:
     parches de `patches_dir`.
 
     Lo escribe scripts/precompute_data.py en estado.json. Un estado.json sin las
-    claves es anterior a ellas (FULL, el v2): relleno "cero", CLC_2018 fijo y
-    vegetacion del mismo dia. Sin estado.json (directorios de prueba) se asume
+    claves es anterior a ellas (FULL, el v2): relleno "cero", CLC_2018 fijo,
+    vegetacion del mismo dia y sin excluir las celdas junto a un fuego activo. Sin estado.json (directorios de prueba) se asume
     el codigo de hoy.
     """
     estado = Path(patches_dir) / "estado.json"
@@ -60,7 +62,8 @@ def contrato_de_parches(patches_dir) -> dict:
         return contrato_actual()
     est = json.loads(estado.read_text())
     return {"relleno": est.get("relleno", "cero"), "clc": est.get("clc", "2018"),
-            "retardo_vegetacion": int(est.get("retardo_vegetacion", 0))}
+            "retardo_vegetacion": int(est.get("retardo_vegetacion", 0)),
+            "radio_fuego_activo": int(est.get("radio_fuego_activo", 0))}
 
 
 # Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
@@ -206,6 +209,15 @@ class IgnitionDataset(Dataset):
     # del filtro y la negativa no), lo que hacía trivialmente separables
     # ambas clases con las mismas variables de entrada. [F-02]
     PHYSICS_RULES = (("FWI", "ge", 1.0), ("SWI_001", "le", 80.0), ("RH_min", "le", 90.0))
+
+    # Ignicion es un fuego que EMPIEZA lejos de cualquier fuego activo. Una
+    # celda que arde en t+1 a menos de RADIO_FUEGO_ACTIVO celdas (~2 km) de una
+    # que ya ardia en t es el incendio de al lado que avanza: propagacion. Con
+    # FIRMS era el 24 % de los "fuegos nuevos" (14 % en 2013, 36 % en 2022, 26 %
+    # en 2023), y la LST de t ya enseñaba el fuego vecino. Se excluyen de los
+    # positivos Y de los negativos, para que las dos clases vivan en el mismo
+    # dominio (celdas sin fuego activo cerca). Decidido por Erick el 03-12.
+    RADIO_FUEGO_ACTIVO = 2
 
     def __init__(self, datacube, time_indices, temporal_context=3, mode="convlstm",
                  feature_vars=None, patch_size=64, samples_per_epoch=1000,
@@ -369,6 +381,9 @@ class IgnitionDataset(Dataset):
         dias_epoch = int(np.datetime64(dia0, "D").astype(np.int64))
         rng = np.random.default_rng([42, dias_epoch])
         fire_samples = []
+        # t -> (ys, xs) de las celdas que ardian en t, para rechazar negativos
+        # cerca de un fuego activo como se rechazan los positivos.
+        activos_en_t = {}
         # Set de (t_target, y, x) con fuego REAL (sin filtro físico) para rechazar negativos.
         # Clave: spec "no-fire instances que no interfieran con fire instances".
         raw_fire_coords = set()
@@ -458,6 +473,19 @@ class IgnitionDataset(Dataset):
                         prev_fire = np.ones_like(fire_mask)
                     new_fire_mask = fire_mask & ~prev_fire
 
+                    # Lejos de fuego activo: ni la celda ni sus vecinas a
+                    # RADIO_FUEGO_ACTIVO celdas ardian en t. Se guardan las
+                    # celdas que ardian en t para rechazar negativos igual.
+                    if prev_fire.all():
+                        lejos = np.zeros_like(fire_mask)
+                    elif prev_fire.any():
+                        lado = 2 * self.RADIO_FUEGO_ACTIVO + 1
+                        lejos = ~binary_dilation(prev_fire, np.ones((lado, lado), bool))
+                        activos_en_t[t] = np.nonzero(prev_fire)
+                    else:
+                        lejos = np.ones_like(fire_mask)
+                    new_fire_mask &= lejos
+
                     # Registrar TODAS las coordenadas con fuego real (sin filtro físico)
                     # para rechazar negativos que solapen con cualquier fuego.
                     ys_raw, xs_raw = np.where(fire_mask)
@@ -536,6 +564,11 @@ class IgnitionDataset(Dataset):
 
                 if (t_target, y, x) in raw_fire_coords:
                     continue
+                if t in activos_en_t:
+                    ys_a, xs_a = activos_en_t[t]
+                    r = self.RADIO_FUEGO_ACTIVO
+                    if np.any((np.abs(ys_a - y) <= r) & (np.abs(xs_a - x) <= r)):
+                        continue
                 if not self._point_passes_physics(t_target, y, x):
                     continue
 

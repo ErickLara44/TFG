@@ -29,16 +29,13 @@ paso() { echo "$(date '+%F %T') == $*" | tee -a "$LOG"; }
 # Espera a que regenerar_ignicion_v3.sh termine con los recuentos exactos. Las
 # marcas son las que escribe ese guion; «Parado en AAAA-MM» de precompute_data.py
 # no cuenta como final, porque el envoltorio reanuda.
-until grep -q "^test: 13059 parches (esperados 13059)" logs/precompute_v3.log 2>/dev/null; do
-  if grep -qE "no es una caida\. Parado\.|caidas del disco\. Parado\.|recuentos no cuadran|No cabe\." \
+until grep -q "^RECUENTOS OK" logs/precompute_v3.log 2>/dev/null; do
+  if grep -qE "no es una caida\. Parado\.|caidas del disco\. Parado\.|recuentos no cuadran|No cabe\.|no se reanuda" \
        logs/precompute_v3.log logs/regenerar_v3_lanzador.log 2>/dev/null; then
     paso "la generacion de parches se ha parado sin terminar: no se encadena nada"; exit 1
   fi
   sleep 120
 done
-grep -q "^train: 94365 parches (esperados 94365)" logs/precompute_v3.log \
-  && grep -q "^val: 24309 parches (esperados 24309)" logs/precompute_v3.log \
-  || { paso "recuentos de train/val no cuadran"; exit 1; }
 
 # 1. Lineas base (y cache_baselines_ignicion_v3.npz)
 if [ ! -f outputs/baselines_ignicion_v3.json ]; then
