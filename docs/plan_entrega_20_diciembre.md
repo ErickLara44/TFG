@@ -255,3 +255,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - `IgnitionDataset.RADIO_FUEGO_ACTIVO = 2` los excluye de los positivos y de los negativos. Contrato `"radio_fuego_activo"`; sin la clave, 0.
   - Los recuentos de v3 ya no son 94.365 / 24.309 / 13.059. La puerta de `regenerar_ignicion_v3.sh` exige ahora que los ficheros de cada split sean exactamente los índices consumidos de `estado.json` y que el contrato sea el de hoy. Escribe `RECUENTOS OK`, que es lo que espera la cadena.
 - 03-12: la API de la web ya sigue el contrato nuevo (`55cf767` en `feat/interfaz-prueba`; iberfire-26). No se trae con cherry-pick porque su `data_fetcher.py` está reestructurado: la API coherente llega al fusionar esa rama entera (decide Erick). Hasta entonces, en esta rama falla `test_static_channels_are_identical` (NDVI/LAI).
+- 03-12 (tarde): **regeneración v3 relanzada, ya con todo lo anterior** (`133e31a`, `6c8dd21`).
+  - Primer intento parado antes de escribir nada: el trozo mensual de `precompute_data.py` traía 5 días de margen, y con el retardo de 20 la vegetación de los primeros días de cada mes habría salido de hace 5 días sin avisar. Ahora el margen suma el retardo, y un mes sin margen para la generación.
+  - Del 20-01 al 10-02-2012 no hay historia (la etiqueta FIRMS empieza el 20-01) y esos días no son objetivo.
+  - `scripts/exploracion/verificar_parches_v3.py` contrasta los primeros 60 parches de train con el cubo: 60 de 60 bien (fecha por t2m; NDVI y LAI de t0−20; CLC_2006 en 2012; presión > 500 hPa; positivos y negativos sin fuego activo a ≤ 2 celdas).
+  - La comprobación detecta errores: con el NDVI del mismo día no casaría ninguno de los 60.
