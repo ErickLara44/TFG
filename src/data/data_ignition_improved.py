@@ -658,9 +658,13 @@ class IgnitionDataset(Dataset):
             elif "time" in self.datacube[var].dims:
                 # Los T dias que terminan en t0, menos el retardo de la
                 # variable (NDVI y LAI). Antes del principio del cubo se repite
-                # el primer dia, como hacia el padding temporal.
+                # el primer dia, como hacia el padding temporal (la API hace lo
+                # mismo). OJO: si el cubo es un TROZO, su dia 0 no es el
+                # principio de nada; quien trocea tiene que dejar margen para el
+                # retardo (precompute_data.py lo comprueba por mes).
                 r = retardo_dias(var, self.retardo_vegetacion)
-                dias = np.clip(np.arange(t0 - self.temporal_context + 1, t0 + 1) - r, 0, None)
+                dias = np.arange(t0 - self.temporal_context + 1, t0 + 1) - r
+                dias = np.clip(dias, 0, None)
                 arr = self.datacube[var].isel(
                     time=slice(int(dias[0]), int(dias[-1]) + 1),
                     y=slice(y_start, y_end),

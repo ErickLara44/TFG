@@ -14,11 +14,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
 from src import config
-from src.features import CALENDAR_FEATURES, IGNITION_FEATURES
+from src.features import CALENDAR_FEATURES, IGNITION_FEATURES, RETARDO_VEGETACION
 from src.firms import abrir_con_etiqueta
 from src.paths import require_free_space
 
-BUFFER_DIAS = config.MODEL_CONFIG['temporal_context'] + 2
+# + RETARDO_VEGETACION: NDVI y LAI de t0 se leen de t0-20 (src.features), y
+# el primer dia del mes necesita su vegetacion de hace 20 dias dentro del trozo.
+BUFFER_DIAS = config.MODEL_CONFIG['temporal_context'] + 2 + RETARDO_VEGETACION
 from src.data.data_prop_improved import create_train_val_test_split, create_year_split, create_spatial_split
 from src.data.data_ignition_improved import (create_precomputed_ignition_datasets, create_ignition_datasets,
                                              SoporteDegradado, contrato_actual, contrato_de_parches)
@@ -272,6 +274,17 @@ def main():
                 valid_times = ds_chunk.time.sel(time=slice(start_date, end_date)).values
                 valid_indices = [i for i, t in enumerate(ds_chunk.time.values) if t in valid_times]
                 
+                # El trozo tiene que traer, antes del primer dia del mes, la
+                # ventana y el retardo de la vegetacion. Si no, IgnitionDataset
+                # repetiria el primer dia del trozo como si fuera el principio
+                # del cubo: NDVI de hace 5 dias en vez de 20, sin avisar.
+                necesarios = config.MODEL_CONFIG['temporal_context'] - 1 + RETARDO_VEGETACION
+                if valid_indices and min(valid_indices) < necesarios:
+                    raise RuntimeError(
+                        f"El trozo de {year}-{month:02d} trae {min(valid_indices)} dias "
+                        f"antes del mes y hacen falta {necesarios} (contexto + retardo "
+                        f"de vegetacion). Revisa BUFFER_DIAS.")
+
                 if len(valid_indices) == 0:
                     print("   ⚠️ Sin índices válidos en este mes.")
                     del ds_chunk
