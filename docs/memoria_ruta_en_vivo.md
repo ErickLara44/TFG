@@ -10,22 +10,23 @@ del 20-11-2026.
 Estado de los datos el día de las capturas
 ------------------------------------------
 
-Salida literal de la lectura del almacén local de datos posteriores al cubo, el «recorte» (22:08 del 20-11-2026, con la descarga del FWI ya terminada):
+Salida literal de la lectura del almacén local de datos posteriores al cubo, el «recorte» (17:45 del 03-12-2026):
 
 ```
-NDVI         3 ficheros 2024-12-29 .. 2024-12-31
-LAI          3 ficheros 2024-12-29 .. 2024-12-31
+NDVI        23 ficheros 2024-12-09 .. 2024-12-31
+LAI         23 ficheros 2024-12-09 .. 2024-12-31
 SWI_001      3 ficheros 2024-12-29 .. 2024-12-31
 SWI_020      3 ficheros 2024-12-29 .. 2024-12-31
 LST          3 ficheros 2024-12-29 .. 2024-12-31
 FWI        686 ficheros 2024-12-29 .. 2026-11-14
-147 MB
+177 MB
 ```
 
 Qué significa:
 
 - Las cinco variables de satélite (NDVI, LAI, SWI a dos profundidades y LST)
-  solo tienen los tres últimos días del cubo, del 29 al 31-12-2024. El relleno
+  solo tienen días del propio cubo, hasta el 31-12-2024: los tres últimos, y de
+  NDVI y LAI también los veinte anteriores (ver más abajo). El relleno
   de Copernicus (CLMS) no se ha podido lanzar porque faltan las credenciales de
   descarga (`CDSE_USERNAME` y `CDSE_PASSWORD`, de CDSE, el Copernicus Data Space Ecosystem); el token de cliente que hay en
   `.env` sirve para consultar el catálogo, pero el servicio de descarga lo
@@ -142,6 +143,14 @@ Cambios respecto al diseño por decisiones tomadas al construir
   la primera fecha en vivo que recomienda la propia API (02-01-2025) fallaría.
   Comprobado contra la API real con el disco externo desmontado: esa consulta
   predice (0,4972, «moderado», antigüedad 1 día).
+- **De NDVI y LAI lleva además los veinte días anteriores (del 09 al
+  28-12-2024).** Los modelos reentrenados tras la auditoría del 03-12-2026 leen
+  la vegetación con veinte días de retardo, porque el cubo asigna cada
+  compuesto decenal a días anteriores a sus imágenes. En las tres primeras
+  semanas en vivo esos días caen dentro del cubo; sin copiarlos, las consultas
+  con fecha del 2 al 20 de enero de 2025 fallarían. Comprobado con el almacén
+  real: con retardo de 20 días, una ventana que acaba el 04-01-2025 lee el NDVI
+  del 15-12-2024. El modelo servido hoy no lleva retardo y no los usa.
 - **La capa de focos de calor enseña solo los que caen en España.** Los 15
   focos del 20-11-2026 eran todos de dos complejos industriales, en
   Fos-sur-Mer (Francia) y Arzew (Argelia); enseñarlos como anomalías térmicas
