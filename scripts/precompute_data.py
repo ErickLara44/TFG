@@ -278,12 +278,24 @@ def main():
                 # ventana y el retardo de la vegetacion. Si no, IgnitionDataset
                 # repetiria el primer dia del trozo como si fuera el principio
                 # del cubo: NDVI de hace 5 dias en vez de 20, sin avisar.
+                #
+                # Unica excepcion: el cubo llega recortado al periodo de la
+                # etiqueta FIRMS (abrir_con_etiqueta), que empieza el 2012-01-20.
+                # Ahi no hay historia que traer: esos dias (hasta el 2012-02-10)
+                # no pueden ser objetivo y se quitan. Antes se rellenaban
+                # repitiendo el primer dia.
                 necesarios = config.MODEL_CONFIG['temporal_context'] - 1 + RETARDO_VEGETACION
                 if valid_indices and min(valid_indices) < necesarios:
-                    raise RuntimeError(
-                        f"El trozo de {year}-{month:02d} trae {min(valid_indices)} dias "
-                        f"antes del mes y hacen falta {necesarios} (contexto + retardo "
-                        f"de vegetacion). Revisa BUFFER_DIAS.")
+                    recortado = pd.to_datetime(slice_start) > pd.to_datetime(buffer_date)
+                    if not recortado:
+                        raise RuntimeError(
+                            f"El trozo de {year}-{month:02d} trae {min(valid_indices)} dias "
+                            f"antes del mes y hacen falta {necesarios} (contexto + retardo "
+                            f"de vegetacion). Revisa BUFFER_DIAS.")
+                    fuera = sum(i < necesarios for i in valid_indices)
+                    valid_indices = [i for i in valid_indices if i >= necesarios]
+                    print(f"   ✂️  {fuera} dias sin {necesarios} dias de historia (la etiqueta "
+                          f"empieza el {available_start:%Y-%m-%d}): no son objetivo.")
 
                 if len(valid_indices) == 0:
                     print("   ⚠️ Sin índices válidos en este mes.")
