@@ -19,6 +19,12 @@ Arrancar
     # Web, también desde la raíz del repo
     (cd src/web && npm install && npm run dev)    # http://localhost:3000
 
+Si el puerto 3000 está ocupado, la web se sirve en otro (`npm start -- -p 3100`)
+y hay que decírselo a la API al arrancarla, o el navegador bloquea sus
+respuestas y la web dice que la API no responde:
+
+    IBERFIRE_WEB_ORIGINS=http://localhost:3100,http://127.0.0.1:3100 uvicorn src.api.main:app ...
+
 `NEXT_PUBLIC_API_BASE` cambia la dirección de la API (por defecto
 `http://127.0.0.1:8000`). `IGNITION_MODEL_PATH` solo hace falta si el
 checkpoint no está en `models/`.

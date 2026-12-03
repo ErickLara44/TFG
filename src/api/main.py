@@ -3,6 +3,8 @@ import traceback
 
 import httpx
 from fastapi import FastAPI
+import os
+
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from . import consulta
@@ -12,14 +14,29 @@ from .inference import get_spread_model, predict_spread
 
 app = FastAPI(title="IberFire API", description="API para predicción de ignición y propagación de incendios en España.")
 
+# Los dos nombres del mismo servidor de Next.js: quien abre 127.0.0.1:3000 en
+# vez de localhost:3000 tiene otro origen, y sin el segundo el navegador
+# bloquea la respuesta y la web dice que la API no responde.
+ORIGENES_POR_DEFECTO = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+def origenes_permitidos(valor: str | None) -> list[str]:
+    """Los origenes desde los que la web puede llamar a la API.
+
+    Por defecto, el puerto 3000. Si ese puerto lo ocupa otra cosa y la web se
+    sirve en otro, se dan en IBERFIRE_WEB_ORIGINS separados por comas
+    (`http://localhost:3100,http://127.0.0.1:3100`). Una variable vacia no
+    deja la API sin origenes: vale lo de por defecto.
+    """
+    dados = [o.strip().rstrip("/") for o in (valor or "").split(",")]
+    dados = [o for o in dados if o]
+    return dados or list(ORIGENES_POR_DEFECTO)
+
+
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    # Los dos nombres del mismo servidor de desarrollo de Next.js: quien abre
-    # 127.0.0.1:3000 en vez de localhost:3000 tiene otro origen, y sin el
-    # segundo el navegador bloquea la respuesta y la web dice que la API no
-    # responde.
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=origenes_permitidos(os.environ.get("IBERFIRE_WEB_ORIGINS")),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
