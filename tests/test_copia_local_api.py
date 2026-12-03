@@ -40,16 +40,26 @@ def _espiar_lecturas(monkeypatch):
     return leidas
 
 
-def test_copia_los_tres_ultimos_dias_de_las_seis_variables(
+def _dias_de(variable):
+    """Las fechas que se copian de `variable`: la ventana y, en la vegetacion, su retardo."""
+    n = C.dias_a_copiar(variable)
+    fin = datetime.date.fromisoformat(FIN)
+    return [(fin - datetime.timedelta(days=n - 1 - i)).isoformat() for i in range(n)]
+
+
+def test_copia_los_ultimos_dias_de_las_seis_variables(
         cubo_troceado, synthetic_datacube, tmp_path):
     almacen = tmp_path / "recorte"
 
     copiadas = C.copiar_ultimos_dias(cubo_troceado, almacen, avisar=lambda _: None)
 
-    assert copiadas == [(v, d) for v in recorte.VARIABLES for d in DIAS]
+    assert copiadas == [(v, d) for v in recorte.VARIABLES for d in _dias_de(v)]
+    # Tres dias de todo; de NDVI y LAI, ademas, los veinte del retardo.
+    assert {v: len(_dias_de(v)) for v in recorte.VARIABLES} == {
+        "NDVI": 23, "LAI": 23, "SWI_001": 3, "SWI_020": 3, "LST": 3, "FWI": 3}
     for variable in recorte.VARIABLES:
         assert recorte.fechas_disponibles(almacen, variable) == [
-            datetime.date.fromisoformat(d) for d in DIAS]
+            datetime.date.fromisoformat(d) for d in _dias_de(variable)]
         escala, _ = recorte.EMPAQUETADO[variable]
         for indice, dia in zip((-3, -2, -1), DIAS):
             leido, fuente = recorte.leer_item(almacen, variable, dia)
@@ -109,15 +119,16 @@ def test_dos_dias_no_contiguos_se_leen_con_el_slice_minimo_que_los_cubre(
 def test_si_faltan_el_primero_y_el_tercero_se_escriben_solo_esos_dos(
         cubo_troceado, tmp_path):
     almacen = tmp_path / "recorte"
-    C.copiar_ultimos_dias(cubo_troceado, almacen, variables=("NDVI",), avisar=lambda _: None)
+    # Con LST, que no lleva retardo: sus dias son justo los tres de la ventana.
+    C.copiar_ultimos_dias(cubo_troceado, almacen, variables=("LST",), avisar=lambda _: None)
     for dia in (DIAS[0], DIAS[2]):
-        recorte.ruta_item(almacen, "NDVI", dia).unlink()
+        recorte.ruta_item(almacen, "LST", dia).unlink()
 
-    copiadas = C.copiar_ultimos_dias(cubo_troceado, almacen, variables=("NDVI",),
+    copiadas = C.copiar_ultimos_dias(cubo_troceado, almacen, variables=("LST",),
                                      avisar=lambda _: None)
 
-    assert copiadas == [("NDVI", DIAS[0]), ("NDVI", DIAS[2])]
-    assert recorte.fechas_disponibles(almacen, "NDVI") == [
+    assert copiadas == [("LST", DIAS[0]), ("LST", DIAS[2])]
+    assert recorte.fechas_disponibles(almacen, "LST") == [
         datetime.date.fromisoformat(d) for d in DIAS]
 
 
@@ -237,3 +248,38 @@ def test_la_primera_fecha_en_vivo_tiene_ventana_completa_con_la_copia(
 
     assert bloque.fechas == ["2020-07-09", "2020-07-10", "2020-07-10"]
     assert bloque.fuentes == ["IberFire"] * 3
+
+
+def test_con_la_copia_la_primera_fecha_en_vivo_tiene_vegetacion_con_retardo(
+        cubo_troceado, synthetic_datacube, tmp_path):
+    """Un modelo que lee NDVI y LAI con 20 dias de retardo los busca, en las
+    primeras fechas en vivo, DENTRO del cubo: tienen que estar copiados.
+
+    Con solo los tres ultimos dias, las consultas de las tres primeras semanas
+    de 2025 fallaban con «No hay ningun dato de NDVI en o antes del...».
+    (Lo encontro la revision del anexo de la web, 03-12-2026.)
+    """
+    from src.api import data_fetcher as df
+    from src.features import RETARDO_VEGETACION
+
+    almacen = tmp_path / "recorte"
+    C.copiar_ultimos_dias(cubo_troceado, almacen, avisar=lambda _: None)
+
+    # Primera fecha en vivo: la ventana acaba el dia siguiente al ultimo del cubo.
+    fuente = df.FuenteEnVivo(estaticas_de(synthetic_datacube), almacen, "2020-07-11")
+    for variable in ("NDVI", "LAI"):
+        bloque = fuente.dinamica(variable, 3, 8, 72, 8, 72, retardo=RETARDO_VEGETACION)
+        assert bloque.fechas == ["2020-06-19", "2020-06-20", "2020-06-21"]
+        assert bloque.fuentes == ["IberFire"] * 3
+    ndvi = fuente.dinamica("NDVI", 3, 8, 72, 8, 72, retardo=RETARDO_VEGETACION)
+    esperado = synthetic_datacube["NDVI"].sel(time="2020-06-21").values[8:72, 8:72]
+    assert np.abs(ndvi.valores[2] - esperado).max() <= 0.0005 + 1e-4
+
+
+def test_solo_la_vegetacion_lleva_los_dias_del_retardo():
+    from src.features import RETARDO_VEGETACION
+
+    assert C.dias_a_copiar("NDVI") == C.DIAS_A_COPIAR + RETARDO_VEGETACION
+    assert C.dias_a_copiar("LAI") == C.DIAS_A_COPIAR + RETARDO_VEGETACION
+    for variable in ("FWI", "SWI_001", "SWI_020", "LST"):
+        assert C.dias_a_copiar(variable) == C.DIAS_A_COPIAR

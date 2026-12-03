@@ -521,7 +521,7 @@ class FuenteEnVivo:
                     f"No hay ningún dato de {var} en o antes del "
                     f"{dia.strftime('%d/%m/%Y')} en {self._almacen}. Se rellena "
                     "con scripts/copia_local_api.py (una vez, con el disco "
-                    "externo conectado), que copia los tres últimos días del cubo."
+                    "externo conectado), que copia los últimos días del cubo."
                 )
             valores[t], fecha, fuente, origen = leido
             fechas.append(fecha.isoformat())

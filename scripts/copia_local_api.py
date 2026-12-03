@@ -44,7 +44,7 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config
-from src.features import IGNITION_FEATURES, REGISTRY, Kind
+from src.features import IGNITION_FEATURES, REGISTRY, RETARDO_VEGETACION, Kind, retardo_dias
 from src.ingesta import recorte
 from src.paths import local_dir, processed_dir
 
@@ -53,6 +53,17 @@ RUTA_ESTATICAS = Path(__file__).resolve().parents[1] / "data" / "datacube_static
 
 # Dias del final del cubo que se copian: la ventana de entrada del modelo.
 DIAS_A_COPIAR = 3
+
+
+def dias_a_copiar(variable: str) -> int:
+    """Cuantos dias del final del cubo hacen falta de `variable`.
+
+    La ventana, mas el retardo con que el modelo la lee. NDVI y LAI se leen 20
+    dias antes (src.features.RETARDO_VEGETACION): en las tres primeras semanas
+    en vivo esos dias caen DENTRO del cubo, y sin copiarlos la consulta fallaba
+    con «No hay ningun dato de NDVI en o antes del...».
+    """
+    return DIAS_A_COPIAR + retardo_dias(variable, RETARDO_VEGETACION)
 
 # Lo que la ruta en vivo lee de las estaticas: los 14 canales estaticos del
 # modelo, la mascara de España y las comunidades (para calcular is_holiday).
@@ -131,20 +142,21 @@ def _item_legible(almacen: Path, variable: str, fecha: str, avisar) -> bool:
 
 def copiar_ultimos_dias(ds: xr.Dataset, almacen: Path, variables=recorte.VARIABLES,
                         avisar=print) -> list[tuple[str, str]]:
-    """Escribe los tres ultimos dias del cubo en el recorte.
+    """Escribe los ultimos dias del cubo en el recorte: los de `dias_a_copiar`.
 
     Devuelve las parejas (variable, fecha) que ha copiado. Reanudable por
     item: el que ya esta legible no se lee del disco externo ni se reescribe.
     """
     n = ds.sizes["time"]
-    indices = list(range(n - DIAS_A_COPIAR, n))
-    fechas = [str(ds.time.values[i])[:10] for i in indices]
     copiadas = []
     for variable in variables:
+        dias = min(dias_a_copiar(variable), n)
+        indices = list(range(n - dias, n))
+        fechas = [str(ds.time.values[i])[:10] for i in indices]
         faltan = [(i, f) for i, f in zip(indices, fechas)
                   if not _item_legible(almacen, variable, f, avisar)]
         if not faltan:
-            avisar(f"  {variable}: ya estaban los {DIAS_A_COPIAR} días")
+            avisar(f"  {variable}: ya estaban los {dias} días")
             continue
         campos = leer_ultimos_dias(ds, variable, [i - n for i, _ in faltan])
         for campo, (_, fecha) in zip(campos, faltan):
@@ -191,9 +203,10 @@ def main() -> int:
     print(f"  {'copiadas a' if nueva else 'ya estaban en'} {destino}")
 
     with xr.open_dataset(args.datacube) as ds:
-        print(f"2/3 últimos {DIAS_A_COPIAR} días del cubo "
-              f"({str(ds.time.values[-DIAS_A_COPIAR])[:10]} a "
-              f"{str(ds.time.values[-1])[:10]}) -> {recorte.directorio_por_defecto()}")
+        mas = max(dias_a_copiar(v) for v in recorte.VARIABLES)
+        print(f"2/3 últimos días del cubo, hasta el {str(ds.time.values[-1])[:10]}: "
+              f"{DIAS_A_COPIAR} de cada variable y {mas} de NDVI y LAI, que el "
+              f"modelo lee con retardo -> {recorte.directorio_por_defecto()}")
         copiar_ultimos_dias(ds, recorte.directorio_por_defecto())
 
         print(f"3/3 {RUTA_ESTATICAS.name} frente al cubo")
