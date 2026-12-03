@@ -104,7 +104,12 @@ def get_ignition_model():
                       # Sin la clave, el checkpoint es anterior a 6c75ef5 y se
                       # entreno con el relleno a cero: servirle el de la media
                       # cambiaria sus entradas en mar, borde y dias sin dato.
-                      "relleno": ck.get("relleno", "cero")}
+                      "relleno": ck.get("relleno", "cero"),
+                      # Lo mismo con las dos correcciones del 03-12-2026: sin
+                      # las claves, el modelo se entreno con CLC_2018 para todos
+                      # los anyos y con NDVI y LAI del propio dia.
+                      "clc": ck.get("clc", "2018"),
+                      "retardo_vegetacion": int(ck.get("retardo_vegetacion", 0))}
     return _ignition_model
 
 
@@ -112,6 +117,28 @@ def relleno_del_modelo() -> str:
     """Politica de relleno con la que se entreno el modelo servido."""
     get_ignition_model()
     return _ignition_meta["relleno"]
+
+
+def clc_del_modelo() -> str:
+    """Que CORINE leyo el modelo servido: "por_anyo" o "2018"."""
+    get_ignition_model()
+    return _ignition_meta["clc"]
+
+
+def retardo_del_modelo() -> int:
+    """Con cuantos dias de retardo leyo NDVI y LAI el modelo servido."""
+    get_ignition_model()
+    return _ignition_meta["retardo_vegetacion"]
+
+
+def contrato_del_modelo() -> dict:
+    """Como hay que leer los datos para el modelo servido.
+
+    Son los argumentos de `get_ignition_tensor`: quien sirve se los pasa tal
+    cual, y asi cada modelo recibe sus entradas como las vio al entrenar.
+    """
+    return {"relleno": relleno_del_modelo(), "clc": clc_del_modelo(),
+            "retardo_vegetacion": retardo_del_modelo()}
 
 
 def nivel_de_riesgo(prob: float, meta: dict) -> str:

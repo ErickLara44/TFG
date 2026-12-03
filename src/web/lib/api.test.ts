@@ -192,6 +192,30 @@ describe("el rango de fechas", () => {
     });
 });
 
+describe("el retardo de una lectura", () => {
+    const conRetardo = (retardo: unknown) => ({
+        ...RESPUESTA,
+        variables: RESPUESTA.variables.map((v) => ({ ...v, retardo_dias: retardo })),
+    });
+
+    it("se acepta si es un número", async () => {
+        respondeCon(conRetardo(20));
+        const r = await consultarIgnicion(40.2, -5.1, "2024-08-15");
+        expect(r.ok).toBe(true);
+        if (r.ok) expect(r.datos.variables[0].retardo_dias).toBe(20);
+    });
+
+    it("una API anterior, que no lo manda, sigue valiendo", async () => {
+        respondeCon(RESPUESTA);
+        expect((await consultarIgnicion(40.2, -5.1, "2024-08-15")).ok).toBe(true);
+    });
+
+    it("si viene y no es un número, la respuesta está mal formada", async () => {
+        respondeCon(conRetardo("veinte"));
+        expect((await consultarIgnicion(40.2, -5.1, "2024-08-15")).ok).toBe(false);
+    });
+});
+
 describe("consultarFocos", () => {
     it("devuelve los focos, la ventana y el sensor que da la API", async () => {
         respondeCon({

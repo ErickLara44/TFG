@@ -106,6 +106,19 @@ def test_local_dir_no_sigue_a_processed_dir(monkeypatch, tmp_path):
 
 # --- Estadisticas ---
 
+@pytest.fixture(autouse=True)
+def _contrato_de_v2(monkeypatch):
+    """Estas pruebas van de leer datos, no del modelo.
+
+    La consulta pregunta al checkpoint como hay que leer antes de leer nada.
+    Aqui casi ninguna prueba tiene checkpoint, asi que se fija el contrato de
+    v2 (relleno a cero, CORINE de 2018, sin retardo).
+    """
+    from src.api import inference
+    monkeypatch.setattr(inference, "contrato_del_modelo",
+                        lambda: {"relleno": "cero", "clc": "2018", "retardo_vegetacion": 0})
+
+
 @pytest.fixture
 def rutas(monkeypatch, tmp_path):
     """Un 'disco externo' y un directorio local, los dos en tmp_path."""

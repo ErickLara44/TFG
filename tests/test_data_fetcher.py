@@ -344,16 +344,18 @@ def test_get_tensor_for_point_delega_en_get_ignition_tensor(monkeypatch):
     verify_*.py): borrarla los rompe con ImportError."""
     llamadas, politicas = [], []
 
-    async def falso(lat, lon, date, relleno=None):
+    async def falso(lat, lon, date, **contrato):
         llamadas.append((lat, lon, date))
-        politicas.append(relleno)
+        politicas.append(contrato)
         return "tensor", {"k": 1}
 
     monkeypatch.setattr(df, "get_ignition_tensor", falso)
+    CONTRATO = {"relleno": "cero", "clc": "2018", "retardo_vegetacion": 0}
+    import src.api.inference as inferencia
+    monkeypatch.setattr(inferencia, "contrato_del_modelo", lambda: CONTRATO)
     resultado = asyncio.run(df.get_tensor_for_point(40.0, -3.7, "2024-08-15"))
 
     assert resultado == ("tensor", {"k": 1})
     assert llamadas == [(40.0, -3.7, "2024-08-15")]
-    # Y con la politica de relleno del modelo servido, no con la de hoy.
-    from src.api.inference import relleno_del_modelo
-    assert politicas == [relleno_del_modelo]
+    # Y con el contrato de lectura del modelo servido, no con el de hoy.
+    assert politicas == [CONTRATO]

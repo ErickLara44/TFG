@@ -29,7 +29,10 @@ SUMA_DE_ANTES = 38111350.36704109
 
 def _consulta(monkeypatch, tmp_path, ds, dia=ULTIMO_DIA):
     preparar_fetcher(monkeypatch, tmp_path, ds)
-    return asyncio.run(df.get_ignition_tensor(LAT, LON, dia))
+    # Con el CORINE de 2018 y sin retardo, que es como se entreno v2 y lo que
+    # fijan estas pruebas; el contrato de los modelos nuevos tiene las suyas en
+    # tests/test_contrato_del_modelo_en_la_api.py.
+    return asyncio.run(df.get_ignition_tensor(LAT, LON, dia, clc="2018", retardo_vegetacion=0))
 
 
 def _fila(meta, clave):
@@ -54,7 +57,7 @@ def test_la_hoja_trae_las_trece_lecturas_en_orden(monkeypatch, tmp_path, synthet
     ]
     for fila in meta["variables"]:
         assert set(fila) == {"clave", "etiqueta", "valor", "unidad", "decimales", "grupo",
-                             "fuente", "fecha_dato", "antiguedad_dias", "respaldo"}
+                             "fuente", "fecha_dato", "antiguedad_dias", "respaldo", "retardo_dias"}
 
 
 def test_las_lecturas_salen_de_la_celda_que_evalua_el_modelo(

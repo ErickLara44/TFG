@@ -24,6 +24,14 @@ RESPALDO = {"NDVI": 0.4, "LAI": 2.0, "SWI_001": 30.0, "SWI_020": 40.0,
             "LST": 300.0, "FWI": 12.0}
 
 
+@pytest.fixture(autouse=True)
+def _contrato_de_v2(monkeypatch):
+    """Sin checkpoint, el contrato de lectura es el de v2 (ver test_sin_disco.py)."""
+    from src.api import inference
+    monkeypatch.setattr(inference, "contrato_del_modelo",
+                        lambda: {"relleno": "cero", "clc": "2018", "retardo_vegetacion": 0})
+
+
 @pytest.fixture
 def vivo(monkeypatch, tmp_path, synthetic_datacube):
     """Estaticas locales, recorte con el respaldo del ultimo dia del cubo, y sin cubo."""
@@ -47,7 +55,10 @@ def vivo(monkeypatch, tmp_path, synthetic_datacube):
 
 def _tensor(dia):
     fuente = df.fuente_para(datetime.date.fromisoformat(dia))
-    return asyncio.run(df.get_ignition_tensor(LAT, LON, dia, fuente))
+    # Contrato de v2 (CORINE de 2018, sin retardo): es lo que fijan estas
+    # pruebas. El retardo en vivo se prueba en test_contrato_del_modelo_en_la_api.py.
+    return asyncio.run(df.get_ignition_tensor(LAT, LON, dia, fuente, clc="2018",
+                                              retardo_vegetacion=0))
 
 
 def _canal(tensor, nombre):

@@ -121,6 +121,11 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
     se repita. Un `RuntimeError` del propio codigo de la API sigue su camino
     con su mensaje, igual que cualquier fallo de la ruta en vivo.
     """
+    # Como hay que leer para el modelo servido (relleno, CORINE, retardo de la
+    # vegetacion) lo declara su checkpoint. Se pregunta antes de leer, porque
+    # decide QUE se lee, y fuera del `try`: si el checkpoint no se puede
+    # cargar, eso no es un fallo de lectura del cubo.
+    contrato = inference.contrato_del_modelo()
     try:
         fil, col, _, _ = df.situar(fuente.rejilla, lat, lon)
         if not df.en_espanya(fuente.rejilla, fil, col):
@@ -128,12 +133,8 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
                 "Esa celda está fuera de España. El modelo solo se entrenó con "
                 "celdas españolas y fuera de ellas su salida no significa nada."
             )
-        # La politica de relleno la declara el checkpoint del modelo servido.
-        # Se pasa la funcion y no su valor: asi el modelo se carga al rellenar,
-        # despues de leer, y un disco desconectado se sigue diciendo como tal
-        # aunque el modelo tampoco estuviera.
         return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente,
-                                            relleno=inference.relleno_del_modelo)
+                                            **contrato)
     except (OSError, RuntimeError) as exc:
         if isinstance(fuente, df.FuenteCubo):
             if _es_fallo_de_lectura(exc):

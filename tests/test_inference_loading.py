@@ -67,8 +67,9 @@ def test_la_api_construye_la_arquitectura_que_declara_el_checkpoint(
     modelo = _sirve(monkeypatch, _checkpoint(tmp_path, arquitectura))
     assert type(modelo).__name__ == clase
     assert not modelo.training
+    # Sin las claves de contrato, el de v2: relleno a cero, CORINE de 2018, sin retardo.
     assert inf._ignition_meta == {"umbral": 0.3, "cuantiles": {"q90": 0.8, "q99": 0.95},
-                                  "relleno": "cero"}
+                                  "relleno": "cero", "clc": "2018", "retardo_vegetacion": 0}
     # Y acepta el tensor que construye el fetcher: (1, T, canales, 64, 64).
     with torch.no_grad():
         salida = modelo(torch.zeros(1, 3, N_IGNITION_CHANNELS, 64, 64))

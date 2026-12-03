@@ -20,7 +20,8 @@ from src.paths import local_dir, processed_dir
 from src.ingesta import recorte
 from src.features import (
     IGNITION_FEATURES, IGNITION_CHANNELS, N_IGNITION_CHANNELS,
-    REGISTRY, RELLENO_ACTUAL, Kind, Transform, apply_transform, nan_fill_values,
+    CLC_ACTUAL, REGISTRY, RELLENO_ACTUAL, RETARDO_VEGETACION, Kind, Transform,
+    apply_transform, nan_fill_values, retardo_dias, variable_clc,
 )
 
 # Globals
@@ -448,7 +449,14 @@ class FuenteCubo:
         self.rejilla = ds
         self._t_idx = int(np.abs(ds.time.values - target_dt).argmin())
 
-    def dinamica(self, var, T, y_s, y_e, x_s, x_e) -> BloqueDinamico:
+    def dinamica(self, var, T, y_s, y_e, x_s, x_e, retardo: int = 0) -> BloqueDinamico:
+        """Los T dias que acaban `retardo` dias antes del ultimo de la ventana.
+
+        Con `retardo` 0, la ventana de siempre. NDVI y LAI de los modelos
+        nuevos llevan 20: el cubo asigna cada compuesto decenal a dias
+        anteriores a sus imagenes, y leido sin retardo el modelo veia el futuro.
+        Antes del principio del cubo se repite el primer dia, como al entrenar.
+        """
         ds, t_idx = self.rejilla, self._t_idx
         H, W = y_e - y_s, x_e - x_s
         if var not in ds.data_vars:
@@ -458,16 +466,14 @@ class FuenteCubo:
             valores = np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy()
             return BloqueDinamico(valores, [None] * T, [recorte.FUENTE_CUBO] * T)
 
-        t_start = max(0, t_idx - (T - 1))
-        pad_left = (T - 1) - (t_idx - t_start)
-        slice_dc = ds[var].isel(
-            time=slice(t_start, t_idx + 1), y=slice(y_s, y_e), x=slice(x_s, x_e)
+        t_fin = t_idx - retardo
+        indices = [max(0, t_fin - (T - 1) + t) for t in range(T)]
+        # Una sola lectura contigua del tramo; los dias repetidos (antes del
+        # principio del cubo) se sacan de ella.
+        tramo = ds[var].isel(
+            time=slice(indices[0], indices[-1] + 1), y=slice(y_s, y_e), x=slice(x_s, x_e)
         ).values.astype(np.float32)
-        indices = list(range(t_start, t_idx + 1))
-        if pad_left > 0:
-            first = slice_dc[0:1]
-            slice_dc = np.concatenate([np.repeat(first, pad_left, axis=0), slice_dc], axis=0)
-            indices = [t_start] * pad_left + indices
+        slice_dc = tramo[[i - indices[0] for i in indices]]
         fechas = [str(ds.time.values[i])[:10] for i in indices]
         return BloqueDinamico(slice_dc, fechas, [recorte.FUENTE_CUBO] * T)
 
@@ -494,8 +500,9 @@ class FuenteEnVivo:
         self._almacen = Path(almacen)
         self._ultimo = datetime.date.fromisoformat(ultimo_dia)
 
-    def dinamica(self, var, T, y_s, y_e, x_s, x_e) -> BloqueDinamico:
-        dias = [self._ultimo - datetime.timedelta(days=T - 1 - t) for t in range(T)]
+    def dinamica(self, var, T, y_s, y_e, x_s, x_e, retardo: int = 0) -> BloqueDinamico:
+        # Con retardo, cada dia de la ventana busca su dato `retardo` dias antes.
+        dias = [self._ultimo - datetime.timedelta(days=T - 1 - t + retardo) for t in range(T)]
 
         if var == "is_holiday":
             from src.ingesta.calendario import construir_is_holiday
@@ -587,7 +594,9 @@ def _procedencia_de_la_celda(bloque: BloqueDinamico, py: int, px: int) -> Bloque
     )
 
 
-def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
+def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T,
+                        clc: str = CLC_ACTUAL,
+                        retardo_vegetacion: int = RETARDO_VEGETACION):
     """Bloque `(T, H, W)` en unidades CRUDAS (antes de `apply_transform`).
 
     Devuelve `(bloque, procedencia)`; `procedencia` es un `BloqueDinamico`
@@ -607,9 +616,14 @@ def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
     ds = fuente.rejilla
 
     if feat.kind is Kind.STATIC:
-        if var not in ds.data_vars:
-            raise KeyError(f"{var} (STATIC) no está en el datacubo")
-        spatial = ds[var].isel(y=slice(y_s, y_e), x=slice(x_s, x_e)).values
+        # El canal conserva su nombre (CLC_2018_*), pero un modelo entrenado con
+        # `clc="por_anyo"` lee el ultimo CORINE anterior a los fuegos del anyo:
+        # el de 2018 ya traia quemados los de 2015-2017. El anyo es el del
+        # ultimo dia de la ventana, no el del dia que se predice.
+        origen = variable_clc(var, int(str(date)[:4]), clc)
+        if origen not in ds.data_vars:
+            raise KeyError(f"{origen} (STATIC) no está en el datacubo")
+        spatial = ds[origen].isel(y=slice(y_s, y_e), x=slice(x_s, x_e)).values
         return np.broadcast_to(spatial, (T, H, W)).astype(np.float32).copy(), None
 
     if feat.kind is Kind.CALENDAR:
@@ -634,7 +648,9 @@ def _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T):
             block[t] = value
         return block, None
 
-    bloque = fuente.dinamica(var, T, y_s, y_e, x_s, x_e)
+    retardo = retardo_dias(var, retardo_vegetacion)
+    bloque = (fuente.dinamica(var, T, y_s, y_e, x_s, x_e, retardo=retardo) if retardo
+              else fuente.dinamica(var, T, y_s, y_e, x_s, x_e))
     return bloque.valores, bloque
 
 
@@ -662,7 +678,8 @@ FUENTE_CUBO = recorte.FUENTE_CUBO
 
 
 def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
-                          ultimo_dia: str, en_vivo: bool) -> list[dict]:
+                          ultimo_dia: str, en_vivo: bool,
+                          retardo_vegetacion: int = 0) -> list[dict]:
     """Las lecturas del collar, cada una con de donde sale y de que fecha es.
 
     `crudo[var]` es el valor de la celda consultada en el ultimo frame, en
@@ -679,7 +696,8 @@ def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
     salida = []
     for clave, etiqueta, unidad, decimales, grupo, origen, var, factor, suma in _HOJA:
         fila = {"clave": clave, "etiqueta": etiqueta, "unidad": unidad,
-                "decimales": decimales, "grupo": grupo, "respaldo": False}
+                "decimales": decimales, "grupo": grupo, "respaldo": False,
+                "retardo_dias": 0}
         if origen == "clima":
             valor = clima[var]
             fila.update(fuente="Open-Meteo · " + clima["fuente"], fecha_dato=clima["date"],
@@ -694,8 +712,13 @@ def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
                 valor = float("nan")
             bloque = bloques[var]
             fecha, fuente = bloque.fechas[-1], bloque.fuentes[-1]
-            fila.update(fuente=fuente, fecha_dato=fecha,
-                        antiguedad_dias=(fin - datetime.date.fromisoformat(fecha)).days,
+            # Una lectura con retardo es del dia que tiene que ser, no un dato
+            # atrasado: su antigüedad se cuenta desde ese dia, y el retardo se
+            # dice aparte.
+            retardo = retardo_dias(var, retardo_vegetacion)
+            esperado = fin - datetime.timedelta(days=retardo)
+            fila.update(fuente=fuente, fecha_dato=fecha, retardo_dias=retardo,
+                        antiguedad_dias=(esperado - datetime.date.fromisoformat(fecha)).days,
                         respaldo=en_vivo and fuente == FUENTE_CUBO)
         valor = float(valor)
         fila["valor"] = None if np.isnan(valor) else valor * factor + suma
@@ -754,7 +777,10 @@ def _load_ignition_stats() -> dict:
 
 async def get_ignition_tensor(lat: float, lon: float, date: str,
                               fuente=None,
-                              relleno=RELLENO_ACTUAL) -> tuple[np.ndarray, dict]:
+                              relleno=RELLENO_ACTUAL,
+                              clc: str = CLC_ACTUAL,
+                              retardo_vegetacion: int = RETARDO_VEGETACION,
+                              ) -> tuple[np.ndarray, dict]:
     """Tensor de ignicion y metadatos de la consulta.
 
     `date` es el ULTIMO DIA DE LA VENTANA de entrada, no el dia para el que
@@ -770,6 +796,12 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
     y quien sirve la pasa: un modelo entrenado con huecos a 0 crudo no puede
     recibirlos a la media. Admite el valor o una funcion que lo devuelva
     (`src.api.inference.relleno_del_modelo`), que se llama al rellenar.
+
+    `clc` y `retardo_vegetacion` son lo mismo para las dos correcciones del
+    03-12-2026: que CORINE se lee ("por_anyo" o "2018") y con cuantos dias de
+    retardo se leen NDVI y LAI. Tambien los declara el checkpoint
+    (`src.api.inference.contrato_del_modelo`). Por defecto, como el
+    entrenamiento de hoy.
     """
     if fuente is None:
         fuente = FuenteCubo(get_datacube(), date)
@@ -810,7 +842,8 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
     c = 0
     for var in IGNITION_FEATURES:
         feat = REGISTRY[var]
-        block, procedencia = _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T)
+        block, procedencia = _read_feature_block(fuente, var, feat, y_s, y_e, x_s, x_e, last_3, date, T,
+                                                 clc=clc, retardo_vegetacion=retardo_vegetacion)
         crudo_centro[var] = float(block[T - 1, py, px])
         if procedencia is not None:
             bloques[var] = _procedencia_de_la_celda(procedencia, py, px)
@@ -868,7 +901,8 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
         "x_3035": float(x_3035),
         "y_3035": float(y_3035),
         "variables": _variables_de_la_hoja(
-            today, crudo_centro, bloques, date, en_vivo=fuente.ruta != "cubo"),
+            today, crudo_centro, bloques, date, en_vivo=fuente.ruta != "cubo",
+            retardo_vegetacion=retardo_vegetacion),
         "celda": {"fil": cy, "col": cx, "bordes": cell_bounds},
         "ruta": fuente.ruta,
         "ultimo_dia": date,
@@ -999,9 +1033,8 @@ async def get_spread_tensor(lat: float, lon: float, date: str) -> tuple[np.ndarr
 async def get_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
     # El tensor que va al modelo se rellena con la politica con la que el modelo
     # se entreno (la declara su checkpoint), no con la de hoy por defecto.
-    from src.api.inference import relleno_del_modelo
-    # Se pasa la funcion: el modelo se carga al rellenar, despues de leer.
-    return await get_ignition_tensor(lat, lon, date, relleno=relleno_del_modelo)
+    from src.api.inference import contrato_del_modelo
+    return await get_ignition_tensor(lat, lon, date, **contrato_del_modelo())
 
 async def get_spread_tensor_for_point(lat: float, lon: float, date: str) -> tuple[np.ndarray, dict]:
     return await get_spread_tensor(lat, lon, date)

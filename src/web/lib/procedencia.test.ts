@@ -37,6 +37,30 @@ describe("procedencia", () => {
         expect(procedencia({ ...fwi, antiguedad_dias: 0 }).texto).toBe("CEMS, intermedio, 14 nov 2026");
     });
 
+    // Los modelos nuevos leen NDVI y LAI de 20 días antes a propósito: el cubo
+    // asigna cada compuesto a días anteriores a sus imágenes. No es un dato
+    // atrasado, y la hoja lo dice sin resaltarlo.
+    it("una lectura con retardo lo dice, y no es antigua", () => {
+        const ndvi = { ...BASE, fuente: "IberFire", fecha_dato: "2020-06-15", antiguedad_dias: 0, retardo_dias: 20 };
+        expect(procedencia(ndvi)).toEqual({
+            texto: "IberFire, 15 jun 2020, con 20 días de retardo",
+            antigua: false,
+        });
+    });
+
+    it("con retardo y además atrasada, se dicen las dos cosas", () => {
+        const ndvi = { ...BASE, fuente: "CLMS", fecha_dato: "2020-05-01", antiguedad_dias: 45, retardo_dias: 20 };
+        expect(procedencia(ndvi)).toEqual({
+            texto: "CLMS, 1 may 2020, con 20 días de retardo, hace 45 días",
+            antigua: true,
+        });
+    });
+
+    it("sin el campo, o con cero, no se dice nada: es lo que manda el modelo de hoy", () => {
+        expect(procedencia({ ...METEO, retardo_dias: 0 }).texto).toBe("Open-Meteo, archivo, 19 nov 2026");
+        expect(procedencia(METEO).texto).toBe("Open-Meteo, archivo, 19 nov 2026");
+    });
+
     it("el respaldo del datacubo se nombra como tal", () => {
         expect(procedencia(RESPALDO).texto).toBe("IberFire, último día del cubo, 31 dic 2024, hace 688 días");
     });

@@ -31,7 +31,11 @@ export function procedencia(variable: Variable): Procedencia {
         return { texto: `${fuente}, dato fijo`, antigua: false };
     }
     const origen = variable.respaldo ? `${fuente}, último día del cubo` : fuente;
-    const base = `${origen}, ${fechaCorta(variable.fecha_dato)}`;
+    // Un retardo es intencionado (el modelo lee la vegetación de 20 días
+    // antes para no ver el futuro): se dice, pero no cuenta como antigüedad.
+    const retardo = variable.retardo_dias ?? 0;
+    const conRetardo = retardo > 0 ? `, con ${numero(retardo, 0)} días de retardo` : "";
+    const base = `${origen}, ${fechaCorta(variable.fecha_dato)}${conRetardo}`;
     const dias = variable.antiguedad_dias;
     if (dias <= 0) return { texto: base, antigua: false };
     // La antigüedad se escribe desde el primer día; resaltarla, solo pasado

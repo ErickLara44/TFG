@@ -74,6 +74,12 @@ export interface Variable {
     antiguedad_dias: number | null;
     /** El dato es el último día del datacubo, usado porque no hay nada más nuevo. */
     respaldo: boolean;
+    /**
+     * Días de retardo con que el modelo lee esta variable A PROPÓSITO (20 en
+     * NDVI y LAI de los modelos nuevos; 0 o ausente en el resto). No es
+     * antigüedad: `antiguedad_dias` ya se cuenta desde el día que tocaba.
+     */
+    retardo_dias?: number;
 }
 
 export interface Celda {
@@ -127,7 +133,8 @@ function esVariable(dato: unknown): boolean {
         esTexto(v.fuente) &&
         (v.fecha_dato === null || esTexto(v.fecha_dato)) &&
         esNumeroONull(v.antiguedad_dias) &&
-        typeof v.respaldo === "boolean"
+        typeof v.respaldo === "boolean" &&
+        (v.retardo_dias === undefined || esNumero(v.retardo_dias))
     );
 }
 
