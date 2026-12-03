@@ -317,6 +317,26 @@ CLC_ACTUAL = "por_anyo"
 _CLC_FIJO = "CLC_2018_"
 
 
+# Retardo, en dias, con que se leen NDVI y LAI. Tambien lo declara el
+# checkpoint ("retardo_vegetacion"; sin la clave, 0).
+#
+# Por que (03-12, outputs/fuga_composites_vegetacion.json): son compuestos
+# decenales de Copernicus y el cubo asigna cada uno a dias ANTERIORES a las
+# imagenes que contiene (cambian los dias 6/16/26 el LAI y 7/17/27 el NDVI). En
+# los grandes incendios, restando un anillo sin quemar alrededor, a la vispera
+# ya aparece un tercio de la caida que deja el fuego; Losacio (17-07-2022) sale
+# en el LAI del dia 16. Eso mira al futuro en todos los anyos, test incluido.
+# Leyendo el valor de hace RETARDO_VEGETACION dias, la serie de las celdas que
+# van a arder no se separa todavia de la del anillo.
+RETARDO_VEGETACION = 20
+_VEGETACION = frozenset({"NDVI", "LAI"})
+
+
+def retardo_dias(var: str, retardo: int = RETARDO_VEGETACION) -> int:
+    """Cuantos dias antes se lee `var`: `retardo` si es vegetacion, 0 si no."""
+    return retardo if var in _VEGETACION else 0
+
+
 def inventario_clc(anyo: int) -> str:
     """El ultimo CORINE cuyas imagenes no ven los fuegos de `anyo`."""
     if anyo <= 2013:

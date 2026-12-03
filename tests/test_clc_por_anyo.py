@@ -83,9 +83,11 @@ def test_falta_un_inventario_y_falla_al_construir(synthetic_datacube):
 
 
 def test_el_contrato_sale_del_estado_de_los_parches(tmp_path):
-    assert contrato_de_parches(tmp_path) == contrato_actual() == {"relleno": "media", "clc": "por_anyo"}
+    assert contrato_de_parches(tmp_path) == contrato_actual() == {
+        "relleno": "media", "clc": "por_anyo", "retardo_vegetacion": 20}
     (tmp_path / "estado.json").write_text(json.dumps({"meses_hechos": [], "indices": {}}))
-    assert contrato_de_parches(tmp_path) == {"relleno": "cero", "clc": "2018"}, "FULL, el v2"
+    assert contrato_de_parches(tmp_path) == {"relleno": "cero", "clc": "2018",
+                                             "retardo_vegetacion": 0}, "FULL, el v2"
     (tmp_path / "estado.json").write_text(json.dumps({"meses_hechos": [], "indices": {},
                                                       **contrato_actual()}))
     assert contrato_de_parches(tmp_path) == contrato_actual()
@@ -101,9 +103,9 @@ def test_el_checkpoint_declara_el_inventario(tmp_path):
     guardar_checkpoint(tmp_path / "a.pth", model, 0.1, 0.5, 1, {"q90": 0.3})
     assert torch.load(tmp_path / "a.pth", weights_only=False)["clc"] == "por_anyo"
     guardar_checkpoint(tmp_path / "b.pth", model, 0.1, 0.5, 1, {"q90": 0.3},
-                       {"relleno": "cero", "clc": "2018"})
+                       {"relleno": "cero", "clc": "2018", "retardo_vegetacion": 0})
     ck = torch.load(tmp_path / "b.pth", weights_only=False)
-    assert (ck["relleno"], ck["clc"]) == ("cero", "2018")
+    assert (ck["relleno"], ck["clc"], ck["retardo_vegetacion"]) == ("cero", "2018", 0)
 
 
 def test_precompute_no_reanuda_encima_de_otro_contrato(tmp_path):

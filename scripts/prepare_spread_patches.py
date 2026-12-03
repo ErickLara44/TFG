@@ -28,7 +28,7 @@ import xarray as xr
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import config
-from src.features import SPREAD_FEATURES
+from src.features import RETARDO_VEGETACION, SPREAD_FEATURES
 from src.data.spread_effis import (
     LectorFirms,
     construir_indice,
@@ -91,9 +91,14 @@ def comprobar_reanudacion(salida, fuente, contexto, radio):
     if not f.exists():
         return
     previo = json.loads(f.read_text())
-    mio = {"fuente_estado": fuente, "contexto": contexto, "radio": radio}
+    # clc y retardo_vegetacion: un manifiesto sin ellos es anterior a A3 (03-12):
+    # CLC por la regla vieja y vegetacion del mismo dia.
+    mio = {"fuente_estado": fuente, "contexto": contexto, "radio": radio,
+           "clc": "por_anyo", "retardo_vegetacion": RETARDO_VEGETACION}
     antes = {"fuente_estado": previo.get("fuente_estado", "effis"),
-             "contexto": previo.get("contexto"), "radio": previo.get("radio")}
+             "contexto": previo.get("contexto"), "radio": previo.get("radio"),
+             "clc": previo.get("clc", "anterior_a_A3"),
+             "retardo_vegetacion": previo.get("retardo_vegetacion", 0)}
     difieren = {k: (antes[k], mio[k]) for k in mio if antes[k] != mio[k]}
     if difieren:
         raise SystemExit(f"{f} no coincide con esta corrida (antes, ahora): {difieren}. "
@@ -230,6 +235,8 @@ def main():
         "commit": _commit(),
         "canales": canales + ["fire_state"],
         "fuente_estado": fuente,
+        "clc": "por_anyo",
+        "retardo_vegetacion": RETARDO_VEGETACION,
         "radio": args.radio,
         "contexto": args.contexto,
         "umbral_relleno": args.umbral_relleno,
