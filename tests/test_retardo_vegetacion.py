@@ -49,6 +49,14 @@ def test_antes_del_principio_del_cubo_se_repite_el_primer_dia(synthetic_datacube
     assert leidos["NDVI"] == [0, 0, 1]
 
 
+def test_el_margen_de_precompute_cubre_el_retardo():
+    """precompute_data.py trocea por meses, y el dia 0 de un trozo no es el
+    principio del cubo: con 5 dias de margen, los primeros dias de cada mes
+    habrian leido NDVI de hace 5 dias en vez de 20, sin avisar."""
+    from scripts.precompute_data import BUFFER_DIAS
+    assert BUFFER_DIAS >= 3 - 1 + RETARDO_VEGETACION
+
+
 def test_sin_retardo_es_lo_de_antes(synthetic_datacube):
     leidos = _dias_leidos(_con_dia(synthetic_datacube), t0=32, retardo_vegetacion=0)
     assert leidos["NDVI"] == leidos["t2m_mean"] == [30, 31, 32]

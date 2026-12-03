@@ -74,26 +74,32 @@ if [ "$PASO" = todo ] || [ "$PASO" = parches ]; then
     esperar_disco
   done
 
-  # Con --all_fires los positivos no dependen de la semilla: train/val/test
-  # deben salir con 94.365 / 24.309 / 13.059 muestras o muy cerca (solo los
-  # negativos pueden quedarse cortos si el rechazo agota los intentos).
-  # Si no cuadra exacto, se para aqui: o el comando no es el del conjunto
-  # entregado (reconstruido de su estado.json: 2012-01..2024-12, sin
-  # test_deployment, ratios por defecto) o algo ha fallado, y entrenar encima
-  # no tiene sentido.
-  esperado_train=94365; esperado_val=24309; esperado_test=13059
-  ok=1
-  for s in train val test; do
-    n=$(find "$OUT/$s" -name 'patch_*.pt' | wc -l | tr -d ' ')
-    e_var="esperado_$s"; e=${!e_var}
-    echo "$s: $n parches (esperados $e)" | tee -a logs/precompute_v3.log
-    [ "$n" = "$e" ] || ok=0
-  done
-  if [ "$ok" != 1 ]; then
-    echo "Los recuentos no cuadran con el conjunto entregado. Parado antes de las lineas base." \
-      | tee -a logs/precompute_v3.log
+  # Recuentos. Ya no se comparan con el conjunto entregado (94.365 / 24.309 /
+  # 13.059): desde el 03-12 los fuegos nuevos a <= 2 celdas de uno activo no son
+  # ignicion, y eso quita ~1/4 de los positivos. Lo que se exige es que no falte
+  # ningun parche: los ficheros en disco son exactamente los indices consumidos
+  # que precompute apunta en estado.json, y el contrato es el del codigo de hoy.
+  if ! .venv/bin/python - "$OUT" <<'PY' 2>&1 | tee -a logs/precompute_v3.log
+import json, sys
+from pathlib import Path
+sys.path.insert(0, ".")
+from src.data.data_ignition_improved import contrato_actual, contrato_de_parches
+out = Path(sys.argv[1])
+est = json.loads((out / "estado.json").read_text())
+ok = contrato_de_parches(out) == contrato_actual()
+print(f"contrato: {contrato_de_parches(out)}")
+for s in ("train", "val", "test"):
+    n = sum(1 for _ in (out / s).glob("patch_*.pt"))
+    m = est["indices"].get(s, 0)
+    print(f"{s}: {n} parches (consumidos {m})")
+    ok &= n == m and n > 0
+sys.exit(0 if ok else 2)
+PY
+  then
+    echo "Los recuentos no cuadran. Parado antes de las lineas base." | tee -a logs/precompute_v3.log
     exit 2
   fi
+  echo "RECUENTOS OK" | tee -a logs/precompute_v3.log
 fi
 
 if [ "$PASO" = todo ] || [ "$PASO" = lineas_base ]; then

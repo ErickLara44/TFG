@@ -252,3 +252,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - **Consecuencia: los AUPRC de test publicados (ignición v2 y propagación FIRMS) pueden estar inflados.** Se sabrá al reentrenar.
   - Propagación: misma regla de CLC que ignición, y `prepare_spread_patches.py` no reanuda sobre un manifiesto anterior. `spread_firms` hay que regenerarlo en un directorio nuevo y reentrenar.
   - Para la API (rama de la web): con `"retardo_vegetacion": 20`, NDVI y LAI de t0−20. Hasta que lo tenga, `test_static_channels_are_identical` falla en esta rama, porque el entrenamiento ya retrasa y la API no.
+- 03-12: **Erick decide: ignición = fuego que empieza lejos de cualquier fuego activo.**
+  - Un «fuego nuevo» de FIRMS a 2 celdas o menos de una que ya ardía en t es el incendio de al lado que avanza: el 24 % de los positivos (14 % en 2013, 36 % en 2022, 26 % en 2023), y la LST de t ya enseñaba el fuego vecino.
+  - `IgnitionDataset.RADIO_FUEGO_ACTIVO = 2` los excluye de los positivos y de los negativos. Contrato `"radio_fuego_activo"`; sin la clave, 0.
+  - Los recuentos de v3 ya no son 94.365 / 24.309 / 13.059. La puerta de `regenerar_ignicion_v3.sh` exige ahora que los ficheros de cada split sean exactamente los índices consumidos de `estado.json` y que el contrato sea el de hoy. Escribe `RECUENTOS OK`, que es lo que espera la cadena.
+- 03-12: la API de la web ya sigue el contrato nuevo (`55cf767` en `feat/interfaz-prueba`; iberfire-26). No se trae con cherry-pick porque su `data_fetcher.py` está reestructurado: la API coherente llega al fusionar esa rama entera (decide Erick). Hasta entonces, en esta rama falla `test_static_channels_are_identical` (NDVI/LAI).
