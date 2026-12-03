@@ -20,7 +20,8 @@ from src.paths import require_free_space
 
 BUFFER_DIAS = config.MODEL_CONFIG['temporal_context'] + 2
 from src.data.data_prop_improved import create_train_val_test_split, create_year_split, create_spatial_split
-from src.data.data_ignition_improved import create_precomputed_ignition_datasets, create_ignition_datasets, SoporteDegradado # Added create_ignition_datasets
+from src.data.data_ignition_improved import (create_precomputed_ignition_datasets, create_ignition_datasets,
+                                             SoporteDegradado, contrato_actual, contrato_de_parches)
 from src.data.preprocessing import compute_derived_features
 
 def variables_necesarias(ds):
@@ -98,6 +99,13 @@ def main():
     # arrancar un trabajo de 24 h que muere con el disco lleno a mitad. [R45]
     # Al reanudar ya hay parte escrita: exigir otra vez los 260 GB enteros
     # impediria terminar una generacion que si cabe. Se pide un margen.
+    # Reanudar con otro codigo mezclaria dos politicas de relleno o de CLC en el
+    # mismo conjunto. Va antes del espacio: si no se reanuda, da igual si cabe.
+    if args.resume and (output_dir_base / "estado.json").exists() \
+            and contrato_de_parches(output_dir_base) != contrato_actual():
+        sys.exit(f"❌ {output_dir_base} se empezo con {contrato_de_parches(output_dir_base)} "
+                 f"y el codigo de hoy genera {contrato_actual()}: no se reanuda "
+                 f"encima. Usa un --out_dir nuevo.")
     require_free_space(260 if not args.resume else 20, output_dir_base.parent)
 
     # Estado para reanudar. Una generacion completa son ~145.000 parches y
@@ -347,7 +355,8 @@ def main():
                 output_dir_base.mkdir(parents=True, exist_ok=True)
                 with open(estado_path, "w") as f:
                     json.dump({"meses_hechos": sorted(meses_hechos),
-                               "indices": global_indices}, f)
+                               "indices": global_indices,
+                               **contrato_actual()}, f)
                 
             except SoporteDegradado:
                 # No se captura: si el soporte se esta degradando, seguir
