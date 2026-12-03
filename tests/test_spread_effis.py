@@ -631,14 +631,24 @@ def test_no_se_mezclan_fuentes_al_reanudar(tmp_path):
     import json
     from scripts.prepare_spread_patches import comprobar_reanudacion
 
-    # manifiesto de EFFIS antiguo: sin fuente_estado cuenta como "effis"
-    (tmp_path / "manifiesto.json").write_text(json.dumps({"contexto": 3, "radio": 16}))
+    from src.features import RETARDO_VEGETACION
+
+    # manifiesto de EFFIS de hoy: sin fuente_estado cuenta como "effis"
+    hoy = {"contexto": 3, "radio": 16, "clc": "por_anyo",
+           "retardo_vegetacion": RETARDO_VEGETACION}
+    (tmp_path / "manifiesto.json").write_text(json.dumps(hoy))
     comprobar_reanudacion(tmp_path, "effis", 3, 16)           # no lanza
     with pytest.raises(SystemExit, match="fuente_estado"):
         comprobar_reanudacion(tmp_path, "firms", 3, 16)
     with pytest.raises(SystemExit, match="radio"):
         comprobar_reanudacion(tmp_path, "effis", 3, 8)
     comprobar_reanudacion(tmp_path / "no_existe", "firms", 3, 16)   # sin manifiesto, vale
+
+    # Un manifiesto anterior a A3 (CLC por la regla vieja, vegetacion del mismo
+    # dia, como spread_firms del 15-11) no se completa con muestras nuevas.
+    (tmp_path / "manifiesto.json").write_text(json.dumps({"contexto": 3, "radio": 16}))
+    with pytest.raises(SystemExit, match="retardo_vegetacion"):
+        comprobar_reanudacion(tmp_path, "effis", 3, 16)
 
 
 def _args(estado, ruta_firms=None, contexto=3, radio=8):

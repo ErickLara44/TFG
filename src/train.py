@@ -37,10 +37,12 @@ from src import config
 from src.data.data_ignition_improved import (DEFAULT_STATS_PATH,
                                              PrecomputedIgnitionDataset,
                                              build_channel_stats_arrays,
+                                             contrato_actual,
+                                             contrato_de_parches,
                                              semilla_de_worker)
 from src.data.series_ignicion import SeriesCentrales
 from src.features import (IGNITION_CHANNELS, IGNITION_FEATURES,
-                          N_IGNITION_CHANNELS, RELLENO_ACTUAL)
+                          N_IGNITION_CHANNELS)
 from src.models.ignition import (ARQUITECTURAS_IGNICION,
                                  construir_modelo_ignicion)
 
@@ -137,7 +139,7 @@ def comprobar_parcial(parcial: dict, arquitectura: str) -> None:
         )
 
 
-def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
+def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles, contrato=None):
     """El checkpoint lleva su propia arquitectura.
 
     La API construia el modelo con un numero de canales hardcodeado (18) que no
@@ -155,8 +157,12 @@ def guardar_checkpoint(path, model, umbral, auprc, epoch, cuantiles):
         "hidden_dims": list(model.hidden_dims),
         "canales": list(IGNITION_CHANNELS),
         "arquitectura": model.arquitectura,
-        # Con que relleno de huecos se generaron los parches: la API lo sigue.
-        "relleno": RELLENO_ACTUAL,
+        # Con que relleno de huecos y que inventario CLC se generaron los
+        # parches: la API sigue los dos. Salen de los propios parches
+        # (contrato_de_parches), no del codigo de hoy: entrenar sobre FULL con
+        # el codigo nuevo no debe declarar una politica que esos parches no
+        # tienen.
+        **(contrato or contrato_actual()),
     }, path)
 
 
@@ -368,7 +374,7 @@ def validar(model, loader, criterion, device, T):
 
 
 def finalizar(model, estado, epoca, historial, val_loader, criterion, device,
-              T, save_path, ruta_parcial, etiqueta="", extra=None):
+              T, save_path, ruta_parcial, etiqueta="", extra=None, contrato=None):
     """Cierra una corrida: elige el umbral UNA vez y escribe el checkpoint.
 
     Vive aparte de `main` porque hay dos caminos que deben terminar EXACTAMENTE
@@ -388,7 +394,7 @@ def finalizar(model, estado, epoca, historial, val_loader, criterion, device,
     print(f"\n🎯 Epoca {epoca + 1} | AUPRC {auprc_final:.4f} | "
           f"umbral {umbral:.4f} (F1 val {f1:.4f})")
 
-    guardar_checkpoint(save_path, model, umbral, auprc_final, epoca, cuantiles)
+    guardar_checkpoint(save_path, model, umbral, auprc_final, epoca, cuantiles, contrato)
     print(f"💾 {save_path}")
     if ruta_parcial is not None:
         ruta_parcial.unlink(missing_ok=True)   # ya esta el definitivo
@@ -465,6 +471,11 @@ def main():
     PATCHES_DIR = Path(args.patches)
     if not args.series and not PATCHES_DIR.exists():
         raise SystemExit(f"No se encontraron parches en {PATCHES_DIR}")
+    # Lo que el checkpoint declara de relleno e inventario CLC sale de los
+    # parches. Las series centrales (LSTM) se extraen de los parches v3 con el
+    # codigo de hoy, asi que llevan el contrato actual.
+    contrato = contrato_actual() if args.series else contrato_de_parches(PATCHES_DIR)
+    print(f"📜 Contrato de los parches: {contrato}")
 
     stats = build_channel_stats_arrays(IGNITION_FEATURES, cargar_stats())
 
@@ -583,7 +594,7 @@ def main():
               f"{n_ep} epocas completadas de {epochs} previstas")
         finalizar(model, parcial["model_state_dict"], parcial["epoch"],
                   historial, val_loader, criterion, DEVICE, T, save_path,
-                  None, args.etiqueta, extra)
+                  None, args.etiqueta, extra, contrato)
         return
 
     for epoch in range(epochs):
@@ -623,7 +634,7 @@ def main():
 
     finalizar(model, mejor_estado, mejor_epoca, historial, val_loader,
               criterion, DEVICE, T, save_path, ruta_parcial, args.etiqueta,
-              {"hiperparametros": hiper})
+              {"hiperparametros": hiper}, contrato)
 
 
 if __name__ == "__main__":

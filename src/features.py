@@ -294,6 +294,72 @@ RELLENO_ACTUAL = "media"
 _MEDIA_EN_RELLENO_CERO = frozenset({"LAI"})
 
 
+# Que inventario CORINE alimenta los canales CLC_2018_* de ignicion. Tambien lo
+# declara el checkpoint, como el relleno.
+#   "por_anyo": el ultimo inventario cuyas imagenes son ANTERIORES a los fuegos
+#               del anyo (inventario_clc). El canal conserva el nombre
+#               CLC_2018_* (es la ranura del inventario vigente), pero en 2012-13
+#               lleva CLC_2006 y en 2014-18 CLC_2012.
+#   "2018":     el anterior a A3: CLC_2018 para todos los anyos.
+#
+# Por que (A3, 03-12; outputs/fuga_clc_postincendio{,_firms}.json): las imagenes
+# de CLC 2018 son de 2017-18 y ya traen quemados los fuegos de train. Sobre la
+# etiqueta de ignicion (fuego nuevo FIRMS), en las celdas que arrancaron en
+# 2012-2017 el bosque cae 0,008-0,016 entre CLC 2012 y 2018, frente a 0,002 de
+# fondo, y la clase «zona quemada» (334) de CLC 2018 es 13-40 veces la de fondo
+# en las de 2015-2017 (con el area quemada EFFIS: caida 0,03-0,05, 334 35-180
+# veces). Las de 2019-2020, posteriores a las imagenes, quedan como el fondo.
+# Con CLC_2018 fijo la estatica delataba la etiqueta en train y no en test.
+# CLC 2012 tampoco vale para 2013: su clase 334 es 37 veces la de fondo en las
+# celdas que arrancaron ese anyo (390 con EFFIS). Las de 2018 asoman algo en
+# CLC 2018 (334 unas cinco veces el fondo), asi que 2018 va con CLC 2012.
+CLC_ACTUAL = "por_anyo"
+_CLC_FIJO = "CLC_2018_"
+
+
+# Retardo, en dias, con que se leen NDVI y LAI. Tambien lo declara el
+# checkpoint ("retardo_vegetacion"; sin la clave, 0).
+#
+# Por que (03-12, outputs/fuga_composites_vegetacion.json): son compuestos
+# decenales de Copernicus y el cubo asigna cada uno a dias ANTERIORES a las
+# imagenes que contiene (cambian los dias 6/16/26 el LAI y 7/17/27 el NDVI). En
+# los grandes incendios, restando un anillo sin quemar alrededor, a la vispera
+# ya aparece un tercio de la caida que deja el fuego; Losacio (17-07-2022) sale
+# en el LAI del dia 16. Eso mira al futuro en todos los anyos, test incluido.
+# Leyendo el valor de hace RETARDO_VEGETACION dias, la serie de las celdas que
+# van a arder no se separa todavia de la del anillo.
+RETARDO_VEGETACION = 20
+_VEGETACION = frozenset({"NDVI", "LAI"})
+
+
+def retardo_dias(var: str, retardo: int = RETARDO_VEGETACION) -> int:
+    """Cuantos dias antes se lee `var`: `retardo` si es vegetacion, 0 si no."""
+    return retardo if var in _VEGETACION else 0
+
+
+def inventario_clc(anyo: int) -> str:
+    """El ultimo CORINE cuyas imagenes no ven los fuegos de `anyo`."""
+    if anyo <= 2013:
+        return "CLC_2006"
+    if anyo <= 2018:
+        return "CLC_2012"
+    return "CLC_2018"
+
+
+def variable_clc(var: str, anyo: int, clc: str = CLC_ACTUAL) -> str:
+    """Variable del cubo que alimenta el canal `var` en una muestra de `anyo`.
+
+    Los canales que no son CLC_2018_* salen tal cual. El anyo es el del ultimo
+    dia de la ventana de entrada (t0), no el del objetivo (t0+1): en Nochevieja
+    da el inventario anterior, que nunca ve el fuego.
+    """
+    if clc not in ("por_anyo", "2018"):
+        raise ValueError(f"clc desconocido: {clc!r} (por_anyo | 2018)")
+    if clc == "2018" or not var.startswith(_CLC_FIJO):
+        return var
+    return f"{inventario_clc(anyo)}_{var[len(_CLC_FIJO):]}"
+
+
 def nan_fill_values(channels: list[str], stats: dict,
                     relleno: str = RELLENO_ACTUAL) -> list[float]:
     """Valor de relleno por canal, en unidades CRUDAS.

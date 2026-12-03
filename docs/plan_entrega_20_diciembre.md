@@ -235,3 +235,20 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - **Pendiente de medir antes de relanzar (A3):** si CLC_2018 trae ya quemados los incendios de 2016-2017 (`scripts/exploracion/fuga_clc_postincendio.py`). Si sí, CLC por año con el último inventario anterior al fuego.
   - Sin tocar, para la web (otra rama): `get_datacube` se traga errores, `cuantiles` no obligatorio, la API ignora `ck["arquitectura"]`.
   - `101dc7a`: el checkpoint declara `"relleno": "media"|"cero"` (sin la clave, "cero") y la API sirve cada modelo con el suyo. Lo detectó la sesión de la web: tras `6c75ef5` la API pasaba la media a v2. Para la memoria (nota de iberfire-ff): mientras se sirva v2, en el ~0,7 % de celdas a <32 km del borde del cubo v2 ve un parche centrado que no vio al entrenar (se entrenó con la ventana desplazada).
+- 03-12: **A3 confirmado: CLC_2018 delataba los fuegos de train.** Ignición usaba `CLC_2018_*` en todos los años, y sus imágenes (2017-18) ya traen quemados los fuegos anteriores (`outputs/fuga_clc_postincendio{,_firms}.json`).
+  - Sobre la etiqueta (fuego nuevo FIRMS): en las celdas que arrancaron en 2012-2017, el bosque cae entre CLC 2012 y 2018 de 4 a 7 veces más que de fondo. La clase «zona quemada» (334) de CLC 2018 es de 13 a 40 veces la de fondo en 2015-2017. Los fuegos de 2019-2020 (control) quedan como el fondo.
+  - CLC 2012 ve los fuegos de 2013 (334: 37 veces el fondo).
+  - Test (2023-24) no tenía fuga; lo que estaba mal era lo aprendido en train.
+  - Arreglo: cada año lee el último inventario anterior a sus fuegos: 2012-13 → CLC_2006, 2014-18 → CLC_2012, desde 2019 → CLC_2018. El canal conserva el nombre `CLC_2018_*`.
+  - El contrato va en `estado.json` de los parches y en el checkpoint (`"clc": "por_anyo"|"2018"`; sin la clave, "2018"). `precompute_data.py` no reanuda encima de otro contrato.
+  - Para la API (rama de la web): con `"clc": "por_anyo"` y fechas anteriores a 2019, leer el inventario de `src.features.variable_clc`. Para 2019 en adelante no cambia nada.
+  - **Propagación tiene la misma fuga** en `spread_effis._clc_del_anyo` (≤2015 → CLC_2012 ve 2013; 2016-18 → CLC_2018). Pendiente de decidir, porque obliga a reentrenar propagación.
+- 03-12: **NDVI y LAI miraban al futuro, en todos los años y también en test.** Son compuestos decenales de Copernicus, y el cubo asigna cada uno a días anteriores a sus imágenes: cambian los días 6/16/26 (LAI) y 7/17/27 (NDVI). Lo mide `scripts/exploracion/fuga_composites_vegetacion.py` → `outputs/fuga_composites_vegetacion.json`.
+  - Estudio de evento con 48 grandes incendios de 2012-2024, comparando las celdas quemadas con un anillo de 8 celdas sin quemar.
+  - La víspera ya aparece el 44 % de la caída final del NDVI (−0,038 de −0,087) y el 34 % de la del LAI (−0,118 de −0,35). Nada se separa antes del día −12.
+  - Losacio (17-07-2022) sale ya en el LAI del día 16.
+  - LST y SWI, diarios, también se mueven antes (+0,8 K, suelo más seco), pero eso es tiempo real previo al fuego, no un artefacto.
+  - Arreglo: NDVI y LAI se leen con `RETARDO_VEGETACION = 20` días, en ignición y en propagación. Contrato `"retardo_vegetacion"` en `estado.json`, en el checkpoint y en el manifiesto de propagación; sin la clave, 0.
+  - **Consecuencia: los AUPRC de test publicados (ignición v2 y propagación FIRMS) pueden estar inflados.** Se sabrá al reentrenar.
+  - Propagación: misma regla de CLC que ignición, y `prepare_spread_patches.py` no reanuda sobre un manifiesto anterior. `spread_firms` hay que regenerarlo en un directorio nuevo y reentrenar.
+  - Para la API (rama de la web): con `"retardo_vegetacion": 20`, NDVI y LAI de t0−20. Hasta que lo tenga, `test_static_channels_are_identical` falla en esta rama, porque el entrenamiento ya retrasa y la API no.

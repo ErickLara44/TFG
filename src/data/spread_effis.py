@@ -9,6 +9,8 @@ docs/superpowers/specs/2026-09-23-modelo-y-protocolo-propagacion-design.md.
 import numpy as np
 import pandas as pd
 
+from src.features import inventario_clc, retardo_dias
+
 
 def etiqueta_casillas_nuevas(huella: np.ndarray, fuego_hoy: np.ndarray) -> np.ndarray:
     """Las celdas de la huella del incendio que hoy no arden todavia."""
@@ -218,7 +220,11 @@ def leer_ventana(datacube, var: str, t0: int, contexto: int,
     troceado en bloques de 781 pasos, asi que pedir tres dias por separado
     descomprime el mismo bloque tres veces.
     """
-    t_ini = t0 - contexto + 1
+    # NDVI y LAI se leen con retardo (src.features.RETARDO_VEGETACION): el cubo
+    # les asigna compuestos con imagenes posteriores, y en propagacion eso
+    # dibujaba la huella del fuego de manyana en la entrada de hoy.
+    t_fin = t0 - retardo_dias(var)
+    t_ini = t_fin - contexto + 1
     if t_ini < 0:
         raise ValueError(
             f"el contexto de {contexto} dias no cabe antes de t={t0}. "
@@ -238,7 +244,7 @@ def leer_ventana(datacube, var: str, t0: int, contexto: int,
 
     da = datacube[var]
     if "time" in da.dims:
-        arr = da.isel(time=slice(t_ini, t0 + 1),
+        arr = da.isel(time=slice(t_ini, t_fin + 1),
                       y=slice(y1, y2), x=slice(x1, x2)).values
         return arr.astype(np.float32)
 
@@ -253,10 +259,14 @@ def _clc_del_anyo(datacube, t0: int, var: str) -> str:
     que es lo que hace hoy `src/api/data_fetcher.py`. El bucket sale del anyo de
     t0: dentro de una ventana de tres dias el anyo es el mismo salvo en Fin de
     Anyo, y elegir dos inventarios distintos para la misma muestra seria peor.
+
+    La regla es la de ignicion (src.features.inventario_clc). La anterior
+    (<=2015 -> 2012, despues 2018) daba CLC_2012 a los fuegos de 2013 y CLC_2018
+    a los de 2016-18, y esas imagenes ya los traen quemados: la etiqueta de
+    propagacion (las celdas que arden) salia dibujada en la entrada (A3, 03-12).
     """
     anyo = pd.to_datetime(datacube.time.values[t0]).year
-    inventario = "CLC_2006" if anyo <= 2009 else "CLC_2012" if anyo <= 2015 else "CLC_2018"
-    return f"{inventario}_{var[len('CLC_current_'):]}"
+    return f"{inventario_clc(anyo)}_{var[len('CLC_current_'):]}"
 
 
 class LectorFirms:

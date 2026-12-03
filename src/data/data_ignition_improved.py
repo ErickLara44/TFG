@@ -13,12 +13,17 @@ from pathlib import Path
 from src.features import (
     IGNITION_FEATURES as DEFAULT_FEATURE_VARS,
     CALENDAR_FEATURES as VIRTUAL_TIME_VARS,
+    CLC_ACTUAL,
     IGNITION_CHANNELS,
+    RELLENO_ACTUAL,
+    RETARDO_VEGETACION,
     REGISTRY,
     Transform,
     apply_transform,
     nan_fill_values,
     channel_names,
+    retardo_dias,
+    variable_clc,
 )
 from src.paths import esperar_soporte, processed_dir
 
@@ -32,6 +37,30 @@ class SoporteDegradado(RuntimeError):
     generacion seguia como si nada. Con un tipo propio, el handler puede
     re-lanzarlo explicitamente.
     """
+
+
+def contrato_actual() -> dict:
+    """Con que relleno, inventario CLC y retardo de vegetacion genera parches
+    el codigo de hoy."""
+    return {"relleno": RELLENO_ACTUAL, "clc": CLC_ACTUAL,
+            "retardo_vegetacion": RETARDO_VEGETACION}
+
+
+def contrato_de_parches(patches_dir) -> dict:
+    """Con que relleno, inventario CLC y retardo de vegetacion se generaron los
+    parches de `patches_dir`.
+
+    Lo escribe scripts/precompute_data.py en estado.json. Un estado.json sin las
+    claves es anterior a ellas (FULL, el v2): relleno "cero", CLC_2018 fijo y
+    vegetacion del mismo dia. Sin estado.json (directorios de prueba) se asume
+    el codigo de hoy.
+    """
+    estado = Path(patches_dir) / "estado.json"
+    if not estado.exists():
+        return contrato_actual()
+    est = json.loads(estado.read_text())
+    return {"relleno": est.get("relleno", "cero"), "clc": est.get("clc", "2018"),
+            "retardo_vegetacion": int(est.get("retardo_vegetacion", 0))}
 
 
 # Ruta canónica de las estadísticas pre-computadas (mean/std por canal).
@@ -181,8 +210,17 @@ class IgnitionDataset(Dataset):
     def __init__(self, datacube, time_indices, temporal_context=3, mode="convlstm",
                  feature_vars=None, patch_size=64, samples_per_epoch=1000,
                  balance_ratio=2.0, spatial_mask=None, max_fires_per_day=10,
-                 apply_physics_filter=True, fire_var=DEFAULT_FIRE_VAR):
+                 apply_physics_filter=True, fire_var=DEFAULT_FIRE_VAR, clc=CLC_ACTUAL,
+                 retardo_vegetacion=RETARDO_VEGETACION):
         self.datacube = datacube
+        # Que inventario CORINE alimenta los canales CLC_2018_* (ver
+        # src.features.CLC_ACTUAL): con "por_anyo", el anterior a los fuegos del
+        # anyo de la muestra. El CLC_2018 fijo delataba los fuegos de train (A3).
+        variable_clc("", 2020, clc)   # valida el valor
+        self.clc = clc
+        # NDVI y LAI se leen con retardo: el cubo les asigna compuestos con
+        # imagenes posteriores (src.features.RETARDO_VEGETACION).
+        self.retardo_vegetacion = int(retardo_vegetacion)
         # Variable de PRESENCIA de fuego. El fuego nuevo se deriva de ella
         # restando el dia anterior (ver mas abajo), no se lee de otra variable:
         # una sola implementacion de la definicion de arranque. [R46]
@@ -238,6 +276,12 @@ class IgnitionDataset(Dataset):
     def _validate_feature_vars(self):
         missing = [v for v in self.feature_vars
                    if v not in self.datacube.data_vars and v not in VIRTUAL_TIME_VARS]
+        # Y los inventarios CLC que tocan a los anyos de las muestras: sin esto,
+        # un cubo sin CLC_2006 fallaria a mitad de la generacion.
+        anyos = {int(self._anyos[t]) for t in self.valid_time_indices}
+        missing += sorted({variable_clc(v, a, self.clc) for v in self.feature_vars
+                           for a in anyos} - set(self.datacube.data_vars)
+                          - set(VIRTUAL_TIME_VARS) - set(missing))
         if missing:
             raise ValueError(f"Variables faltantes: {missing}")
 
@@ -246,6 +290,7 @@ class IgnitionDataset(Dataset):
         times = pd.to_datetime(self.datacube.time.values)
         doy = times.dayofyear.values.astype(np.float32)
         two_pi = 2.0 * np.pi
+        self._anyos = times.year.values
         self._virtual_cache = {
             'is_weekend': (times.dayofweek.values >= 5).astype(np.float32),
             'day_of_year_sin': np.sin(two_pi * doy / 365.25).astype(np.float32),
@@ -578,22 +623,22 @@ class IgnitionDataset(Dataset):
                     padding = np.repeat(first_frame, pad_time_left, axis=0)
                     arr = np.concatenate([padding, arr], axis=0)
             elif "time" in self.datacube[var].dims:
-                # Slice temporal y espacial: (T, H_patch, W_patch)
+                # Los T dias que terminan en t0, menos el retardo de la
+                # variable (NDVI y LAI). Antes del principio del cubo se repite
+                # el primer dia, como hacia el padding temporal.
+                r = retardo_dias(var, self.retardo_vegetacion)
+                dias = np.clip(np.arange(t0 - self.temporal_context + 1, t0 + 1) - r, 0, None)
                 arr = self.datacube[var].isel(
-                    time=slice(t_start, t_end),
+                    time=slice(int(dias[0]), int(dias[-1]) + 1),
                     y=slice(y_start, y_end),
                     x=slice(x_start, x_end)
-                ).values.astype(np.float32)
+                ).values.astype(np.float32)[dias - dias[0]]
                 arr = completar(arr)
-
-                # Padding temporal
-                if pad_time_left > 0:
-                    first_frame = arr[0:1]
-                    padding = np.repeat(first_frame, pad_time_left, axis=0)
-                    arr = np.concatenate([padding, arr], axis=0)
             else:
-                # Estático: (H_patch, W_patch)
-                arr_static = self.datacube[var].isel(
+                # Estático: (H_patch, W_patch). Los CLC salen del inventario
+                # del anyo de t0 (A3); el canal conserva su nombre.
+                fuente = variable_clc(var, int(self._anyos[t0]), self.clc)
+                arr_static = self.datacube[fuente].isel(
                     y=slice(y_start, y_end),
                     x=slice(x_start, x_end)
                 ).values.astype(np.float32)
