@@ -1,0 +1,227 @@
+{
+  "fwi_solo": {
+    "n": 10254,
+    "positivos": 3418,
+    "umbral": 0.44921875,
+    "auprc": 0.3683455722726142,
+    "auroc": 0.5331928153057455,
+    "precision": 0.33438641524336066,
+    "recall": 0.9909303686366296,
+    "f1": 0.5000369085406364,
+    "tpr": 0.9909303686366296,
+    "fpr": 0.9862492685781159,
+    "tp": 3387,
+    "fp": 6742,
+    "fn": 31,
+    "tn": 94,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "parches": {
+      "val": {
+        "intentados": 16728,
+        "ilegibles": 0,
+        "usados": 16728
+      },
+      "test": {
+        "intentados": 10254,
+        "ilegibles": 0,
+        "usados": 10254
+      }
+    },
+    "nota": "PHYSICS_RULES ya exige FWI >= 1.0 a positivos y negativos, asi que el margen de esta linea base dentro del conjunto filtrado es estrecho por construccion."
+  },
+  "logistica_pixel_central": {
+    "n": 10254,
+    "positivos": 3418,
+    "umbral": 0.3887660388497091,
+    "auprc": 0.5638880621633098,
+    "auroc": 0.7244184233060714,
+    "precision": 0.4286343612334802,
+    "recall": 0.8540081919251024,
+    "f1": 0.5707860774344936,
+    "tpr": 0.8540081919251024,
+    "fpr": 0.5691925102399064,
+    "tp": 2919,
+    "fp": 3891,
+    "fn": 499,
+    "tn": 2945,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "vista": "central",
+    "n_variables": 37,
+    "n_train": 74787,
+    "parches": {
+      "train": {
+        "intentados": 74787,
+        "ilegibles": 0,
+        "usados": 74787
+      },
+      "val": {
+        "intentados": 16728,
+        "ilegibles": 0,
+        "usados": 16728
+      },
+      "test": {
+        "intentados": 10254,
+        "ilegibles": 0,
+        "usados": 10254
+      }
+    },
+    "normalizada": true,
+    "convergida": true,
+    "n_iter": 61
+  },
+  "random_forest_central": {
+    "n": 10254,
+    "positivos": 3418,
+    "umbral": 0.2275,
+    "auprc": 0.692379208971952,
+    "auroc": 0.795940035046621,
+    "precision": 0.5456493784826404,
+    "recall": 0.7448800468110006,
+    "f1": 0.6298861949529936,
+    "tpr": 0.7448800468110006,
+    "fpr": 0.310122878876536,
+    "tp": 2546,
+    "fp": 2120,
+    "fn": 872,
+    "tn": 4716,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "vista": "central",
+    "n_variables": 37,
+    "n_train": 74787,
+    "parches": {
+      "train": {
+        "intentados": 74787,
+        "ilegibles": 0,
+        "usados": 74787
+      },
+      "val": {
+        "intentados": 16728,
+        "ilegibles": 0,
+        "usados": 16728
+      },
+      "test": {
+        "intentados": 10254,
+        "ilegibles": 0,
+        "usados": 10254
+      }
+    },
+    "modelo_guardado": "models/negv3/baselines_ignicion_v3/random_forest_central.joblib"
+  },
+  "xgboost_central": {
+    "n": 10254,
+    "positivos": 3418,
+    "umbral": 0.2875199019908905,
+    "auprc": 0.6896055909025797,
+    "auroc": 0.7950382975751202,
+    "precision": 0.5327817993795243,
+    "recall": 0.7536571094207138,
+    "f1": 0.6242578456318915,
+    "tpr": 0.7536571094207138,
+    "fpr": 0.3304564072557051,
+    "tp": 2576,
+    "fp": 2259,
+    "fn": 842,
+    "tn": 4577,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "vista": "central",
+    "n_variables": 37,
+    "n_train": 74787,
+    "parches": {
+      "train": {
+        "intentados": 74787,
+        "ilegibles": 0,
+        "usados": 74787
+      },
+      "val": {
+        "intentados": 16728,
+        "ilegibles": 0,
+        "usados": 16728
+      },
+      "test": {
+        "intentados": 10254,
+        "ilegibles": 0,
+        "usados": 10254
+      }
+    },
+    "scale_pos_weight": 2.0,
+    "modelo_guardado": "models/negv3/baselines_ignicion_v3/xgboost_central.ubj"
+  },
+  "xgboost_temporal": {
+    "n": 10254,
+    "positivos": 3418,
+    "umbral": 0.28798621892929077,
+    "auprc": 0.6946734852735342,
+    "auroc": 0.7973902319356342,
+    "precision": 0.5489724529951902,
+    "recall": 0.7346401404330017,
+    "f1": 0.6283783783783784,
+    "tpr": 0.7346401404330017,
+    "fpr": 0.30178466939730836,
+    "tp": 2511,
+    "fp": 2063,
+    "fn": 907,
+    "tn": 4773,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "vista": "temporal",
+    "n_variables": 111,
+    "n_train": 74787,
+    "parches": {
+      "train": {
+        "intentados": 74787,
+        "ilegibles": 0,
+        "usados": 74787
+      },
+      "val": {
+        "intentados": 16728,
+        "ilegibles": 0,
+        "usados": 16728
+      },
+      "test": {
+        "intentados": 10254,
+        "ilegibles": 0,
+        "usados": 10254
+      }
+    },
+    "scale_pos_weight": 2.0,
+    "modelo_guardado": "models/negv3/baselines_ignicion_v3/xgboost_temporal.ubj"
+  },
+  "xgboost_parche": {
+    "n": 10254,
+    "positivos": 3418,
+    "umbral": 0.3243284821510315,
+    "auprc": 0.7437150963168171,
+    "auroc": 0.827264664473799,
+    "precision": 0.6520176893311221,
+    "recall": 0.6901696898771211,
+    "f1": 0.6705514496873223,
+    "tpr": 0.6901696898771211,
+    "fpr": 0.18417203042715038,
+    "tp": 2359,
+    "fp": 1259,
+    "fn": 1059,
+    "tn": 5577,
+    "prevalencia_del_conjunto": 0.3333333333333333,
+    "vista": "parche",
+    "n_variables": 444,
+    "n_train": 74787,
+    "parches": {
+      "train": {
+        "intentados": 74787,
+        "ilegibles": 0,
+        "usados": 74787
+      },
+      "val": {
+        "intentados": 16728,
+        "ilegibles": 0,
+        "usados": 16728
+      },
+      "test": {
+        "intentados": 10254,
+        "ilegibles": 0,
+        "usados": 10254
+      }
+    },
+    "scale_pos_weight": 2.0,
+    "modelo_guardado": "models/negv3/baselines_ignicion_v3/xgboost_parche.ubj"
+  }
+}

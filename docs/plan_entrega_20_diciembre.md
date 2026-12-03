@@ -265,3 +265,12 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - Puerta: los ficheros coinciden con los índices consumidos (`RECUENTOS OK`).
   - Respecto a FULL: −21 % en train y test y −31 % en val. Casi todo son los positivos junto a un fuego activo (2022, en val, es el año con más).
   - La cadena arrancó sola con las líneas base.
+- 03-12 (19:22): **puerta de repetición superada.** En test, el 9,0 % de los negativos cae en un píxel ya visto en train (antes 99,98 %); en val, el 8,9 % (antes 92 %). Es lo esperable por azar: los 49.858 negativos de train caen en 47.521 píxeles distintos (antes, 5.507).
+  - **Líneas base v3** (test, prevalencia 1/3, train completo de 74.787; 0 parches ilegibles). Entre paréntesis, el valor sobre FULL con negativos fijos, fugas y positivos de propagación, cuyo train era de solo 20.000:
+    - XGBoost parche 0,744 (0,851)
+    - XGBoost temporal 0,695 (0,780)
+    - Random Forest 0,692 (0,778)
+    - XGBoost central 0,690 (0,802)
+    - logística 0,564 (0,619)
+    - FWI solo 0,368 (0,379)
+  - La ConvLSTM entrena desde las 19:22: hasta 30 épocas, paciencia 5 (decisión de Erick).
