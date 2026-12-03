@@ -260,3 +260,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - Del 20-01 al 10-02-2012 no hay historia (la etiqueta FIRMS empieza el 20-01) y esos días no son objetivo.
   - `scripts/exploracion/verificar_parches_v3.py` contrasta los primeros 60 parches de train con el cubo: 60 de 60 bien (fecha por t2m; NDVI y LAI de t0−20; CLC_2006 en 2012; presión > 500 hPa; positivos y negativos sin fuego activo a ≤ 2 celdas).
   - La comprobación detecta errores: con el NDVI del mismo día no casaría ninguno de los 60.
+- 03-12 (17:37): **parches v3 terminados** en 5,5 h, sin caídas del disco: train 74.787 / val 16.728 / test 10.254.
+  - Contrato en `estado.json`: relleno media, CLC por año, retardo de vegetación 20, radio de fuego activo 2.
+  - Puerta: los ficheros coinciden con los índices consumidos (`RECUENTOS OK`).
+  - Respecto a FULL: −21 % en train y test y −31 % en val. Casi todo son los positivos junto a un fuego activo (2022, en val, es el año con más).
+  - La cadena arrancó sola con las líneas base.
