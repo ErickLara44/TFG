@@ -5,8 +5,8 @@
 #
 #   1. lineas base con el train completo (y la cache tabular)       ~2 h
 #   2. puerta: los negativos de test ya no estan en pixeles vistos   segundos
-#   3. ConvLSTM, lote 16, aumento centrado                           7-10 h
-#   4. CNN, igual                                                    7-10 h
+#   3. ConvLSTM, lote 16, aumento centrado, hasta 30 epocas          hasta ~20 h
+#   4. CNN, igual                                                    hasta ~20 h
 #   5. series centrales y LSTM con semillas 42, 1 y 2, lote 16       ~5 h
 #
 # Cada paso se salta si su salida ya existe, asi que relanzar continua por donde
@@ -21,6 +21,10 @@ OUT="$D/patches_temporal_strict_FULL_v3"
 M="models/negv3"
 E="_negv3"
 LOG="logs/cadena_ignicion_v3.log"
+# Hasta 30 epocas con parada temprana si 5 seguidas no mejoran el AUPRC de val
+# (Erick, 03-12). Antes, 15 y paciencia 3.
+EPOCAS="${EPOCAS:-30}"
+PACIENCIA="${PACIENCIA:-5}"
 PY=.venv/bin/python
 mkdir -p "$M" logs
 
@@ -39,9 +43,17 @@ done
 
 # 1. Lineas base (y cache_baselines_ignicion_v3.npz)
 if [ ! -f outputs/baselines_ignicion_v3.json ]; then
-  paso "lineas base"
-  mkdir -p models/negv3
-  PASO=lineas_base bash scripts/exploracion/regenerar_ignicion_v3.sh
+  if pgrep -f "baselines_ignicion.py --data_dir" >/dev/null; then
+    # Relanzada con las lineas base ya en marcha (03-12): se esperan, no se repiten.
+    paso "lineas base ya en marcha: espero a que acaben"
+    while pgrep -f "baselines_ignicion.py --data_dir" >/dev/null; do sleep 60; done
+    [ -f outputs/baselines_ignicion_v3.json ] \
+      || { paso "las lineas base acabaron sin escribir su salida"; exit 1; }
+  else
+    paso "lineas base"
+    mkdir -p models/negv3
+    PASO=lineas_base bash scripts/exploracion/regenerar_ignicion_v3.sh
+  fi
 fi
 
 # 2. Puerta
@@ -55,7 +67,7 @@ red() {  # red <arquitectura>
   if [ ! -f "$ck" ]; then
     paso "entrenar $a"
     $PY -m src.train --arquitectura "$a" --patches "$OUT" --modelos-dir "$M" \
-        --epochs 15 --paciencia 3 --batch-size 16 --aumento-centrado \
+        --epochs "$EPOCAS" --paciencia "$PACIENCIA" --batch-size 16 --aumento-centrado \
         --etiqueta "$E" 2>&1 | tee -a "logs/train_${a}$E.log"
     [ "${PIPESTATUS[0]}" = 0 ] || { paso "fallo entrenando $a"; exit 1; }
   fi
@@ -85,7 +97,7 @@ for sem in 42 1 2; do
   if [ ! -f "$ck" ]; then
     paso "entrenar lstm semilla $sem"
     $PY -m src.train --arquitectura lstm --series "$SERIES" --modelos-dir "$M" \
-        --epochs 15 --paciencia 3 --batch-size 16 --semilla "$sem" \
+        --epochs "$EPOCAS" --paciencia "$PACIENCIA" --batch-size 16 --semilla "$sem" \
         --etiqueta "$et" 2>&1 | tee -a "logs/train_lstm$et.log"
     [ "${PIPESTATUS[0]}" = 0 ] || { paso "fallo entrenando lstm $sem"; exit 1; }
   fi
