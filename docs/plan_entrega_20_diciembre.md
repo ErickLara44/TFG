@@ -280,3 +280,11 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - La red supera a los árboles que ven solo el píxel central, pero queda 0,034 por debajo de XGBoost parche. Es una semilla: falta el intervalo por remuestreo pareado antes de decir quién gana.
   - El pico en la época 3 y la validación ruidosa (la pérdida salta en la 7) apuntan a que la red sobreajusta pronto.
   - iberfire-26 avisada con la ruta y el contrato. La cadena sigue con la CNN y las LSTM con semillas 42/1/2.
+- 04-12 (mediodía): **orden del disco, decidido por Erick:** primero propagación y después las semillas 1 y 2 de la ConvLSTM de ignición v3, que aprobó a través de iberfire-f2.
+  - `scripts/exploracion/cadena_propagacion_a3.sh` espera a «CADENA TERMINADA» de la cadena de ignición v3 y entonces:
+    1. regenera `spread_firms` en `patches/spread_firms_a3`;
+    2. comprueba en el manifiesto que lleva CLC por año y retardo 20, con ±5 % de las 2.001 muestras;
+    3. calcula las líneas base;
+    4. entrena ConvLSTM, CNN y LSTM con las semillas 42/1/2/3, con los argumentos del 15-11 y los checkpoints en `models/spread_a3/`;
+    5. entrena la ConvLSTM de ignición con las semillas 1 y 2.
+  - iberfire-f2 rehace `resultados.tex` y pedirá predicciones por muestra para el bootstrap, SHAP v3 y el muestreo del cuaderno de AAA. Todavía no está en la cola: espera al visto bueno de Erick a su diseño.
