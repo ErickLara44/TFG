@@ -274,3 +274,9 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     - logística 0,564 (0,619)
     - FWI solo 0,368 (0,379)
   - La ConvLSTM entrena desde las 19:22: hasta 30 épocas, paciencia 5 (decisión de Erick).
+- 04-12 (05:45): **ConvLSTM v3 terminada** (`models/negv3/ignition_convlstm_v2_negv3.pth`, semilla 42). Paró en la época 8 por paciencia 5; la mejor fue la 3 (73 min por época).
+  - Validación: AUPRC 0,724, AUROC 0,818. Test 2023-24: AUPRC 0,710, AUROC 0,800 (umbral 0,4446, F1 0,620).
+  - En el mismo test: XGBoost parche 0,744 / 0,827; Random Forest central 0,692 / 0,796; XGBoost temporal 0,695 / 0,797.
+  - La red supera a los árboles que ven solo el píxel central, pero queda 0,034 por debajo de XGBoost parche. Es una semilla: falta el intervalo por remuestreo pareado antes de decir quién gana.
+  - El pico en la época 3 y la validación ruidosa (la pérdida salta en la 7) apuntan a que la red sobreajusta pronto.
+  - iberfire-26 avisada con la ruta y el contrato. La cadena sigue con la CNN y las LSTM con semillas 42/1/2.
