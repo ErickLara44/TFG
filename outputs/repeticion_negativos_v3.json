@@ -1,0 +1,25 @@
+{
+  "n_estaticos": 14,
+  "train": {
+    "negativos": 49858,
+    "pixeles_negativos_distintos": 47521,
+    "positivos": 24929
+  },
+  "val": {
+    "negativos": 11152,
+    "pixeles_negativos_distintos": 11027,
+    "positivos": 5576,
+    "fraccion_negativos_en_pixel_visto_en_train": 0.08904232424677187
+  },
+  "test": {
+    "negativos": 6836,
+    "pixeles_negativos_distintos": 6794,
+    "positivos": 3418,
+    "fraccion_negativos_en_pixel_visto_en_train": 0.08996489174956114
+  },
+  "antes_5507_pixeles": {
+    "test_en_pixel_visto": 0.9998,
+    "val_en_pixel_visto": 0.92,
+    "pixeles_negativos_train": 5507
+  }
+}

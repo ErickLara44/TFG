@@ -257,3 +257,28 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - `IgnitionDataset.RADIO_FUEGO_ACTIVO = 2` los excluye de los positivos y de los negativos. Contrato `"radio_fuego_activo"`; sin la clave, 0.
   - Los recuentos de v3 ya no son 94.365 / 24.309 / 13.059. La puerta de `regenerar_ignicion_v3.sh` exige ahora que los ficheros de cada split sean exactamente los índices consumidos de `estado.json` y que el contrato sea el de hoy. Escribe `RECUENTOS OK`, que es lo que espera la cadena.
 - 03-12: la API de la web ya sigue el contrato nuevo (`55cf767` en `feat/interfaz-prueba`; iberfire-26). No se trae con cherry-pick porque su `data_fetcher.py` está reestructurado: la API coherente llega al fusionar esa rama entera (decide Erick). Hasta entonces, en esta rama falla `test_static_channels_are_identical` (NDVI/LAI).
+- 03-12 (tarde): **regeneración v3 relanzada, ya con todo lo anterior** (`133e31a`, `6c8dd21`).
+  - Primer intento parado antes de escribir nada: el trozo mensual de `precompute_data.py` traía 5 días de margen, y con el retardo de 20 la vegetación de los primeros días de cada mes habría salido de hace 5 días sin avisar. Ahora el margen suma el retardo, y un mes sin margen para la generación.
+  - Del 20-01 al 10-02-2012 no hay historia (la etiqueta FIRMS empieza el 20-01) y esos días no son objetivo.
+  - `scripts/exploracion/verificar_parches_v3.py` contrasta los primeros 60 parches de train con el cubo: 60 de 60 bien (fecha por t2m; NDVI y LAI de t0−20; CLC_2006 en 2012; presión > 500 hPa; positivos y negativos sin fuego activo a ≤ 2 celdas).
+  - La comprobación detecta errores: con el NDVI del mismo día no casaría ninguno de los 60.
+- 03-12 (17:37): **parches v3 terminados** en 5,5 h, sin caídas del disco: train 74.787 / val 16.728 / test 10.254.
+  - Contrato en `estado.json`: relleno media, CLC por año, retardo de vegetación 20, radio de fuego activo 2.
+  - Puerta: los ficheros coinciden con los índices consumidos (`RECUENTOS OK`).
+  - Respecto a FULL: −21 % en train y test y −31 % en val. Casi todo son los positivos junto a un fuego activo (2022, en val, es el año con más).
+  - La cadena arrancó sola con las líneas base.
+- 03-12 (19:22): **puerta de repetición superada.** En test, el 9,0 % de los negativos cae en un píxel ya visto en train (antes 99,98 %); en val, el 8,9 % (antes 92 %). Es lo esperable por azar: los 49.858 negativos de train caen en 47.521 píxeles distintos (antes, 5.507).
+  - **Líneas base v3** (test, prevalencia 1/3, train completo de 74.787; 0 parches ilegibles). Entre paréntesis, el valor sobre FULL con negativos fijos, fugas y positivos de propagación, cuyo train era de solo 20.000:
+    - XGBoost parche 0,744 (0,851)
+    - XGBoost temporal 0,695 (0,780)
+    - Random Forest 0,692 (0,778)
+    - XGBoost central 0,690 (0,802)
+    - logística 0,564 (0,619)
+    - FWI solo 0,368 (0,379)
+  - La ConvLSTM entrena desde las 19:22: hasta 30 épocas, paciencia 5 (decisión de Erick).
+- 04-12 (05:45): **ConvLSTM v3 terminada** (`models/negv3/ignition_convlstm_v2_negv3.pth`, semilla 42). Paró en la época 8 por paciencia 5; la mejor fue la 3 (73 min por época).
+  - Validación: AUPRC 0,724, AUROC 0,818. Test 2023-24: AUPRC 0,710, AUROC 0,800 (umbral 0,4446, F1 0,620).
+  - En el mismo test: XGBoost parche 0,744 / 0,827; Random Forest central 0,692 / 0,796; XGBoost temporal 0,695 / 0,797.
+  - La red supera a los árboles que ven solo el píxel central, pero queda 0,034 por debajo de XGBoost parche. Es una semilla: falta el intervalo por remuestreo pareado antes de decir quién gana.
+  - El pico en la época 3 y la validación ruidosa (la pérdida salta en la 7) apuntan a que la red sobreajusta pronto.
+  - iberfire-26 avisada con la ruta y el contrato. La cadena sigue con la CNN y las LSTM con semillas 42/1/2.
