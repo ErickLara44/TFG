@@ -288,3 +288,10 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     4. entrena ConvLSTM, CNN y LSTM con las semillas 42/1/2/3, con los argumentos del 15-11 y los checkpoints en `models/spread_a3/`;
     5. entrena la ConvLSTM de ignición con las semillas 1 y 2.
   - iberfire-f2 rehace `resultados.tex` y pedirá predicciones por muestra para el bootstrap, SHAP v3 y el muestreo del cuaderno de AAA. Todavía no está en la cola: espera al visto bueno de Erick a su diseño.
+- 05-12 (10:46): **CNN v3 terminada** (`models/negv3/ignition_cnn_v2_negv3.pth`, semilla 42). Paró en la época 9 por paciencia 5; la mejor fue la 4.
+  - Validación: AUPRC 0,728, AUROC 0,818. Test 2023-24: AUPRC 0,710, AUROC 0,802 (umbral 0,512, F1 0,601).
+  - Empata con la ConvLSTM (0,710 / 0,800) y queda igual de lejos de XGBoost parche (0,744 / 0,827). Una semilla cada una.
+  - Debía acabar hacia las 17:00 del 04-12. El Mac, a batería, se durmió al cerrar la tapa de las 16:55 del 04-12 a las 10:17 del 05-12 (`pmset -g log`, «Clamshell Sleep»), y otra vez desde las 12:16 del 05-12, con la LSTM s42 a medias: ~26 h perdidas.
+- 05-12 (21:00): **Erick paró la cadena y expulsó el disco.** Quedan hechas las series de la LSTM (`models/negv3/series_ignicion_v3*.npz`); la LSTM semilla 42 iba por la época 9 (mejor val 0,634 en la 5) y no tiene checkpoint final.
+  - La cola de propagación A3 también se paró, sin haber empezado (seguía esperando).
+  - Al volver el disco se relanzan las dos colas tal cual: la cadena se salta lo hecho y rehace la LSTM s42 desde cero (~1 min por época).
