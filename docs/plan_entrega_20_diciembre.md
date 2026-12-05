@@ -295,3 +295,8 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
 - 05-12 (21:00): **Erick paró la cadena y expulsó el disco.** Quedan hechas las series de la LSTM (`models/negv3/series_ignicion_v3*.npz`); la LSTM semilla 42 iba por la época 9 (mejor val 0,634 en la 5) y no tiene checkpoint final.
   - La cola de propagación A3 también se paró, sin haber empezado (seguía esperando).
   - Al volver el disco se relanzan las dos colas tal cual: la cadena se salta lo hecho y rehace la LSTM s42 desde cero (~1 min por época).
+- 05-12 (23:57): **cadena de ignición v3 terminada.** Relanzada a las 22:24; la LSTM s42 repite la misma curva que la corrida cortada (mejor val 0,634 en la época 5).
+  - LSTM, test 2023-24, AUPRC / AUROC: s42 0,694 / 0,790; s1 0,685 / 0,788; s2 0,691 / 0,789. Media 0,690 ± 0,005. En validación, 0,634 de media.
+  - Empata con XGBoost temporal (0,695), que ve la misma serie de 3 días del píxel central. Queda 0,016 por debajo de la CNN y la ConvLSTM (una semilla cada una, sin dispersión medida).
+  - En validación la distancia a la CNN es 0,09; en test, 0,016. El peso del entorno depende de los años: no afirmar más que eso sin el remuestreo.
+- 06-12 (00:12): **propagación A3 en marcha.** `spread_firms_a3` regenerado: 2.001 muestras (1.216 / 458 / 327), CLC por año y retardo 20; puerta A3 superada. Líneas base hechas; entrenando la ConvLSTM s42.
