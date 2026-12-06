@@ -1,0 +1,24 @@
+{
+  "checkpoint": "models/spread_a3/spread_firms_a3_cnn_s2.pth",
+  "sha256": "8e2121b7380edfbbd1b7dd64a8d0c17d7b9dffa60356734df0141ed7408d3031",
+  "split": "test",
+  "umbral_leido_del_checkpoint": 0.40114516019821167,
+  "tta": false,
+  "celdas_evaluables": 309304,
+  "positivas": 1527,
+  "prevalencia": 0.00493689056720896,
+  "auprc": 0.005603443530719861,
+  "precision": 0.005603443530719861,
+  "recall": 1.0,
+  "f1": 0.011144439822214436,
+  "iou": 0.005603443530719861,
+  "tp": 1527,
+  "fp": 270984,
+  "fn": 0,
+  "tn": 36793,
+  "lineas_base": {
+    "quemar_lo_detectado": 0.00493689056720896,
+    "dilatacion_calibrada": 0.1067317725326635,
+    "logistica_por_pixel": 0.17780581016767857
+  }
+}

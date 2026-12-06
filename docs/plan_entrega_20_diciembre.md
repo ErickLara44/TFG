@@ -300,3 +300,10 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - Empata con XGBoost temporal (0,695), que ve la misma serie de 3 días del píxel central. Queda 0,016 por debajo de la CNN y la ConvLSTM (una semilla cada una, sin dispersión medida).
   - En validación la distancia a la CNN es 0,09; en test, 0,016. El peso del entorno depende de los años: no afirmar más que eso sin el remuestreo.
 - 06-12 (00:12): **propagación A3 en marcha.** `spread_firms_a3` regenerado: 2.001 muestras (1.216 / 458 / 327), CLC por año y retardo 20; puerta A3 superada. Líneas base hechas; entrenando la ConvLSTM s42.
+- 06-12 (01:00): **propagación A3 terminada** (checkpoints en `models/spread_a3/`, resultados en `outputs/resultados_spread_firms_a3_*.json`). AUPRC de test, media ± σ de las semillas 42/1/2/3, entre paréntesis la cifra del 15-11 con las fugas:
+  - ConvLSTM 0,277 ± 0,036 (0,289); IoU 0,210.
+  - CNN 0,213 ± 0,144 (0,218). La s2 vuelve a no aprender (0,006), igual que el 15-11: con esa semilla la CNN no arranca. Las tres que convergen: 0,282 ± 0,051 (0,289).
+  - LSTM por píxel 0,197 ± 0,004 (0,183).
+  - XGBoost vista rica 0,193 (0,195); Random Forest 0,181 (0,176); logística 0,178 (0,177); XGBoost 10 rasgos 0,154 (0,157); dilatación 0,107 (0,107).
+  - Las fugas de NDVI/LAI y CLC apenas movían propagación (≤ 0,014). La lectura no cambia: con contexto espacial, ~0,28 frente a ~0,19 del mejor tabular.
+  - La cola sigue con la ConvLSTM de ignición s1 desde las 01:00 y después la s2 (~10 h cada una).
