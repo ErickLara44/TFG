@@ -307,3 +307,16 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - XGBoost vista rica 0,193 (0,195); Random Forest 0,181 (0,176); logística 0,178 (0,177); XGBoost 10 rasgos 0,154 (0,157); dilatación 0,107 (0,107).
   - Las fugas de NDVI/LAI y CLC apenas movían propagación (≤ 0,014). La lectura no cambia: con contexto espacial, ~0,28 frente a ~0,19 del mejor tabular.
   - La cola sigue con la ConvLSTM de ignición s1 desde las 01:00 y después la s2 (~10 h cada una).
+- 06-12 (01:30): **Erick pide buscar cómo pasar de 0,75 en ignición, y mejorar propagación.** Condición que puse: todo se elige en validación y el test se mira una vez; se reporta lo elegido aunque otra variante saque más en test.
+  - **Propagación, promedio de semillas** (`scripts/exploracion/ensamble_semillas_spread.py`, `outputs/ensamble_semillas_spread_a3.json`). Entra una semilla si su AUPRC de validación pasa de 0,05 (fuera solo la CNN s2). Cada modelo reproduce su AUPRC publicado.
+
+    | Candidato | AUPRC val | AUPRC test | IoU test |
+    |---|---|---|---|
+    | ConvLSTM, 4 semillas | 0,264 | 0,346 | 0,220 |
+    | **CNN, 3 semillas (elegido)** | **0,290** | **0,319** | 0,239 |
+    | ConvLSTM + CNN, 7 | 0,283 | 0,356 | 0,232 |
+    | ConvLSTM + CNN + LSTM, 11 | 0,289 | 0,340 | 0,241 |
+
+    Promediar semillas sube de ~0,28 por modelo a 0,32–0,36; el elegido da 1,8 veces la logística (0,178). Con 458 incendios de validación los cuatro candidatos están a menos de 0,03 entre sí en val: la validación no los separa bien.
+  - **Ignición, XGBoost parche ajustado en validación** (`scripts/exploracion/xgb_ajuste_val_ignicion.py`, en marcha con `nice` en CPU, no frena a la ConvLSTM). La configuración publicada da 0,696 en validación (y reproduce 0,744 en test); las primeras de la rejilla, ~0,714. Dato que cuenta: en validación las redes (ConvLSTM 0,724, CNN 0,728) superan a XGBoost y en test es al revés, así que son complementarias.
+  - **Ignición, XGBoost + redes** (`scripts/exploracion/cola_ensamble_ignicion.sh`): espera a «COLA A3 TERMINADA», saca la probabilidad por parche de todas las redes (`predicciones_ignicion_v3.py`) y elige en validación entre xgb, convlstm, xgb+convlstm, xgb+convlstm+cnn y xgb+convlstm+cnn+lstm (`ensamble_ignicion_v3.py`). Esas predicciones sirven también para el remuestreo pareado.

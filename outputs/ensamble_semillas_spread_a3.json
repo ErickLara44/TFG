@@ -1,0 +1,144 @@
+{
+  "regla": "Regla fijada ANTES de correr:\n  - Una semilla entra si su AUPRC de validacion (el del checkpoint) pasa de 0,05.\n    Deja fuera a la CNN s2, que se quedo en 0,011 (al nivel del azar), y a nadie mas.\n  - Candidatos: ConvLSTM (4 semillas), CNN (las que entran), ConvLSTM + CNN, y\n    ConvLSTM + CNN + LSTM. Promedio simple de probabilidades.\n  - Se elige el de mayor AUPRC agrupado de validacion. Umbral: F1 maximo en\n    validacion, aplicado en test.\n  - Se dan las cifras de test de todos los candidatos, marcando el elegido.",
+  "comprobacion": {
+    "convlstm_s42": {
+      "auprc_test": 0.3016753269719421,
+      "publicado": 0.3016753269719421,
+      "dif": 0.0
+    },
+    "convlstm_s1": {
+      "auprc_test": 0.22830965403963657,
+      "publicado": 0.22830965403963657,
+      "dif": 0.0
+    },
+    "convlstm_s2": {
+      "auprc_test": 0.3059025851490985,
+      "publicado": 0.3059025851490985,
+      "dif": 0.0
+    },
+    "convlstm_s3": {
+      "auprc_test": 0.2710449687300353,
+      "publicado": 0.2710449687300353,
+      "dif": 0.0
+    },
+    "cnn_s42": {
+      "auprc_test": 0.3062967092545779,
+      "publicado": 0.3062967092545779,
+      "dif": 0.0
+    },
+    "cnn_s1": {
+      "auprc_test": 0.2240079812822318,
+      "publicado": 0.2240079812822318,
+      "dif": 0.0
+    },
+    "cnn_s2": {
+      "auprc_test": 0.005603443530719861,
+      "publicado": 0.005603443530719861,
+      "dif": 0.0
+    },
+    "cnn_s3": {
+      "auprc_test": 0.3164831380721347,
+      "publicado": 0.3164831380721347,
+      "dif": 0.0
+    },
+    "lstm_s42": {
+      "auprc_test": 0.19264857365337512,
+      "publicado": 0.19264857365337512,
+      "dif": 0.0
+    },
+    "lstm_s1": {
+      "auprc_test": 0.19765369526182838,
+      "publicado": 0.19765369526182838,
+      "dif": 0.0
+    },
+    "lstm_s2": {
+      "auprc_test": 0.19510623955405149,
+      "publicado": 0.19510623955405149,
+      "dif": 0.0
+    },
+    "lstm_s3": {
+      "auprc_test": 0.20295846975738097,
+      "publicado": 0.20295846975738097,
+      "dif": 0.0
+    }
+  },
+  "excluidos": [
+    "cnn_s2"
+  ],
+  "candidatos": {
+    "convlstm": {
+      "miembros": [
+        "convlstm_s42",
+        "convlstm_s1",
+        "convlstm_s2",
+        "convlstm_s3"
+      ],
+      "auprc_val": 0.2644206497839035,
+      "test": {
+        "auprc": 0.34623794814056336,
+        "umbral": 0.7237899899482727,
+        "iou": 0.2204022392701638,
+        "precision": 0.24386327139252123,
+        "recall": 0.696136214800262
+      }
+    },
+    "cnn": {
+      "miembros": [
+        "cnn_s42",
+        "cnn_s1",
+        "cnn_s3"
+      ],
+      "auprc_val": 0.28965303055845293,
+      "test": {
+        "auprc": 0.3194142484447191,
+        "umbral": 0.949702262878418,
+        "iou": 0.2394151690526957,
+        "precision": 0.3092053501180173,
+        "recall": 0.5147347740667977
+      }
+    },
+    "convlstm+cnn": {
+      "miembros": [
+        "convlstm_s42",
+        "convlstm_s1",
+        "convlstm_s2",
+        "convlstm_s3",
+        "cnn_s42",
+        "cnn_s1",
+        "cnn_s3"
+      ],
+      "auprc_val": 0.28309927571303367,
+      "test": {
+        "auprc": 0.3555812102185122,
+        "umbral": 0.7626274228096008,
+        "iou": 0.2318331503841932,
+        "precision": 0.25857002938295787,
+        "recall": 0.6915520628683693
+      }
+    },
+    "convlstm+cnn+lstm": {
+      "miembros": [
+        "convlstm_s42",
+        "convlstm_s1",
+        "convlstm_s2",
+        "convlstm_s3",
+        "cnn_s42",
+        "cnn_s1",
+        "cnn_s3",
+        "lstm_s42",
+        "lstm_s1",
+        "lstm_s2",
+        "lstm_s3"
+      ],
+      "auprc_val": 0.2892244858017301,
+      "test": {
+        "auprc": 0.3399292045455328,
+        "umbral": 0.7858219742774963,
+        "iou": 0.24072810011376564,
+        "precision": 0.2694854814060112,
+        "recall": 0.6928618205631958
+      }
+    }
+  },
+  "elegido_por_val": "cnn"
+}
