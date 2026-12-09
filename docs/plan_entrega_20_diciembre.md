@@ -320,3 +320,23 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     Promediar semillas sube de ~0,28 por modelo a 0,32–0,36; el elegido da 1,8 veces la logística (0,178). Con 458 incendios de validación los cuatro candidatos están a menos de 0,03 entre sí en val: la validación no los separa bien.
   - **Ignición, XGBoost parche ajustado en validación** (`scripts/exploracion/xgb_ajuste_val_ignicion.py`, en marcha con `nice` en CPU, no frena a la ConvLSTM). La configuración publicada da 0,696 en validación (y reproduce 0,744 en test). **Resultado (02:24):** la elegida es profundidad 4, lr 0,1, min_child_weight 10, colsample 0,8 (382 árboles), con 0,719 en validación. En test da **0,7445 / AUROC 0,830, frente a 0,7437 de la publicada: no mejora.** Con otras cuatro semillas la misma configuración baja a 0,707–0,709 en validación, así que parte de su ventaja era suerte de la selección. El promedio de 5 no superó a la semilla 42 en validación y la regla se quedó con ella. Conclusión: XGBoost ya estaba en su techo con estas 444 variables. Dato que cuenta: en validación las redes (ConvLSTM 0,724, CNN 0,728) superan a XGBoost y en test es al revés, así que son complementarias.
   - **Ignición, XGBoost + redes** (`scripts/exploracion/cola_ensamble_ignicion.sh`): espera a «COLA A3 TERMINADA», saca la probabilidad por parche de todas las redes (`predicciones_ignicion_v3.py`) y elige en validación entre xgb, convlstm, xgb+convlstm, xgb+convlstm+cnn y xgb+convlstm+cnn+lstm (`ensamble_ignicion_v3.py`). Esas predicciones sirven también para el remuestreo pareado.
+- **06-12 15:00, la cola A3 se paró.** El disco externo se desconectó hacia las 14:00 y no volvió en una hora (`train/patch_66778.pt`, «no ha vuelto en 3600 s»). En ese momento la ConvLSTM de ignición s1 iba por la época 3 (mejor val 0,710 en la época 2). Por eso tampoco corrió la combinación. Nadie lo vio hasta el 09-12 a las 23:10. El parcial no guarda el estado del optimizador, así que la s1 vuelve a empezar desde cero; con la semilla fija sale lo mismo.
+- **09-12 23:14, nueva cola** (`scripts/exploracion/cola_semillas_convlstm_y_ensamble.sh`). Si el disco se cae, espera a que vuelva y repite el paso (hasta 4 intentos); para solo ante un fallo con el disco presente. Hace la combinación provisional, luego la ConvLSTM s1 y s2 y luego la combinación final con las tres semillas.
+- **09-12 23:35, combinación XGBoost + redes, provisional con la ConvLSTM solo s42** (`outputs/ensamble_ignicion_v3_provisional_s42.json`). Cada red reproduce su AUPRC publicado en val y test.
+
+    | Candidato | AUPRC val | AUPRC test | AUROC test |
+    |---|---|---|---|
+    | xgb (ajustado) | 0,719 | 0,7445 | 0,830 |
+    | convlstm | 0,724 | 0,7096 | 0,800 |
+    | xgb + convlstm | 0,740 | 0,7428 | 0,828 |
+    | **xgb + convlstm + cnn (elegido)** | **0,745** | **0,7394** | 0,825 |
+    | xgb + convlstm + cnn + lstm | 0,733 | 0,7403 | 0,825 |
+
+    **No pasa de 0,75.** Combinar sube la validación unas 0,025, pero en test ningún candidato supera a XGBoost solo. Corrige lo que dije a las 02:24: en validación parecen complementarias, en test no. Lo que de verdad hay es un cambio entre periodos:
+
+    | | val (2021–22) | test (2023–24) |
+    |---|---|---|
+    | XGBoost | 0,719 | 0,745 (sube) |
+    | Redes | 0,72–0,73 | 0,71 (bajan) |
+
+    Las redes generalizan peor a 2023–24. Para la memoria, la cifra elegida en validación es la del ensamble (0,739 provisional); XGBoost solo, 0,744, es el mejor modelo individual. Cualquier ajuste más guiado por test sería sobreajustar al test. La cifra final llega con la combinación de las tres semillas.
