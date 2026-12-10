@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
     AttributionControl,
     CircleMarker,
     MapContainer,
+    Pane,
     Polygon,
     TileLayer,
     useMap,
@@ -113,19 +114,6 @@ export default function MapaContainer({
     const centro = punto ? centroCelda(punto.lat, punto.lon) : null;
     const [zoom, setZoom] = useState(6);
 
-    // El cuadrado llega después que la celda, y Leaflet apila los trazos por
-    // orden de llegada: sin esto quedaría encima de la celda consultada y de
-    // su marca. Los efectos de los hijos (que añaden el cuadrado) corren antes
-    // que este.
-    const trazoCelda = useRef<L.Polygon>(null);
-    const haloCelda = useRef<L.CircleMarker>(null);
-    const marcaCelda = useRef<L.CircleMarker>(null);
-    useEffect(() => {
-        if (!alrededor) return;
-        trazoCelda.current?.bringToFront();
-        haloCelda.current?.bringToFront();
-        marcaCelda.current?.bringToFront();
-    }, [alrededor]);
 
     // El mapa de base es un servicio ajeno. Si ninguna tesela ha cargado y
     // alguna ha fallado, se dice: sin el aviso queda un rectángulo gris que
@@ -234,8 +222,14 @@ export default function MapaContainer({
                     <IncendiosRegistrados incendios={incendios} onIncendio={onIncendio} />
                 )}
 
-                {/* El cuadrado, debajo de la celda consultada. */}
-                {alrededor && <CapaAlrededor alrededor={alrededor} onPunto={onPunto} />}
+                {/* El cuadrado va en su propio panel, por debajo del de las
+                    capas (overlayPane, z-index 400): Leaflet apila los trazos
+                    de un mismo panel por orden de llegada, y el cuadrado, que
+                    llega el último, tapaba la celda consultada, los incendios
+                    registrados y las anomalías. Así queda siempre debajo. */}
+                <Pane name="alrededor" style={{ zIndex: 390 }}>
+                    {alrededor && <CapaAlrededor alrededor={alrededor} onPunto={onPunto} />}
+                </Pane>
 
                 {/* `className` va como propiedad directa y no dentro de
                     `pathOptions`: react-leaflet aplica `pathOptions` con
@@ -243,7 +237,6 @@ export default function MapaContainer({
                     clase al crear el trazo. */}
                 {celda && (
                     <Polygon
-                        ref={trazoCelda}
                         positions={celda}
                         className="celda-trazo"
                         pathOptions={{ weight: 2, fill: false }}
@@ -253,7 +246,6 @@ export default function MapaContainer({
                     <>
                         {/* El halo va primero para que quede debajo. */}
                         <CircleMarker
-                            ref={haloCelda}
                             center={centro}
                             radius={RADIO_MARCA_PX}
                             className="marca-celda-halo"
@@ -261,7 +253,6 @@ export default function MapaContainer({
                             pathOptions={{ weight: 6, fill: false }}
                         />
                         <CircleMarker
-                            ref={marcaCelda}
                             center={centro}
                             radius={RADIO_MARCA_PX}
                             className="marca-celda"

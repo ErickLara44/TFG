@@ -286,18 +286,23 @@ describe("MapaContainer", () => {
             expect(onPunto).toHaveBeenCalledWith(lat, lon);
         });
 
-        it("la celda consultada queda encima del cuadrado", () => {
+        // Todas las capas vectoriales comparten el SVG del overlayPane y se
+        // apilan por orden de llegada: el cuadrado, que llega el último,
+        // tapaba la celda consultada, los incendios y las anomalías. Va en su
+        // propio panel, con z-index 390, por debajo del overlayPane (400 en
+        // leaflet.css, que jsdom no carga).
+        const panelDe = (trazo: Element | null) => trazo?.closest(".leaflet-pane") as HTMLElement | null;
+
+        it("el cuadrado va en su propio panel, por debajo del de las capas", () => {
             const { container } = montar(PUNTO, { alrededor: cuadrado() });
-            const trazos = Array.from(container.querySelectorAll("svg path"));
-            const celda = trazos.indexOf(container.querySelector("path.celda-trazo") as Element);
-            const ultimaDelCuadrado = Math.max(
-                ...Array.from(container.querySelectorAll("path.alrededor-celda")).map((t) => trazos.indexOf(t)),
-            );
-            expect(ultimaDelCuadrado).toBeGreaterThan(0);
-            expect(celda).toBeGreaterThan(ultimaDelCuadrado);
+            const panel = panelDe(container.querySelector("path.alrededor-celda"));
+            expect(panel?.classList.contains("leaflet-alrededor-pane")).toBe(true);
+            expect(panel?.style.zIndex).toBe("390");
+            expect(panelDe(container.querySelector("path.alrededor-borde"))).toBe(panel);
+            expect(container.querySelectorAll(".leaflet-alrededor-pane path.alrededor-celda")).toHaveLength(118);
         });
 
-        it("también cuando el cuadrado llega después que la celda, que es lo normal", () => {
+        it("la celda consultada y su marca quedan encima, también cuando el cuadrado llega después", () => {
             const { container, rerender } = montar(PUNTO, { calculandoAlrededor: true });
             rerender(
                 <MapaContainer
@@ -308,15 +313,38 @@ describe("MapaContainer", () => {
                     calculandoAlrededor={false}
                 />,
             );
-            const trazos = Array.from(container.querySelectorAll("svg path"));
-            const celda = trazos.indexOf(container.querySelector("path.celda-trazo") as Element);
-            const marca = trazos.indexOf(container.querySelector("path.marca-celda") as Element);
-            const ultimaDelCuadrado = Math.max(
-                ...Array.from(container.querySelectorAll("path.alrededor-celda")).map((t) => trazos.indexOf(t)),
-            );
-            expect(ultimaDelCuadrado).toBeGreaterThan(0);
-            expect(celda).toBeGreaterThan(ultimaDelCuadrado);
-            expect(marca).toBeGreaterThan(ultimaDelCuadrado);
+            expect(container.querySelectorAll("path.alrededor-celda")).toHaveLength(118);
+            for (const clase of ["celda-trazo", "marca-celda", "marca-celda-halo"]) {
+                const panel = panelDe(container.querySelector(`path.${clase}`));
+                expect(panel?.classList.contains("leaflet-overlay-pane")).toBe(true);
+            }
+        });
+
+        it("los incendios registrados quedan encima del cuadrado y se siguen pinchando", async () => {
+            vi.mocked(cargarIncendios).mockResolvedValue({
+                ok: true,
+                datos: {
+                    type: "FeatureCollection",
+                    features: [
+                        {
+                            type: "Feature",
+                            properties: {
+                                id: 1, inicio: "2023-08-01", area_ha: 120, fil: 456, col: 361,
+                                lat: 40.257, lon: -5.139,
+                            },
+                            geometry: {
+                                type: "Polygon",
+                                coordinates: [[[-5.15, 40.25], [-5.13, 40.25], [-5.13, 40.27], [-5.15, 40.25]]],
+                            },
+                        },
+                    ],
+                },
+            });
+            const { container } = montar(PUNTO, { alrededor: cuadrado() });
+            fireEvent.click(screen.getByRole("button", { name: "Incendios de 2023 y 2024" }));
+            await waitFor(() => expect(container.querySelector("path.incendio")).not.toBeNull());
+            const panel = panelDe(container.querySelector("path.incendio"));
+            expect(panel?.classList.contains("leaflet-overlay-pane")).toBe(true);
         });
 
         it("con el cuadrado hay leyenda, con los cortes de la respuesta", () => {
