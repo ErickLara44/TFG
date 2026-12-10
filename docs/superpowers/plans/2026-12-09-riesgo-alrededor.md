@@ -45,12 +45,12 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 
 ---
 
-### Tarea 0: Traer el spec a la rama
+### Task 0: Traer el spec a la rama
 
 - [ ] **Paso 1:** `git merge --no-edit feat/ingesta-2025-2026` en el worktree. Esperado: fusión sin conflictos (los 7 commits no tocan `src/api` ni `src/web`), y `docs/superpowers/specs/2026-12-03-riesgo-alrededor-design.md` existe.
 - [ ] **Paso 2:** `<raíz>/.venv/bin/python -m pytest -q tests/test_consulta.py tests/test_data_fetcher.py tests/test_parche_centrado_borde.py` y `cd src/web && npm test`. Esperado: todo pasa (anotar cualquier fallo previo antes de empezar).
 
-### Tarea 1: Ventana normalizada común y bloque del cuadrado
+### Task 1: Ventana normalizada común y bloque del cuadrado
 
 **Files:**
 - Modify: `src/api/data_fetcher.py` (`get_ignition_tensor`, ~líneas 778-910)
@@ -75,7 +75,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `pytest tests/test_alrededor_bloque.py tests/test_data_fetcher.py tests/test_parche_centrado_borde.py tests/test_procedencia.py tests/test_consulta.py -q` → PASS (el test con sha256 del tensor de la ruta del cubo sigue verde: la extracción no cambia nada).
 - [ ] **Paso 5:** commit `feat(api): ventana normalizada comun y bloque de 74 x 74 para el riesgo alrededor`.
 
-### Tarea 2: El modelo sobre el cuadrado, en lotes y abandonable
+### Task 2: El modelo sobre el cuadrado, en lotes y abandonable
 
 **Files:**
 - Modify: `src/api/inference.py`
@@ -101,7 +101,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `pytest tests/test_alrededor_calculo.py tests/test_consulta.py tests/test_inference_loading.py -q` → PASS.
 - [ ] **Paso 5:** commit `feat(api): el modelo sobre las 121 celdas en lotes, con la central sola`.
 
-### Tarea 3: La consulta del cuadrado y su ruta
+### Task 3: La consulta del cuadrado y su ruta
 
 **Files:**
 - Modify: `src/api/consulta.py` (`_tensor_de`), `src/api/alrededor.py`, `src/api/main.py`
@@ -129,7 +129,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `pytest -q tests/` sin los marcados como del disco real → PASS (los dos de `tests/test_contrato_tta.py` que ya fallaban en la rama, si siguen fallando, se anotan y no se tocan).
 - [ ] **Paso 5:** commit `feat(api): POST /predict/ignition/alrededor`.
 
-### Tarea 4: Cliente, esquinas por índice y resumen del cuadrado (web)
+### Task 4: Cliente, esquinas por índice y resumen del cuadrado (web)
 
 **Files:**
 - Modify: `src/web/lib/api.ts`, `src/web/lib/laea.ts`
@@ -151,7 +151,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `npm test -- lib` → PASS.
 - [ ] **Paso 5:** commit `feat(web): cliente del alrededor, esquinas por indice y resumen del cuadrado`.
 
-### Tarea 5: La capa del cuadrado en el mapa
+### Task 5: La capa del cuadrado en el mapa
 
 **Files:**
 - Create: `src/web/components/CapaAlrededor.tsx`
@@ -173,7 +173,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `npm test` → PASS.
 - [ ] **Paso 5:** commit `feat(web): el cuadrado de 11 x 11 km pintado con la rejilla real`.
 
-### Tarea 6: El panel: resumen del cuadrado, condiciones plegadas y PIRA
+### Task 6: El panel: resumen del cuadrado, condiciones plegadas y PIRA
 
 **Files:**
 - Create: `src/web/components/ResumenAlrededor.tsx`, `src/web/components/ResumenAlrededor.test.tsx`
@@ -189,7 +189,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `npm test` → PASS.
 - [ ] **Paso 5:** commit `feat(web): el panel resume el cuadrado y la web se llama PIRA`.
 
-### Tarea 7: El tablero pide los dos y descarta lo viejo
+### Task 7: El tablero pide los dos y descarta lo viejo
 
 **Files:**
 - Modify: `src/web/components/Tablero.tsx`
@@ -210,7 +210,7 @@ Todo se hace en el worktree `/Users/erickmollinedolara/Erick/Uni/TFG/Cursor/iber
 - [ ] **Paso 4:** `npm test` y `npm run build` → PASS, sin errores de tipos.
 - [ ] **Paso 5:** commit `feat(web): la celda y su alrededor se piden a la vez y lo viejo se descarta`.
 
-### Tarea 8: Con datos reales: tiempos, color y servir
+### Task 8: Con datos reales: tiempos, color y servir
 
 No hay código nuevo salvo lo que salga de aquí. Disco externo: consultas sueltas.
 
