@@ -340,3 +340,4 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     | Redes | 0,72–0,73 | 0,71 (bajan) |
 
     Las redes generalizan peor a 2023–24. Para la memoria, la cifra elegida en validación es la del ensamble (0,739 provisional); XGBoost solo, 0,744, es el mejor modelo individual. Cualquier ajuste más guiado por test sería sobreajustar al test. La cifra final llega con la combinación de las tres semillas.
+- **10-12 11:06, ConvLSTM de ignición v3, semilla 1.** Paró en la época 9: cinco épocas sin mejorar desde la 4, que se queda como elegida. Validación: AUPRC 0,712 (umbral 0,404). **Test: AUPRC 0,711, AUROC 0,808, F1 0,648.** La semilla 42 dio 0,710 en test, así que las dos coinciden. La semilla 2 empezó a las 11:06 y debería acabar hacia las 21:00–23:00. Después viene la combinación final.
