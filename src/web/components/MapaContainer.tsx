@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     AttributionControl,
     CircleMarker,
@@ -12,10 +12,12 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { consultarFocos, type Foco } from "@/lib/api";
+import { consultarFocos, type Alrededor, type Foco } from "@/lib/api";
 import { bordesCelda, centroCelda, pasoParaZoom } from "@/lib/laea";
 import { numero } from "@/lib/formato";
+import { escalones } from "@/lib/riesgo";
 import { cargarIncendios, type Incendio, type Incendios } from "@/lib/incendios";
+import CapaAlrededor from "./CapaAlrededor";
 import FocosActivos from "./FocosActivos";
 import IncendiosRegistrados from "./IncendiosRegistrados";
 import MallaLAEA from "./MallaLAEA";
@@ -64,6 +66,9 @@ interface MapaProps {
     onPunto: (lat: number, lon: number) => void;
     /** Click sobre un incendio registrado: se consulta su celda y su fecha de inicio. */
     onIncendio: (incendio: Incendio) => void;
+    /** Las 11 x 11 celdas alrededor de la consultada; llegan después que la celda. */
+    alrededor: Alrededor | null;
+    calculandoAlrededor: boolean;
 }
 
 function Clicks({ onPunto }: { onPunto: (lat: number, lon: number) => void }) {
@@ -95,12 +100,32 @@ function Zoom({ onZoom }: { onZoom: (zoom: number) => void }) {
     return null;
 }
 
-export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps) {
+export default function MapaContainer({
+    punto,
+    onPunto,
+    onIncendio,
+    alrededor,
+    calculandoAlrededor,
+}: MapaProps) {
     // La celda se dibuja con lib/laea, sin esperar a la API: aparece al
     // pinchar y es, por construccion, la casilla que evalua el modelo.
     const celda = punto ? bordesCelda(punto.lat, punto.lon) : null;
     const centro = punto ? centroCelda(punto.lat, punto.lon) : null;
     const [zoom, setZoom] = useState(6);
+
+    // El cuadrado llega después que la celda, y Leaflet apila los trazos por
+    // orden de llegada: sin esto quedaría encima de la celda consultada y de
+    // su marca. Los efectos de los hijos (que añaden el cuadrado) corren antes
+    // que este.
+    const trazoCelda = useRef<L.Polygon>(null);
+    const haloCelda = useRef<L.CircleMarker>(null);
+    const marcaCelda = useRef<L.CircleMarker>(null);
+    useEffect(() => {
+        if (!alrededor) return;
+        trazoCelda.current?.bringToFront();
+        haloCelda.current?.bringToFront();
+        marcaCelda.current?.bringToFront();
+    }, [alrededor]);
 
     // El mapa de base es un servicio ajeno. Si ninguna tesela ha cargado y
     // alguna ha fallado, se dice: sin el aviso queda un rectángulo gris que
@@ -209,12 +234,16 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                     <IncendiosRegistrados incendios={incendios} onIncendio={onIncendio} />
                 )}
 
+                {/* El cuadrado, debajo de la celda consultada. */}
+                {alrededor && <CapaAlrededor alrededor={alrededor} onPunto={onPunto} />}
+
                 {/* `className` va como propiedad directa y no dentro de
                     `pathOptions`: react-leaflet aplica `pathOptions` con
                     `setStyle`, que no toca clases, y Leaflet solo pone la
                     clase al crear el trazo. */}
                 {celda && (
                     <Polygon
+                        ref={trazoCelda}
                         positions={celda}
                         className="celda-trazo"
                         pathOptions={{ weight: 2, fill: false }}
@@ -224,6 +253,7 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                     <>
                         {/* El halo va primero para que quede debajo. */}
                         <CircleMarker
+                            ref={haloCelda}
                             center={centro}
                             radius={RADIO_MARCA_PX}
                             className="marca-celda-halo"
@@ -231,6 +261,7 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                             pathOptions={{ weight: 6, fill: false }}
                         />
                         <CircleMarker
+                            ref={marcaCelda}
                             center={centro}
                             radius={RADIO_MARCA_PX}
                             className="marca-celda"
@@ -241,7 +272,23 @@ export default function MapaContainer({ punto, onPunto, onIncendio }: MapaProps)
                 )}
             </MapContainer>
 
+            {alrededor && (
+                <ul className="leyenda-alrededor" aria-label="Niveles del cuadrado">
+                    {escalones(alrededor.cortes).map((e) => (
+                        <li key={e.nombre} className={`nivel-${e.nombre}`}>
+                            <span className="muestra-nivel" aria-hidden="true" />
+                            {`${e.titulo}, ${e.umbral}`}
+                        </li>
+                    ))}
+                </ul>
+            )}
+
             <div className="margen-mapa">
+                {calculandoAlrededor && (
+                    <span className="calculando-alrededor" role="status">
+                        Calculando el alrededor…
+                    </span>
+                )}
                 {hayFallos && !hayTeselas && (
                     <span className="aviso-capa" role="status">
                         {SIN_BASE}

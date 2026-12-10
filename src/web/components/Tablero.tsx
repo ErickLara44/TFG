@@ -82,6 +82,9 @@ export default function Tablero() {
                     setFecha(incendio.inicio);
                     void consultar(incendio.lat, incendio.lon, incendio.inicio);
                 }}
+                // El cuadrado se pide en la Tarea 7 del plan del 09-12.
+                alrededor={null}
+                calculandoAlrededor={false}
             />
         </main>
     );

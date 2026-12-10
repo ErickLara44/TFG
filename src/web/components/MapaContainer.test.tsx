@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { consultarFocos } from "@/lib/api";
+import { consultarFocos, type Alrededor, type CeldaAlrededor, type NombreNivel } from "@/lib/api";
 import { cargarIncendios } from "@/lib/incendios";
+import { centroDeIndice } from "@/lib/laea";
 import MapaContainer from "./MapaContainer";
 
 // Las dos capas que salen a la red, sustituidas: en jsdom no hay red y lo que
@@ -18,8 +19,44 @@ afterEach(cleanup);
 
 const PUNTO = { lat: 40.2534, lon: -5.14 };
 
-function montar(punto: { lat: number; lon: number } | null = PUNTO) {
-    return render(<MapaContainer punto={punto} onPunto={vi.fn()} onIncendio={vi.fn()} />);
+function montar(
+    punto: { lat: number; lon: number } | null = PUNTO,
+    extra: { alrededor?: Alrededor | null; calculandoAlrededor?: boolean; onPunto?: () => void } = {},
+) {
+    return render(
+        <MapaContainer
+            punto={punto}
+            onPunto={extra.onPunto ?? vi.fn()}
+            onIncendio={vi.fn()}
+            alrededor={extra.alrededor ?? null}
+            calculandoAlrededor={extra.calculandoAlrededor ?? false}
+        />,
+    );
+}
+
+const CORTES = { moderado: 0.3247738182544708, alto: 0.9238260984420776, extremo: 0.9894728064537048 };
+const NIVELES: NombreNivel[] = ["bajo", "moderado", "alto", "extremo"];
+const PROB_DE: Record<NombreNivel, number> = { bajo: 0.1, moderado: 0.5, alto: 0.95, extremo: 0.995 };
+
+/**
+ * El cuadrado de la celda de PUNTO, (456, 361): los niveles van rotando
+ * celda a celda y las tres últimas caen fuera de España.
+ */
+function cuadrado(): Alrededor {
+    const celdas: CeldaAlrededor[] = [];
+    for (let i = 0; i < 121; i++) {
+        const nivel = i >= 118 ? null : NIVELES[i % 4];
+        celdas.push({
+            fil: 451 + Math.floor(i / 11),
+            col: 356 + (i % 11),
+            probabilidad: nivel === null ? null : PROB_DE[nivel],
+            nivel,
+        });
+    }
+    return {
+        lado: 11, cortes: CORTES, fecha_objetivo: "2024-08-15", ultimo_dia_ventana: "2024-08-14",
+        ruta: "cubo", centro: { fil: 456, col: 361 }, celdas,
+    };
 }
 
 describe("MapaContainer", () => {
@@ -232,5 +269,93 @@ describe("MapaContainer", () => {
         expect(aviso.closest("button")).toBeNull();
         const boton = screen.getByRole("button", { name: "Incendios de 2023 y 2024" });
         expect(boton.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    describe("el cuadrado de alrededor", () => {
+        it("una celda pintada por cada celda con valor, con la clase de su nivel, y el borde", () => {
+            const { container } = montar(PUNTO, { alrededor: cuadrado() });
+            expect(container.querySelectorAll("path.alrededor-celda")).toHaveLength(118);
+            // 118 = 29 vueltas y media a los cuatro niveles: 30, 30, 29, 29.
+            expect(container.querySelectorAll("path.alrededor-bajo")).toHaveLength(30);
+            expect(container.querySelectorAll("path.alrededor-moderado")).toHaveLength(30);
+            expect(container.querySelectorAll("path.alrededor-alto")).toHaveLength(29);
+            expect(container.querySelectorAll("path.alrededor-extremo")).toHaveLength(29);
+            expect(container.querySelectorAll("path.alrededor-borde")).toHaveLength(1);
+        });
+
+        it("la intensidad del relleno va en el atributo, no en el CSS", () => {
+            const { container } = montar(PUNTO, { alrededor: cuadrado() });
+            const primera = container.querySelector("path.alrededor-celda");
+            // La 0 es «bajo» con 0,1: a 0,31 de su banda, de 0 a 0,325.
+            const esperada = 0.35 + (0.1 / CORTES.moderado) * 0.5;
+            expect(Number(primera?.getAttribute("fill-opacity"))).toBeCloseTo(esperada, 5);
+        });
+
+        it("mientras se calcula se dice, y no se pinta nada", () => {
+            const { container } = montar(PUNTO, { calculandoAlrededor: true });
+            expect(screen.getByText("Calculando el alrededor…").getAttribute("role")).toBe("status");
+            expect(container.querySelector("path.alrededor-celda")).toBeNull();
+        });
+
+        it("pinchar una celda del cuadrado consulta el centro de esa celda, una sola vez", () => {
+            const onPunto = vi.fn();
+            const { container } = montar(PUNTO, { alrededor: cuadrado(), onPunto });
+            // La primera pintada es la 0: (451, 356).
+            fireEvent.click(container.querySelector("path.alrededor-celda") as Element);
+            const [lat, lon] = centroDeIndice(451, 356);
+            expect(onPunto).toHaveBeenCalledTimes(1);
+            expect(onPunto).toHaveBeenCalledWith(lat, lon);
+        });
+
+        it("la celda consultada queda encima del cuadrado", () => {
+            const { container } = montar(PUNTO, { alrededor: cuadrado() });
+            const trazos = Array.from(container.querySelectorAll("svg path"));
+            const celda = trazos.indexOf(container.querySelector("path.celda-trazo") as Element);
+            const ultimaDelCuadrado = Math.max(
+                ...Array.from(container.querySelectorAll("path.alrededor-celda")).map((t) => trazos.indexOf(t)),
+            );
+            expect(ultimaDelCuadrado).toBeGreaterThan(0);
+            expect(celda).toBeGreaterThan(ultimaDelCuadrado);
+        });
+
+        it("también cuando el cuadrado llega después que la celda, que es lo normal", () => {
+            const { container, rerender } = montar(PUNTO, { calculandoAlrededor: true });
+            rerender(
+                <MapaContainer
+                    punto={PUNTO}
+                    onPunto={vi.fn()}
+                    onIncendio={vi.fn()}
+                    alrededor={cuadrado()}
+                    calculandoAlrededor={false}
+                />,
+            );
+            const trazos = Array.from(container.querySelectorAll("svg path"));
+            const celda = trazos.indexOf(container.querySelector("path.celda-trazo") as Element);
+            const marca = trazos.indexOf(container.querySelector("path.marca-celda") as Element);
+            const ultimaDelCuadrado = Math.max(
+                ...Array.from(container.querySelectorAll("path.alrededor-celda")).map((t) => trazos.indexOf(t)),
+            );
+            expect(ultimaDelCuadrado).toBeGreaterThan(0);
+            expect(celda).toBeGreaterThan(ultimaDelCuadrado);
+            expect(marca).toBeGreaterThan(ultimaDelCuadrado);
+        });
+
+        it("con el cuadrado hay leyenda, con los cortes de la respuesta", () => {
+            const { container } = montar(PUNTO, { alrededor: cuadrado() });
+            const leyenda = container.querySelector(".leyenda-alrededor");
+            expect(leyenda).not.toBeNull();
+            const filas = Array.from(leyenda?.querySelectorAll("li") ?? []).map((li) => li.textContent);
+            expect(filas).toEqual([
+                "Bajo, hasta 0,325",
+                "Moderado, desde 0,325",
+                "Alto, desde 0,924",
+                "Extremo, desde 0,989",
+            ]);
+        });
+
+        it("sin cuadrado no hay leyenda", () => {
+            const { container } = montar(PUNTO);
+            expect(container.querySelector(".leyenda-alrededor")).toBeNull();
+        });
     });
 });

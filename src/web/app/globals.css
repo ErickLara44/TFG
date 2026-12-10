@@ -460,6 +460,75 @@ body {
     cursor: pointer;
 }
 
+/* El cuadrado de alrededor. El color dice el nivel y va por clase; la
+   intensidad la pone `fill-opacity` como atributo (lib/alrededor.ts), así que
+   aquí no se toca. Trazo fino de tinta: la rejilla se lee sin tapar el color. */
+.alrededor-celda {
+    stroke: var(--tinta);
+}
+
+.alrededor-bajo {
+    fill: var(--bajo);
+}
+
+.alrededor-moderado {
+    fill: var(--moderado);
+}
+
+.alrededor-alto {
+    fill: var(--alto);
+}
+
+.alrededor-extremo {
+    fill: var(--extremo);
+}
+
+.alrededor-borde {
+    stroke: var(--tinta);
+}
+
+/* La leyenda del cuadrado, arriba a la derecha del mapa. */
+.leyenda-alrededor {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1000;
+    margin: 0;
+    padding: 8px 12px;
+    list-style: none;
+    font-size: 14.5px;
+    color: var(--tinta);
+    background: #ffffff;
+    border: 1.5px solid var(--tinta);
+    border-radius: 6px;
+}
+
+.leyenda-alrededor li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    line-height: 1.6;
+}
+
+.muestra-nivel {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    background: var(--nivel);
+    border: 1px solid var(--tinta);
+    border-radius: 2px;
+}
+
+/* Mientras llega el cuadrado. */
+.calculando-alrededor {
+    padding: 6px 10px;
+    font-size: 14.5px;
+    color: var(--tinta);
+    background: #ffffff;
+    border: 1.5px solid var(--tinta);
+    border-radius: 6px;
+}
+
 /* El rótulo que sigue al ratón sobre un incendio. */
 .leaflet-tooltip.rotulo-mapa {
     padding: 6px 10px;
