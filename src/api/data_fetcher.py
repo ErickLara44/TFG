@@ -775,50 +775,24 @@ def _load_ignition_stats() -> dict:
     return __ignition_stats_cache
 
 
-async def get_ignition_tensor(lat: float, lon: float, date: str,
-                              fuente=None,
-                              relleno=RELLENO_ACTUAL,
-                              clc: str = CLC_ACTUAL,
-                              retardo_vegetacion: int = RETARDO_VEGETACION,
-                              ) -> tuple[np.ndarray, dict]:
-    """Tensor de ignicion y metadatos de la consulta.
+def ventana_normalizada(fuente, cy: int, cx: int, media: int, date: str,
+                        last_3: list[dict], T: int, relleno=RELLENO_ACTUAL,
+                        clc: str = CLC_ACTUAL,
+                        retardo_vegetacion: int = RETARDO_VEGETACION,
+                        ) -> tuple[np.ndarray, dict, dict]:
+    """La ventana `(T, C, 2*media, 2*media)` centrada en `(cy, cx)`, ya
+    rellenada y normalizada: filas `[cy-media, cy+media)`.
 
-    `date` es el ULTIMO DIA DE LA VENTANA de entrada, no el dia para el que
-    se predice: el modelo predice el dia siguiente (`t_target = t + 1` en
-    data_ignition_improved.py). El desplazamiento entre la fecha que elige el
-    usuario y esta lo hace `src/api/consulta.py`, en el borde de la API.
-
-    `fuente` decide de donde salen estaticas y dinamicas. Sin ella, la ruta
-    del cubo de siempre.
-
-    `relleno` es la politica con la que se rellenaron los huecos al entrenar
-    el modelo que se va a servir ("media" o "cero"). La declara su checkpoint,
-    y quien sirve la pasa: un modelo entrenado con huecos a 0 crudo no puede
-    recibirlos a la media. Admite el valor o una funcion que lo devuelva
-    (`src.api.inference.relleno_del_modelo`), que se llama al rellenar.
-
-    `clc` y `retardo_vegetacion` son lo mismo para las dos correcciones del
-    03-12-2026: que CORINE se lee ("por_anyo" o "2018") y con cuantos dias de
-    retardo se leen NDVI y LAI. Tambien los declara el checkpoint
-    (`src.api.inference.contrato_del_modelo`). Por defecto, como el
-    entrenamiento de hoy.
+    Es lo que `get_ignition_tensor` hacia dentro, sacado para que el parche de
+    la consulta de celda (`media=32`) y el bloque del cuadrado de alrededor
+    (`media=32+radio`) salgan del MISMO codigo. Cada paso (transformacion,
+    relleno, normalizacion) es por pixel, asi que una vista de 64 x 64 del
+    bloque grande es identica al parche que se habria construido para su
+    centro. Devuelve tambien el valor crudo y la procedencia de la celda
+    `(cy, cx)`, que es lo que ensenya la hoja de condiciones.
     """
-    if fuente is None:
-        fuente = FuenteCubo(get_datacube(), date)
     ds = fuente.rejilla
-    # `situar` para si el punto cae fuera de la rejilla: `celda_desde_xy` no
-    # recorta al dominio y de ahi salia un parche inventado. [G6]
-    cy, cx, x_3035, y_3035 = situar(ds, lat, lon)
-
-    half = 32; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
-
-    # Solo los T dias que entran al tensor. Antes se pedian 7 para calcular un
-    # FWI propio que ya no se ensenya (el de la hoja es el que ve el modelo):
-    # pedir de mas hacia fallar la consulta por un hueco en un dia que el
-    # tensor ni usa.
-    T = 3
-    climate_window = await fetch_climate_window(lat, lon, date, T)
-    today = climate_window[-1]
+    half = media; y_s = max(0, cy-half); y_e = min(ds.sizes['y'], cy+half); x_s = max(0, cx-half); x_e = min(ds.sizes['x'], cx+half)
 
     n_ch = N_IGNITION_CHANNELS
     H, W = y_e - y_s, x_e - x_s
@@ -828,8 +802,7 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
     # Antes el recorte se centraba en el parche ("dy = (64-H)//2") y se rellenaba
     # con 0 crudo: en el borde, el pixel pedido no quedaba en (32,32). [A1]
     oy, ox = y_s - (cy - half), x_s - (cx - half)
-    raw = np.full((T, n_ch, 64, 64), np.nan, dtype=np.float32)
-    last_3 = climate_window[-T:]
+    raw = np.full((T, n_ch, 2 * half, 2 * half), np.nan, dtype=np.float32)
 
     # Valor crudo de la celda consultada en el ultimo frame, y procedencia de
     # las dinamicas: lo que ensenya la hoja de condiciones. Se toma del MISMO
@@ -885,8 +858,6 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
     stds = np.array([stats[n]["std"] for n in IGNITION_CHANNELS], dtype=np.float32)
     raw = (raw - means.reshape(1, -1, 1, 1)) / stds.reshape(1, -1, 1, 1)
 
-    cell_bounds = _bordes_celda(ds, x_3035, y_3035)
-
     if np.isnan(raw).any():
         canales_con_nan = sorted({IGNITION_CHANNELS[c]
                                   for c in np.unique(np.where(np.isnan(raw))[1])})
@@ -896,6 +867,58 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
             f"lo que convierte el hueco en la media del canal sin avisar. "
             f"Revisa nan_fill_values y las estadisticas."
         )
+
+    return raw, crudo_centro, bloques
+
+
+async def get_ignition_tensor(lat: float, lon: float, date: str,
+                              fuente=None,
+                              relleno=RELLENO_ACTUAL,
+                              clc: str = CLC_ACTUAL,
+                              retardo_vegetacion: int = RETARDO_VEGETACION,
+                              ) -> tuple[np.ndarray, dict]:
+    """Tensor de ignicion y metadatos de la consulta.
+
+    `date` es el ULTIMO DIA DE LA VENTANA de entrada, no el dia para el que
+    se predice: el modelo predice el dia siguiente (`t_target = t + 1` en
+    data_ignition_improved.py). El desplazamiento entre la fecha que elige el
+    usuario y esta lo hace `src/api/consulta.py`, en el borde de la API.
+
+    `fuente` decide de donde salen estaticas y dinamicas. Sin ella, la ruta
+    del cubo de siempre.
+
+    `relleno` es la politica con la que se rellenaron los huecos al entrenar
+    el modelo que se va a servir ("media" o "cero"). La declara su checkpoint,
+    y quien sirve la pasa: un modelo entrenado con huecos a 0 crudo no puede
+    recibirlos a la media. Admite el valor o una funcion que lo devuelva
+    (`src.api.inference.relleno_del_modelo`), que se llama al rellenar.
+
+    `clc` y `retardo_vegetacion` son lo mismo para las dos correcciones del
+    03-12-2026: que CORINE se lee ("por_anyo" o "2018") y con cuantos dias de
+    retardo se leen NDVI y LAI. Tambien los declara el checkpoint
+    (`src.api.inference.contrato_del_modelo`). Por defecto, como el
+    entrenamiento de hoy.
+    """
+    if fuente is None:
+        fuente = FuenteCubo(get_datacube(), date)
+    ds = fuente.rejilla
+    # `situar` para si el punto cae fuera de la rejilla: `celda_desde_xy` no
+    # recorta al dominio y de ahi salia un parche inventado. [G6]
+    cy, cx, x_3035, y_3035 = situar(ds, lat, lon)
+
+    # Solo los T dias que entran al tensor. Antes se pedian 7 para calcular un
+    # FWI propio que ya no se ensenya (el de la hoja es el que ve el modelo):
+    # pedir de mas hacia fallar la consulta por un hueco en un dia que el
+    # tensor ni usa.
+    T = 3
+    climate_window = await fetch_climate_window(lat, lon, date, T)
+    today = climate_window[-1]
+
+    raw, crudo_centro, bloques = ventana_normalizada(
+        fuente, cy, cx, 32, date, climate_window[-T:], T,
+        relleno=relleno, clc=clc, retardo_vegetacion=retardo_vegetacion)
+
+    cell_bounds = _bordes_celda(ds, x_3035, y_3035)
 
     return raw[np.newaxis, ...], {
         "x_3035": float(x_3035),
@@ -907,6 +930,78 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
         "ruta": fuente.ruta,
         "ultimo_dia": date,
     }
+
+
+# --- EL CUADRADO ALREDEDOR DEL PUNTO ---
+# Spec: docs/superpowers/specs/2026-12-03-riesgo-alrededor-design.md
+
+# 11 x 11 celdas: el punto y 5 a cada lado. Erick eligio 11 km frente a 15 por
+# tiempo de respuesta en CPU.
+RADIO_ALREDEDOR = 5
+
+
+def _es_espanya_alrededor(rejilla, cy: int, cx: int, radio: int) -> np.ndarray:
+    """Mascara `(2r+1, 2r+1)`: True donde la celda es de España (`is_spain`).
+
+    Lo que cae fuera de la rejilla es False: no hay celda que evaluar.
+    """
+    lado = 2 * radio + 1
+    mascara = np.zeros((lado, lado), dtype=bool)
+    n_y, n_x = rejilla.sizes["y"], rejilla.sizes["x"]
+    y0, y1 = max(0, cy - radio), min(n_y, cy + radio + 1)
+    x0, x1 = max(0, cx - radio), min(n_x, cx + radio + 1)
+    if y0 < y1 and x0 < x1:
+        valores = rejilla["is_spain"].isel(y=slice(y0, y1), x=slice(x0, x1)).values
+        mascara[y0 - (cy - radio):y1 - (cy - radio),
+                x0 - (cx - radio):x1 - (cx - radio)] = np.nan_to_num(valores) > 0.5
+    return mascara
+
+
+async def get_ignition_bloque(lat: float, lon: float, date: str,
+                              fuente=None,
+                              radio: int = RADIO_ALREDEDOR,
+                              relleno=RELLENO_ACTUAL,
+                              clc: str = CLC_ACTUAL,
+                              retardo_vegetacion: int = RETARDO_VEGETACION,
+                              ) -> tuple[np.ndarray, dict]:
+    """El bloque `(T, C, 64+2r, 64+2r)` del que salen los parches del cuadrado.
+
+    Una sola peticion a Open-Meteo, la del punto, difundida a todo el bloque
+    como ya se difunde a los 64 x 64 del parche de la consulta de celda. La
+    lectura va en un hilo aparte: con el disco externo tarda, y la API tiene
+    que seguir atendiendo mientras tanto.
+
+    `date` es el ultimo dia de la ventana, como en `get_ignition_tensor`.
+    """
+    import asyncio
+
+    if fuente is None:
+        fuente = FuenteCubo(get_datacube(), date)
+    ds = fuente.rejilla
+    cy, cx, _, _ = situar(ds, lat, lon)
+
+    T = 3
+    climate_window = await fetch_climate_window(lat, lon, date, T)
+    bucle = asyncio.get_running_loop()
+    bloque, _, _ = await bucle.run_in_executor(
+        None, lambda: ventana_normalizada(
+            fuente, cy, cx, 32 + radio, date, climate_window[-T:], T,
+            relleno=relleno, clc=clc, retardo_vegetacion=retardo_vegetacion))
+
+    return bloque, {
+        "centro": {"fil": cy, "col": cx},
+        "es_espanya": _es_espanya_alrededor(ds, cy, cx, radio),
+        "ruta": fuente.ruta,
+        "ultimo_dia": date,
+    }
+
+
+def parche_de(bloque: np.ndarray, radio: int, dfil: int, dcol: int) -> np.ndarray:
+    """El parche `(T, C, 64, 64)` de la celda `(dfil, dcol)` respecto al centro.
+
+    Una vista del bloque, sin copia.
+    """
+    return bloque[:, :, radio + dfil:radio + dfil + 64, radio + dcol:radio + dcol + 64]
 
 
 # --- TENSOR BUILDING: SPREAD (legado, sin migrar -- ver legacy_spread_config.py) ---
