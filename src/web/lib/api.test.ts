@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+    API_BASE,
     FECHA_MIN,
+    consultarAlrededor,
     consultarAvance,
     consultarFocos,
     consultarIgnicion,
@@ -266,5 +268,68 @@ describe("consultarFocos", () => {
         respondeCon({ ...FOCOS, focos: [] });
         const r = await consultarFocos();
         expect(r.ok).toBe(true);
+    });
+});
+
+/** Un cuadrado de 11 x 11 bueno: la central en (456, 361), tres celdas fuera de España. */
+function cuadrado() {
+    const celdas = [];
+    for (let i = 0; i < 121; i++) {
+        const fuera = i >= 118;
+        celdas.push({
+            fil: 451 + Math.floor(i / 11),
+            col: 356 + (i % 11),
+            probabilidad: fuera ? null : 0.2,
+            nivel: fuera ? null : "bajo",
+        });
+    }
+    return {
+        lado: 11,
+        cortes: RESPUESTA.cortes,
+        fecha_objetivo: "2024-08-15",
+        ultimo_dia_ventana: "2024-08-14",
+        ruta: "cubo",
+        centro: { fil: 456, col: 361 },
+        celdas,
+    };
+}
+
+describe("consultarAlrededor", () => {
+    it("hace POST a /predict/ignition/alrededor con lat, lon y date", async () => {
+        const espia = vi.fn(async (_url: string, _init: RequestInit) =>
+            new Response(JSON.stringify(cuadrado())),
+        );
+        vi.stubGlobal("fetch", espia);
+        const r = await consultarAlrededor(40.25, -5.14, "2024-08-15");
+        expect(espia.mock.calls[0][0]).toBe(API_BASE + "/predict/ignition/alrededor");
+        expect(espia.mock.calls[0][1].method).toBe("POST");
+        expect(JSON.parse(espia.mock.calls[0][1].body as string)).toEqual({
+            lat: 40.25, lon: -5.14, date: "2024-08-15",
+        });
+        expect(r.ok).toBe(true);
+        if (r.ok) {
+            expect(r.datos.celdas).toHaveLength(121);
+            expect(r.datos.celdas[120].probabilidad).toBeNull();
+        }
+    });
+
+    it("una respuesta sin celdas no es un cuadrado", async () => {
+        const { celdas: _fuera, ...sinCeldas } = cuadrado();
+        respondeCon(sinCeldas);
+        expect((await consultarAlrededor(40.25, -5.14, "2024-08-15")).ok).toBe(false);
+    });
+
+    it("una celda con un nivel que no existe tampoco", async () => {
+        const malo = cuadrado();
+        malo.celdas[3] = { ...malo.celdas[3], nivel: "altisimo" };
+        respondeCon(malo);
+        expect((await consultarAlrededor(40.25, -5.14, "2024-08-15")).ok).toBe(false);
+    });
+
+    it("el aviso de la API llega como aviso", async () => {
+        respondeCon({ error: "Consulta sustituida por otra más reciente." });
+        const r = await consultarAlrededor(40.25, -5.14, "2024-08-15");
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.aviso).toBe("Consulta sustituida por otra más reciente.");
     });
 });

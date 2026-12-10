@@ -60,13 +60,13 @@ export function indiceCelda(lat: number, lon: number): { col: number; fil: numbe
 }
 
 /**
- * Esquinas de la celda en `[lat, lon]`, anillo cerrado de 5 puntos.
+ * Esquinas de la celda `(fil, col)` en `[lat, lon]`, anillo cerrado de 5 puntos.
  *
  * Mismo orden que el `cell_bounds` de la API para que las dos formas de
- * obtener la casilla se puedan comparar en un test.
+ * obtener la casilla se puedan comparar en un test. La usan la celda pinchada
+ * y las 121 del cuadrado de alrededor, que llegan de la API por índice.
  */
-export function bordesCelda(lat: number, lon: number): [number, number][] {
-    const { col, fil } = indiceCelda(lat, lon);
+export function bordesDeIndice(fil: number, col: number): [number, number][] {
     const oeste = ORIGEN_X + col * RES;
     const norte = ORIGEN_Y - fil * RES;
 
@@ -83,6 +83,18 @@ export function bordesCelda(lat: number, lon: number): [number, number][] {
     return [...esquinas, esquinas[0]];
 }
 
+/** Esquinas de la celda que contiene el punto. Ver `bordesDeIndice`. */
+export function bordesCelda(lat: number, lon: number): [number, number][] {
+    const { col, fil } = indiceCelda(lat, lon);
+    return bordesDeIndice(fil, col);
+}
+
+/** Centro de la celda `(fil, col)` en `[lat, lon]`. */
+export function centroDeIndice(fil: number, col: number): [number, number] {
+    const [lon4326, lat4326] = a4326(ORIGEN_X + (col + 0.5) * RES, ORIGEN_Y - (fil + 0.5) * RES);
+    return [lat4326, lon4326];
+}
+
 /**
  * Centro de la celda en `[lat, lon]`.
  *
@@ -92,8 +104,7 @@ export function bordesCelda(lat: number, lon: number): [number, number][] {
  */
 export function centroCelda(lat: number, lon: number): [number, number] {
     const { col, fil } = indiceCelda(lat, lon);
-    const [lon4326, lat4326] = a4326(ORIGEN_X + (col + 0.5) * RES, ORIGEN_Y - (fil + 0.5) * RES);
-    return [lat4326, lon4326];
+    return centroDeIndice(fil, col);
 }
 
 /**

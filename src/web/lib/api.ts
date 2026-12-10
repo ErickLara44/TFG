@@ -179,6 +179,62 @@ function esIgnicion(d: Record<string, unknown>): boolean {
     );
 }
 
+/** Una celda del cuadrado de alrededor. `null` fuera de España: no se evalúa. */
+export interface CeldaAlrededor {
+    fil: number;
+    col: number;
+    probabilidad: number | null;
+    nivel: NombreNivel | null;
+}
+
+/**
+ * La respuesta de `POST /predict/ignition/alrededor`: las 11 x 11 celdas de
+ * 1 km alrededor de la pinchada, fila a fila desde la esquina noroeste de la
+ * rejilla. Spec: docs/superpowers/specs/2026-12-03-riesgo-alrededor-design.md
+ */
+export interface Alrededor {
+    lado: number;
+    cortes: Cortes;
+    fecha_objetivo: string;
+    ultimo_dia_ventana: string;
+    ruta: Ruta;
+    centro: { fil: number; col: number };
+    celdas: CeldaAlrededor[];
+}
+
+function esCortes(cortes: unknown): boolean {
+    if (typeof cortes !== "object" || cortes === null) return false;
+    const c = cortes as Record<string, unknown>;
+    return esNumero(c.moderado) && esNumero(c.alto) && esNumero(c.extremo);
+}
+
+function esCeldaAlrededor(dato: unknown): boolean {
+    if (typeof dato !== "object" || dato === null) return false;
+    const c = dato as Record<string, unknown>;
+    const conValor = esNumero(c.probabilidad) && typeof c.nivel === "string" && NIVELES.includes(c.nivel);
+    const sinValor = c.probabilidad === null && c.nivel === null;
+    return esNumero(c.fil) && esNumero(c.col) && (conValor || sinValor);
+}
+
+/** ¿Es esto un cuadrado entero? Lado por lado celdas, cada una bien formada. */
+function esAlrededor(d: Record<string, unknown>): boolean {
+    const centro = d.centro as Record<string, unknown> | null | undefined;
+    return (
+        esNumero(d.lado) &&
+        esCortes(d.cortes) &&
+        typeof d.fecha_objetivo === "string" &&
+        typeof d.ultimo_dia_ventana === "string" &&
+        (d.ruta === "cubo" || d.ruta === "en vivo") &&
+        typeof centro === "object" &&
+        centro !== null &&
+        esNumero(centro.fil) &&
+        esNumero(centro.col) &&
+        Array.isArray(d.celdas) &&
+        d.celdas.length === d.lado * d.lado &&
+        d.celdas.every(esCeldaAlrededor)
+    );
+}
+
 export interface Avance {
     /** Un anillo por píxel del modelo, en [lon, lat]. */
     geojson_polygon: number[][][];
@@ -249,6 +305,19 @@ export function consultarIgnicion(
         "/predict/ignition",
         envio({ lat, lon, date: fecha }),
         esIgnicion,
+    );
+}
+
+/** El cuadrado de alrededor. Se pide a la vez que la celda y tarda más. */
+export function consultarAlrededor(
+    lat: number,
+    lon: number,
+    fecha: string,
+): Promise<Respuesta<Alrededor>> {
+    return pedir<Alrededor>(
+        "/predict/ignition/alrededor",
+        envio({ lat, lon, date: fecha }),
+        esAlrededor,
     );
 }
 

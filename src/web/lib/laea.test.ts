@@ -6,7 +6,9 @@ import {
     a4326,
     aLAEA,
     bordesCelda,
+    bordesDeIndice,
     centroCelda,
+    centroDeIndice,
     indiceCelda,
     pasoParaZoom,
 } from "./laea";
@@ -125,5 +127,26 @@ describe("pasoParaZoom", () => {
         for (const paso of pasos) {
             expect(paso % fino).toBe(0);
         }
+    });
+});
+
+describe("las esquinas y el centro por indice", () => {
+    it("bordesDeIndice da el anillo de la API para la celda (456, 361)", () => {
+        const bordes = bordesDeIndice(456, 361);
+        expect(bordes).toHaveLength(5);
+        bordes.forEach(([lat, lon], i) => {
+            expect(lat).toBeCloseTo(CELL_BOUNDS_API[i][0], 5);
+            expect(lon).toBeCloseTo(CELL_BOUNDS_API[i][1], 5);
+        });
+    });
+
+    it("centroDeIndice cae dentro de su propia celda", () => {
+        const [lat, lon] = centroDeIndice(456, 361);
+        expect(indiceCelda(lat, lon)).toEqual({ fil: 456, col: 361 });
+    });
+
+    it("las vecinas tambien: el centro de (451, 366) es de (451, 366)", () => {
+        const [lat, lon] = centroDeIndice(451, 366);
+        expect(indiceCelda(lat, lon)).toEqual({ fil: 451, col: 366 });
     });
 });
