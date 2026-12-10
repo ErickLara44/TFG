@@ -164,7 +164,7 @@ describe("Tablero", () => {
             fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
             await waitFor(() => expect(cuadradoDelMapa()).toBe("centro 456"));
             expect(container.querySelector(".resumen-titulo")?.textContent).toBe(
-                "Alrededor: 118 celdas de 1 km (11 × 11 km)",
+                "Alrededor: 118 celdas de 1\u00a0km (11\u00a0×\u00a011\u00a0km)",
             );
             expect(screen.getByTestId("mapa-calculando").textContent).toBe("no");
         });

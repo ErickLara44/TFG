@@ -19,7 +19,9 @@ function montar(props: Partial<Parameters<typeof ResumenAlrededor>[0]> = {}) {
 describe("ResumenAlrededor", () => {
     it("el título cuenta las celdas de España evaluadas", () => {
         const { container } = montar();
-        expect(container.querySelector("h2")?.textContent).toBe("Alrededor: 118 celdas de 1 km (11 × 11 km)");
+        expect(container.querySelector("h2")?.textContent).toBe(
+            "Alrededor: 118 celdas de 1\u00a0km (11\u00a0×\u00a011\u00a0km)",
+        );
     });
 
     it("dice cuántas caen fuera de España, en plural", () => {
