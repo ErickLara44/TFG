@@ -9,16 +9,28 @@ asi su probabilidad es la del panel bit a bit.
 """
 from __future__ import annotations
 
+import asyncio
+import datetime
 from typing import Callable
 
+import httpx
 import numpy as np
 
+from . import consulta
 from . import data_fetcher as df
 from . import inference
 
 # 32 es el tamaño medido el 03-12-2026: 38 ms por celda en CPU; con 128 iba
 # peor (65 ms).
 LOTE = 32
+
+
+SUSTITUIDA = "Consulta sustituida por otra más reciente."
+
+# El numero del ultimo cuadrado pedido. Cada peticion se queda con el suyo; si
+# al empezar un lote ya no es el vigente, alguien ha pinchado en otro sitio o
+# ha cambiado la fecha, y este cuadrado se deja a medias.
+_vigente = 0
 
 
 class Abandonado(Exception):
@@ -54,3 +66,60 @@ def calcular(bloque: np.ndarray, es_espanya: np.ndarray, radio: int,
     for inicio in range(0, len(resto), LOTE):
         evaluar(resto[inicio:inicio + LOTE])
     return probs
+
+
+async def responder_alrededor(lat: float, lon: float, fecha: str,
+                              hoy: datetime.date | None = None) -> dict:
+    """La respuesta de `POST /predict/ignition/alrededor`.
+
+    La misma validacion, la misma ruta (cubo o en vivo) y los mismos avisos
+    que la consulta de celda (`consulta.responder_ignicion`). El modelo corre
+    en un hilo aparte: la API sigue atendiendo consultas de celda mientras
+    tanto. Un fallo imprevisto sale como excepcion y lo recoge el endpoint.
+    """
+    global _vigente
+    _vigente += 1
+    este = _vigente
+
+    hoy = hoy or datetime.date.today()
+    try:
+        objetivo = consulta.validar(lat, lon, fecha, hoy)
+        ultimo = consulta.ventana_de(objetivo)
+        fuente = df.fuente_para(ultimo)
+        bloque, meta = await consulta._tensor_de(fuente, lat, lon, ultimo,
+                                                 leer=df.get_ignition_bloque)
+        radio = df.RADIO_ALREDEDOR
+        bucle = asyncio.get_running_loop()
+        probs = await bucle.run_in_executor(
+            None, lambda: calcular(bloque, meta["es_espanya"], radio,
+                                   lambda: _vigente != este))
+    except Abandonado:
+        return {"error": SUSTITUIDA}
+    except ValueError as exc:
+        return {"error": str(exc)}
+    except httpx.HTTPError as exc:
+        print(f"[API ERROR] Open-Meteo no respondió (alrededor): {exc!r}")
+        return {"error": consulta.SIN_METEO}
+    except (RuntimeError, OSError) as exc:
+        return {"error": str(exc)}
+
+    inference.get_ignition_model()
+    lado = 2 * radio + 1
+    centro = meta["centro"]
+    celdas = []
+    for i, prob in enumerate(probs):
+        celdas.append({
+            "fil": centro["fil"] + i // lado - radio,
+            "col": centro["col"] + i % lado - radio,
+            "probabilidad": prob,
+            "nivel": None if prob is None else inference.nivel_servido(prob),
+        })
+    return {
+        "lado": lado,
+        "cortes": inference.cortes_de(inference._ignition_meta),
+        "fecha_objetivo": objetivo.isoformat(),
+        "ultimo_dia_ventana": ultimo.isoformat(),
+        "ruta": meta["ruta"],
+        "centro": centro,
+        "celdas": celdas,
+    }

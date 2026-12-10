@@ -7,6 +7,7 @@ import os
 
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from . import alrededor
 from . import consulta
 from . import firms_live
 from .data_fetcher import get_spread_tensor_for_point
@@ -95,6 +96,24 @@ async def ignition(req: IgnitionRequest):
         print(f"[API RESPONSE] p={respuesta['probabilidad']:.4f} ({respuesta['nivel']}) | "
               f"ruta: {respuesta['ruta']} | ventana hasta {respuesta['ultimo_dia_ventana']} | "
               f"celda ({respuesta['celda']['fil']}, {respuesta['celda']['col']})")
+    return respuesta
+
+@app.post("/predict/ignition/alrededor")
+async def ignition_alrededor(req: IgnitionRequest):
+    """El cuadrado de 11 x 11 km alrededor del punto. Ver src/api/alrededor.py."""
+    print(f"\n[API REQUEST] Alrededor -> Fecha: {req.date} | Lat: {req.lat:.4f} | Lon: {req.lon:.4f}")
+    try:
+        respuesta = await alrededor.responder_alrededor(req.lat, req.lon, req.date)
+    except Exception as exc:  # noqa: BLE001 -- la frontera, como en /predict/ignition
+        _registrar_imprevisto("/predict/ignition/alrededor", exc)
+        return {"error": FALLO_IMPREVISTO}
+    if "error" in respuesta:
+        print(f"[API RESPONSE] alrededor, aviso: {respuesta['error']}")
+    else:
+        evaluadas = sum(c["probabilidad"] is not None for c in respuesta["celdas"])
+        print(f"[API RESPONSE] alrededor: {evaluadas} de {len(respuesta['celdas'])} celdas "
+              f"evaluadas | ruta: {respuesta['ruta']} | centro "
+              f"({respuesta['centro']['fil']}, {respuesta['centro']['col']})")
     return respuesta
 
 @app.post("/predict/spread")

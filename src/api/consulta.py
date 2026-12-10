@@ -108,8 +108,14 @@ def _es_fallo_de_lectura(exc: BaseException) -> bool:
     return not marco.tb_frame.f_code.co_filename.startswith(_CODIGO_DE_LA_API)
 
 
-async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
+async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date,
+                     leer=None):
     """Situa la celda y construye el tensor: lo unico de la consulta que LEE datos.
+
+    `leer` es lo que construye el tensor: `df.get_ignition_tensor` para la
+    consulta de celda y `df.get_ignition_bloque` para el cuadrado de
+    alrededor. Se resuelve al llamar, no al definir, para que los tests puedan
+    sustituirlo.
 
     Va aparte para poder traducir un fallo de lectura. El disco externo se
     desconecta con la API en marcha, y la lectura que falla entonces sale de
@@ -133,8 +139,8 @@ async def _tensor_de(fuente, lat: float, lon: float, ultimo: datetime.date):
                 "Esa celda está fuera de España. El modelo solo se entrenó con "
                 "celdas españolas y fuera de ellas su salida no significa nada."
             )
-        return await df.get_ignition_tensor(lat, lon, ultimo.isoformat(), fuente,
-                                            **contrato)
+        leer = leer or df.get_ignition_tensor
+        return await leer(lat, lon, ultimo.isoformat(), fuente, **contrato)
     except (OSError, RuntimeError) as exc:
         if isinstance(fuente, df.FuenteCubo):
             if _es_fallo_de_lectura(exc):

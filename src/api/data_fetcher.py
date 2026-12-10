@@ -943,7 +943,8 @@ RADIO_ALREDEDOR = 5
 def _es_espanya_alrededor(rejilla, cy: int, cx: int, radio: int) -> np.ndarray:
     """Mascara `(2r+1, 2r+1)`: True donde la celda es de España (`is_spain`).
 
-    Lo que cae fuera de la rejilla es False: no hay celda que evaluar.
+    Lo que cae fuera de la rejilla es False: no hay celda que evaluar. Un
+    NaN en `is_spain` tambien (`NaN > 0.5` es False), como en `en_espanya`.
     """
     lado = 2 * radio + 1
     mascara = np.zeros((lado, lado), dtype=bool)
@@ -953,7 +954,7 @@ def _es_espanya_alrededor(rejilla, cy: int, cx: int, radio: int) -> np.ndarray:
     if y0 < y1 and x0 < x1:
         valores = rejilla["is_spain"].isel(y=slice(y0, y1), x=slice(x0, x1)).values
         mascara[y0 - (cy - radio):y1 - (cy - radio),
-                x0 - (cx - radio):x1 - (cx - radio)] = np.nan_to_num(valores) > 0.5
+                x0 - (cx - radio):x1 - (cx - radio)] = valores > 0.5
     return mascara
 
 
