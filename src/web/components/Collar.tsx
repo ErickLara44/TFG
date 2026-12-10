@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
-import type { Ignicion } from "@/lib/api";
+import type { Alrededor, Ignicion } from "@/lib/api";
 import { fechaCompleta } from "@/lib/formato";
 import { resumenAntiguedad } from "@/lib/procedencia";
 import Aviso from "./Aviso";
 import Consulta from "./Consulta";
 import EscalaRiesgo from "./EscalaRiesgo";
 import HojaCondiciones from "./HojaCondiciones";
+import ResumenAlrededor from "./ResumenAlrededor";
 
 interface CollarProps {
     fecha: string;
@@ -15,6 +16,10 @@ interface CollarProps {
     ignicion: Ignicion | null;
     aviso: string | null;
     consultando: boolean;
+    /** El cuadrado de alrededor: llega después que la celda, y puede fallar solo. */
+    alrededor: Alrededor | null;
+    calculandoAlrededor: boolean;
+    avisoAlrededor: string | null;
 }
 
 /**
@@ -42,8 +47,8 @@ export default function Collar(props: CollarProps) {
     return (
         <aside className="collar">
             <header className="marca">
-                <h1>IberFire</h1>
-                <p className="lema">Riesgo de ignición de incendios forestales</p>
+                <h1>PIRA</h1>
+                <p className="lema">Predicción de Ignición y Riesgo de Avance</p>
             </header>
 
             <Consulta
@@ -92,7 +97,23 @@ export default function Collar(props: CollarProps) {
                         {/* «Datos en vivo» no puede leerse sin que se vea, junto a
                             la cifra, que parte de las lecturas tienen meses. */}
                         {antiguedad && <p className="antiguedad">{antiguedad}</p>}
-                        <HojaCondiciones variables={ignicion.variables} />
+                        <ResumenAlrededor
+                            alrededor={props.alrededor}
+                            calculando={props.calculandoAlrededor}
+                            aviso={props.avisoAlrededor}
+                        />
+                        {/* Plegadas: con el cuadrado debajo de la cifra, las
+                            13 lecturas empujaban el resumen fuera de la vista. */}
+                        <details className="plegado">
+                            <summary>
+                                <h2 className="hoja-titulo">
+                                    {`Condiciones de la celda consultada (${ignicion.variables.length} ${
+                                        ignicion.variables.length === 1 ? "lectura" : "lecturas"
+                                    })`}
+                                </h2>
+                            </summary>
+                            <HojaCondiciones variables={ignicion.variables} />
+                        </details>
                     </>
                 )}
             </div>

@@ -15,9 +15,9 @@ const fuente = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-    title: "IberFire",
+    title: "PIRA",
     description:
-        "Consulta de la probabilidad de ignición que da el modelo de IberFire para una celda de 1 km y un día, con los datos que ha usado.",
+        "PIRA (Predicción de Ignición y Riesgo de Avance): la probabilidad de ignición que da el modelo para una celda de 1 km y un día, la de las 11 × 11 celdas de alrededor y los datos que ha usado.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

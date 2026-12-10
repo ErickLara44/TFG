@@ -311,10 +311,76 @@ body {
     border-left: 4px solid var(--aviso-linea);
 }
 
+/* --- El cuadrado de alrededor --------------------------------------------- */
+
+.resumen-alrededor {
+    margin-top: 30px;
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--tinta-media);
+}
+
+.resumen-titulo {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--tinta);
+}
+
+.resumen-alrededor p {
+    margin: 10px 0 0;
+}
+
+/* El reparto de un vistazo: un tramo por nivel, de ancho proporcional. */
+.barra-reparto {
+    display: flex;
+    height: 14px;
+    margin-top: 14px;
+    overflow: hidden;
+    border: 1px solid var(--tinta);
+    border-radius: 3px;
+}
+
+.barra-reparto > span {
+    background: var(--nivel);
+}
+
+.reparto {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.reparto-fila {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--tinta);
+}
+
+.resumen-maxima {
+    color: var(--tinta);
+    font-weight: 600;
+}
+
 /* --- Condiciones de la celda ---------------------------------------------- */
 
-.hoja {
+/* Plegadas bajo el resumen del cuadrado. El título va dentro del `summary`,
+   en línea con el triángulo que lo abre. */
+.plegado {
     margin-top: 30px;
+}
+
+.plegado > summary {
+    cursor: pointer;
+}
+
+.plegado > summary .hoja-titulo {
+    display: inline;
+}
+
+.hoja {
+    margin-top: 6px;
 }
 
 .hoja-titulo {

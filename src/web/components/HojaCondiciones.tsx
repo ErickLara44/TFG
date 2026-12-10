@@ -10,6 +10,8 @@ import { procedencia, procedenciaDeGrupo } from "@/lib/procedencia";
  * procedencia. Si todo un grupo sale de la misma fuente y del mismo día, la
  * procedencia se escribe una vez junto al nombre del grupo; si no, en cada
  * fila. Un dato viejo se marca siempre en su fila.
+ *
+ * El título lo pone quien la pliega (Collar), en el `<summary>`.
  */
 export default function HojaCondiciones({ variables }: { variables: Variable[] }) {
     const grupos: { nombre: string; filas: Variable[] }[] = [];
@@ -21,7 +23,6 @@ export default function HojaCondiciones({ variables }: { variables: Variable[] }
 
     return (
         <section className="hoja">
-            <h2 className="hoja-titulo">Condiciones de la celda</h2>
             {grupos.map((grupo) => {
                 const comun = procedenciaDeGrupo(grupo.filas);
                 return (

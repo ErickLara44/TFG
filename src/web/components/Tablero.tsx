@@ -72,6 +72,10 @@ export default function Tablero() {
                 ignicion={ignicion}
                 aviso={aviso}
                 consultando={consultando}
+                // El cuadrado se pide en la Tarea 7 del plan del 09-12.
+                alrededor={null}
+                calculandoAlrededor={false}
+                avisoAlrededor={null}
             />
             <MapaContainer
                 punto={punto}

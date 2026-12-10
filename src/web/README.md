@@ -1,9 +1,11 @@
-La web de IberFire
-==================
+La web de PIRA
+==============
 
-Una herramienta para probar el modelo de ignición: se pincha una celda de
-España, se elige un día, y se lee la probabilidad que da el modelo y con qué
-datos la ha calculado.
+PIRA (Predicción de Ignición y Riesgo de Avance) es el sistema del TFG; IberFire
+es el datacubo del que aprende. Esta web es una herramienta para probar su
+modelo de ignición: se pincha una celda de España, se elige un día, y se lee la
+probabilidad que da el modelo, con qué datos la ha calculado y cómo está el
+cuadrado de 11 × 11 km a su alrededor.
 
 No es un panel de vigilancia. No hay alertas, ni estaciones, ni pronóstico a
 siete días, porque no hay datos para nada de eso. Y solo ignición: el modelo
@@ -59,6 +61,23 @@ la web funciona igual, pero los datos de satélite e índices (NDVI, LAI, SWI, L
 y FWI) son los del último día del cubo, el 31/12/2024: la hoja los marca como
 antiguos, y un aviso bajo la cifra dice cuántas lecturas lo son.
 
+El cuadrado de alrededor
+------------------------
+
+Tras la cifra de la celda llega, unos segundos después, la de las 11 × 11
+celdas de 1 km que la rodean (`POST /predict/ignition/alrededor`). El mapa las
+pinta con la rejilla real, del color de su nivel y más o menos intensas según
+dónde cae la probabilidad dentro de él; el panel resume el reparto por nivel,
+la celda con más riesgo y la media. Las celdas fuera de España no se evalúan.
+
+La meteorología es la misma en todo el cuadrado, la del punto consultado: lo
+que cambia de una celda a otra es el terreno, la vegetación, la humedad del
+suelo, la temperatura de superficie y el FWI. Por eso, al pinchar una celda
+del cuadrado, la consulta nueva (con el tiempo de su propio punto) puede dar
+otra cifra, y el rótulo del ratón lo avisa. El modelo va en CPU: unos cinco
+segundos por cuadrado. Si se pide otro antes de acabar, el anterior se deja.
+El diseño está en `docs/superpowers/specs/2026-12-03-riesgo-alrededor-design.md`.
+
 Capas del mapa
 --------------
 
@@ -98,6 +117,7 @@ Dónde está cada cosa
     lib/nombres.ts      el nombre entero de cada lectura
     lib/procedencia.ts  cómo se escribe de dónde sale un dato y cuándo se resalta
     lib/laea.ts         la rejilla EPSG:3035 y la celda que evalúa el modelo
+    lib/alrededor.ts    el resumen del cuadrado: reparto, máxima, media, rumbo
     lib/incendios.ts    los incendios registrados
     components/         Tablero (el estado), el panel y las capas del mapa
 

@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { consultarFocos, type Alrededor, type CeldaAlrededor, type NombreNivel } from "@/lib/api";
+import { consultarFocos, type Alrededor } from "@/lib/api";
 import { cargarIncendios } from "@/lib/incendios";
 import { centroDeIndice } from "@/lib/laea";
+import { CORTES_DE_PRUEBA, cuadradoDePrueba } from "./cuadradoDePrueba";
 import MapaContainer from "./MapaContainer";
 
 // Las dos capas que salen a la red, sustituidas: en jsdom no hay red y lo que
@@ -34,30 +35,8 @@ function montar(
     );
 }
 
-const CORTES = { moderado: 0.3247738182544708, alto: 0.9238260984420776, extremo: 0.9894728064537048 };
-const NIVELES: NombreNivel[] = ["bajo", "moderado", "alto", "extremo"];
-const PROB_DE: Record<NombreNivel, number> = { bajo: 0.1, moderado: 0.5, alto: 0.95, extremo: 0.995 };
-
-/**
- * El cuadrado de la celda de PUNTO, (456, 361): los niveles van rotando
- * celda a celda y las tres últimas caen fuera de España.
- */
-function cuadrado(): Alrededor {
-    const celdas: CeldaAlrededor[] = [];
-    for (let i = 0; i < 121; i++) {
-        const nivel = i >= 118 ? null : NIVELES[i % 4];
-        celdas.push({
-            fil: 451 + Math.floor(i / 11),
-            col: 356 + (i % 11),
-            probabilidad: nivel === null ? null : PROB_DE[nivel],
-            nivel,
-        });
-    }
-    return {
-        lado: 11, cortes: CORTES, fecha_objetivo: "2024-08-15", ultimo_dia_ventana: "2024-08-14",
-        ruta: "cubo", centro: { fil: 456, col: 361 }, celdas,
-    };
-}
+const CORTES = CORTES_DE_PRUEBA;
+const cuadrado = () => cuadradoDePrueba();
 
 describe("MapaContainer", () => {
     // Leaflet pinta el trazo como atributo SVG, donde `var(--tinta)` no se

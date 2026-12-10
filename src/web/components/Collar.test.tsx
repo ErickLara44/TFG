@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ignicion } from "@/lib/api";
 import Collar from "./Collar";
+import { cuadradoDePrueba } from "./cuadradoDePrueba";
 
 afterEach(cleanup);
 
@@ -13,6 +14,9 @@ const BASE = {
     ignicion: null,
     aviso: null,
     consultando: false,
+    alrededor: null,
+    calculandoAlrededor: false,
+    avisoAlrededor: null,
 };
 
 const IGNICION: Ignicion = {
@@ -189,8 +193,69 @@ describe("Collar", () => {
 
     it("no tiene bloque de avance", () => {
         const { container } = render(<Collar {...BASE} ignicion={IGNICION} />);
-        expect(container.textContent).not.toMatch(/avance|simular/i);
+        // Fuera de la cabecera: «PIRA, Predicción de Ignición y Riesgo de
+        // Avance» es el nombre del sistema, no un bloque de avance.
+        expect(container.querySelector(".salida")?.textContent).not.toMatch(/avance|simular/i);
+        expect(container.querySelector(".pie")?.textContent).not.toMatch(/avance|simular/i);
         // El unico boton es el de consultar.
         expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Consultar"]);
+    });
+
+    describe("PIRA, el cuadrado y las condiciones plegadas", () => {
+        it("la cabecera dice PIRA y lo que significa", () => {
+            const { container } = render(<Collar {...BASE} />);
+            expect(container.querySelector(".marca h1")?.textContent).toBe("PIRA");
+            expect(container.querySelector(".marca .lema")?.textContent).toBe(
+                "Predicción de Ignición y Riesgo de Avance",
+            );
+        });
+
+        it("las condiciones van plegadas, con cuántas lecturas son", () => {
+            const variables = Array.from({ length: 13 }, (_, i) => ({
+                ...IGNICION.variables[0], clave: `v${i}`, etiqueta: `v${i}`,
+            }));
+            const { container } = render(<Collar {...BASE} ignicion={{ ...IGNICION, variables }} />);
+            const plegado = container.querySelector("details");
+            expect(plegado).not.toBeNull();
+            expect(plegado?.open).toBe(false);
+            expect(plegado?.querySelector("summary")?.textContent).toBe(
+                "Condiciones de la celda consultada (13 lecturas)",
+            );
+            expect(plegado?.querySelectorAll(".lectura-fila")).toHaveLength(13);
+        });
+
+        it("con una sola lectura, en singular", () => {
+            const { container } = render(<Collar {...BASE} ignicion={IGNICION} />);
+            expect(container.querySelector("details summary")?.textContent).toBe(
+                "Condiciones de la celda consultada (1 lectura)",
+            );
+        });
+
+        it("el resumen del cuadrado va tras el origen y antes de las condiciones", () => {
+            const { container } = render(
+                <Collar {...BASE} ignicion={IGNICION} alrededor={cuadradoDePrueba()} />,
+            );
+            const resumen = container.querySelector(".resumen-alrededor") as Element;
+            const origen = container.querySelector(".origen") as Element;
+            const plegado = container.querySelector("details") as Element;
+            expect(resumen).not.toBeNull();
+            expect(origen.compareDocumentPosition(resumen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(resumen.compareDocumentPosition(plegado) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
+
+        it("un aviso del cuadrado no borra el resultado de la celda", () => {
+            const { container } = render(
+                <Collar {...BASE} ignicion={IGNICION} avisoAlrededor="Falló el cuadrado." />,
+            );
+            expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,670");
+            expect(screen.getByRole("alert").textContent).toBe("Falló el cuadrado.");
+        });
+
+        it("sin resultado de celda no hay resumen del cuadrado", () => {
+            const { container } = render(
+                <Collar {...BASE} consultando calculandoAlrededor alrededor={null} />,
+            );
+            expect(container.querySelector(".resumen-alrededor")).toBeNull();
+        });
     });
 });
