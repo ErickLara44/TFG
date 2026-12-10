@@ -282,3 +282,64 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   - La red supera a los árboles que ven solo el píxel central, pero queda 0,034 por debajo de XGBoost parche. Es una semilla: falta el intervalo por remuestreo pareado antes de decir quién gana.
   - El pico en la época 3 y la validación ruidosa (la pérdida salta en la 7) apuntan a que la red sobreajusta pronto.
   - iberfire-26 avisada con la ruta y el contrato. La cadena sigue con la CNN y las LSTM con semillas 42/1/2.
+- 04-12 (mediodía): **orden del disco, decidido por Erick:** primero propagación y después las semillas 1 y 2 de la ConvLSTM de ignición v3, que aprobó a través de iberfire-f2.
+  - `scripts/exploracion/cadena_propagacion_a3.sh` espera a «CADENA TERMINADA» de la cadena de ignición v3 y entonces:
+    1. regenera `spread_firms` en `patches/spread_firms_a3`;
+    2. comprueba en el manifiesto que lleva CLC por año y retardo 20, con ±5 % de las 2.001 muestras;
+    3. calcula las líneas base;
+    4. entrena ConvLSTM, CNN y LSTM con las semillas 42/1/2/3, con los argumentos del 15-11 y los checkpoints en `models/spread_a3/`;
+    5. entrena la ConvLSTM de ignición con las semillas 1 y 2.
+  - iberfire-f2 rehace `resultados.tex` y pedirá predicciones por muestra para el bootstrap, SHAP v3 y el muestreo del cuaderno de AAA. Todavía no está en la cola: espera al visto bueno de Erick a su diseño.
+- 05-12 (10:46): **CNN v3 terminada** (`models/negv3/ignition_cnn_v2_negv3.pth`, semilla 42). Paró en la época 9 por paciencia 5; la mejor fue la 4.
+  - Validación: AUPRC 0,728, AUROC 0,818. Test 2023-24: AUPRC 0,710, AUROC 0,802 (umbral 0,512, F1 0,601).
+  - Empata con la ConvLSTM (0,710 / 0,800) y queda igual de lejos de XGBoost parche (0,744 / 0,827). Una semilla cada una.
+  - Debía acabar hacia las 17:00 del 04-12. El Mac, a batería, se durmió al cerrar la tapa de las 16:55 del 04-12 a las 10:17 del 05-12 (`pmset -g log`, «Clamshell Sleep»), y otra vez desde las 12:16 del 05-12, con la LSTM s42 a medias: ~26 h perdidas.
+- 05-12 (21:00): **Erick paró la cadena y expulsó el disco.** Quedan hechas las series de la LSTM (`models/negv3/series_ignicion_v3*.npz`); la LSTM semilla 42 iba por la época 9 (mejor val 0,634 en la 5) y no tiene checkpoint final.
+  - La cola de propagación A3 también se paró, sin haber empezado (seguía esperando).
+  - Al volver el disco se relanzan las dos colas tal cual: la cadena se salta lo hecho y rehace la LSTM s42 desde cero (~1 min por época).
+- 05-12 (23:57): **cadena de ignición v3 terminada.** Relanzada a las 22:24; la LSTM s42 repite la misma curva que la corrida cortada (mejor val 0,634 en la época 5).
+  - LSTM, test 2023-24, AUPRC / AUROC: s42 0,694 / 0,790; s1 0,685 / 0,788; s2 0,691 / 0,789. Media 0,690 ± 0,005. En validación, 0,634 de media.
+  - Empata con XGBoost temporal (0,695), que ve la misma serie de 3 días del píxel central. Queda 0,016 por debajo de la CNN y la ConvLSTM (una semilla cada una, sin dispersión medida).
+  - En validación la distancia a la CNN es 0,09; en test, 0,016. El peso del entorno depende de los años: no afirmar más que eso sin el remuestreo.
+- 06-12 (00:12): **propagación A3 en marcha.** `spread_firms_a3` regenerado: 2.001 muestras (1.216 / 458 / 327), CLC por año y retardo 20; puerta A3 superada. Líneas base hechas; entrenando la ConvLSTM s42.
+- 06-12 (01:00): **propagación A3 terminada** (checkpoints en `models/spread_a3/`, resultados en `outputs/resultados_spread_firms_a3_*.json`). AUPRC de test, media ± σ de las semillas 42/1/2/3, entre paréntesis la cifra del 15-11 con las fugas:
+  - ConvLSTM 0,277 ± 0,036 (0,289); IoU 0,210.
+  - CNN 0,213 ± 0,144 (0,218). La s2 vuelve a no aprender (0,006), igual que el 15-11: con esa semilla la CNN no arranca. Las tres que convergen: 0,282 ± 0,051 (0,289).
+  - LSTM por píxel 0,197 ± 0,004 (0,183).
+  - XGBoost vista rica 0,193 (0,195); Random Forest 0,181 (0,176); logística 0,178 (0,177); XGBoost 10 rasgos 0,154 (0,157); dilatación 0,107 (0,107).
+  - Las fugas de NDVI/LAI y CLC apenas movían propagación (≤ 0,014). La lectura no cambia: con contexto espacial, ~0,28 frente a ~0,19 del mejor tabular.
+  - La cola sigue con la ConvLSTM de ignición s1 desde las 01:00 y después la s2 (~10 h cada una).
+- 06-12 (01:30): **Erick pide buscar cómo pasar de 0,75 en ignición, y mejorar propagación.** Condición que puse: todo se elige en validación y el test se mira una vez; se reporta lo elegido aunque otra variante saque más en test.
+  - **Propagación, promedio de semillas** (`scripts/exploracion/ensamble_semillas_spread.py`, `outputs/ensamble_semillas_spread_a3.json`). Entra una semilla si su AUPRC de validación pasa de 0,05 (fuera solo la CNN s2). Cada modelo reproduce su AUPRC publicado.
+
+    | Candidato | AUPRC val | AUPRC test | IoU test |
+    |---|---|---|---|
+    | ConvLSTM, 4 semillas | 0,264 | 0,346 | 0,220 |
+    | **CNN, 3 semillas (elegido)** | **0,290** | **0,319** | 0,239 |
+    | ConvLSTM + CNN, 7 | 0,283 | 0,356 | 0,232 |
+    | ConvLSTM + CNN + LSTM, 11 | 0,289 | 0,340 | 0,241 |
+
+    Promediar semillas sube de ~0,28 por modelo a 0,32–0,36; el elegido da 1,8 veces la logística (0,178). Con 458 incendios de validación los cuatro candidatos están a menos de 0,03 entre sí en val: la validación no los separa bien.
+  - **Ignición, XGBoost parche ajustado en validación** (`scripts/exploracion/xgb_ajuste_val_ignicion.py`, en marcha con `nice` en CPU, no frena a la ConvLSTM). La configuración publicada da 0,696 en validación (y reproduce 0,744 en test). **Resultado (02:24):** la elegida es profundidad 4, lr 0,1, min_child_weight 10, colsample 0,8 (382 árboles), con 0,719 en validación. En test da **0,7445 / AUROC 0,830, frente a 0,7437 de la publicada: no mejora.** Con otras cuatro semillas la misma configuración baja a 0,707–0,709 en validación, así que parte de su ventaja era suerte de la selección. El promedio de 5 no superó a la semilla 42 en validación y la regla se quedó con ella. Conclusión: XGBoost ya estaba en su techo con estas 444 variables. Dato que cuenta: en validación las redes (ConvLSTM 0,724, CNN 0,728) superan a XGBoost y en test es al revés, así que son complementarias.
+  - **Ignición, XGBoost + redes** (`scripts/exploracion/cola_ensamble_ignicion.sh`): espera a «COLA A3 TERMINADA», saca la probabilidad por parche de todas las redes (`predicciones_ignicion_v3.py`) y elige en validación entre xgb, convlstm, xgb+convlstm, xgb+convlstm+cnn y xgb+convlstm+cnn+lstm (`ensamble_ignicion_v3.py`). Esas predicciones sirven también para el remuestreo pareado.
+- **06-12 15:00, la cola A3 se paró.** El disco externo se desconectó hacia las 14:00 y no volvió en una hora (`train/patch_66778.pt`, «no ha vuelto en 3600 s»). En ese momento la ConvLSTM de ignición s1 iba por la época 3 (mejor val 0,710 en la época 2). Por eso tampoco corrió la combinación. Nadie lo vio hasta el 09-12 a las 23:10. El parcial no guarda el estado del optimizador, así que la s1 vuelve a empezar desde cero; con la semilla fija sale lo mismo.
+- **09-12 23:14, nueva cola** (`scripts/exploracion/cola_semillas_convlstm_y_ensamble.sh`). Si el disco se cae, espera a que vuelva y repite el paso (hasta 4 intentos); para solo ante un fallo con el disco presente. Hace la combinación provisional, luego la ConvLSTM s1 y s2 y luego la combinación final con las tres semillas.
+- **09-12 23:35, combinación XGBoost + redes, provisional con la ConvLSTM solo s42** (`outputs/ensamble_ignicion_v3_provisional_s42.json`). Cada red reproduce su AUPRC publicado en val y test.
+
+    | Candidato | AUPRC val | AUPRC test | AUROC test |
+    |---|---|---|---|
+    | xgb (ajustado) | 0,719 | 0,7445 | 0,830 |
+    | convlstm | 0,724 | 0,7096 | 0,800 |
+    | xgb + convlstm | 0,740 | 0,7428 | 0,828 |
+    | **xgb + convlstm + cnn (elegido)** | **0,745** | **0,7394** | 0,825 |
+    | xgb + convlstm + cnn + lstm | 0,733 | 0,7403 | 0,825 |
+
+    **No pasa de 0,75.** Combinar sube la validación unas 0,025, pero en test ningún candidato supera a XGBoost solo. Corrige lo que dije a las 02:24: en validación parecen complementarias, en test no. Lo que de verdad hay es un cambio entre periodos:
+
+    | | val (2021–22) | test (2023–24) |
+    |---|---|---|
+    | XGBoost | 0,719 | 0,745 (sube) |
+    | Redes | 0,72–0,73 | 0,71 (bajan) |
+
+    Las redes generalizan peor a 2023–24. Para la memoria, la cifra elegida en validación es la del ensamble (0,739 provisional); XGBoost solo, 0,744, es el mejor modelo individual. Cualquier ajuste más guiado por test sería sobreajustar al test. La cifra final llega con la combinación de las tres semillas.
+- **10-12 11:06, ConvLSTM de ignición v3, semilla 1.** Paró en la época 9: cinco épocas sin mejorar desde la 4, que se queda como elegida. Validación: AUPRC 0,712 (umbral 0,404). **Test: AUPRC 0,711, AUROC 0,808, F1 0,648.** La semilla 42 dio 0,710 en test, así que las dos coinciden. La semilla 2 empezó a las 11:06 y debería acabar hacia las 21:00–23:00. Después viene la combinación final.
