@@ -198,21 +198,39 @@ async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     if "error" in features:
         return {"error": features["error"]}
 
-    model = get_ignition_model()
-    device = next(model.parameters()).device
-    input_tensor = torch.from_numpy(tensor_np).to(device)
-
-    with torch.no_grad():
-        logit = model(input_tensor)["ignition"].item()
-    prob = float(torch.sigmoid(torch.tensor(logit)).item())
+    # Por la misma funcion que las celdas del cuadrado de alrededor, con un
+    # lote de 1: asi la central del cuadrado y esta cifra son el mismo numero.
+    prob = float(probabilidades_en_lote(tensor_np)[0])
 
     return {
         "probabilidad": prob,
-        # En minuscula: es el nombre que la interfaz usa tal cual, como
-        # rotulo y como nombre del color (`--bajo`, `--moderado`...).
-        "nivel": nivel_de_riesgo(prob, _ignition_meta).lower(),
+        "nivel": nivel_servido(prob),
         "cortes": cortes_de(_ignition_meta),
     }
+
+
+def probabilidades_en_lote(parches: np.ndarray) -> np.ndarray:
+    """`(N, T, C, 64, 64)` -> `(N,)` probabilidades del modelo servido.
+
+    En el dispositivo donde este cargado (hoy, CPU). Lo usan la consulta de
+    celda, con N = 1, y el cuadrado de alrededor.
+    """
+    model = get_ignition_model()
+    device = next(model.parameters()).device
+    entrada = torch.from_numpy(np.ascontiguousarray(parches)).to(device)
+    with torch.no_grad():
+        logits = model(entrada)["ignition"]
+    return torch.sigmoid(logits).cpu().numpy().astype(np.float64)
+
+
+def nivel_servido(prob: float) -> str:
+    """El nivel de `prob` con los cortes del modelo servido, en minuscula.
+
+    En minuscula: es el nombre que la interfaz usa tal cual, como rotulo y
+    como nombre del color (`--bajo`, `--moderado`...).
+    """
+    get_ignition_model()
+    return nivel_de_riesgo(prob, _ignition_meta).lower()
 
 def get_spread_model():
     """RETIRADO. Ver docs/auditoria_propagacion.md (auditoria del 23/09/2026).
