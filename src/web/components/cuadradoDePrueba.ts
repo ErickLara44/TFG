@@ -6,7 +6,7 @@ import type { Alrededor, CeldaAlrededor, NombreNivel } from "@/lib/api";
  * El de la celda (456, 361), la de 40,2534 N / 5,14 O. Los niveles rotan
  * celda a celda (bajo, moderado, alto, extremo...) y las `fuera` últimas
  * caen fuera de España. Con 3 fuera: 30 bajas, 30 moderadas, 29 altas y 29
- * extremas; la de más riesgo es la 3, (451, 359), a 5 km al norte.
+ * extremas; la de más riesgo es la 3, (451, 359), a 5 km al noroeste.
  */
 export const CORTES_DE_PRUEBA = {
     moderado: 0.3247738182544708,

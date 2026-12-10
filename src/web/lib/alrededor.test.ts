@@ -5,18 +5,19 @@ import { intensidad, resumir, rumbo } from "./alrededor";
 const CORTES = { moderado: 0.1, alto: 0.3, extremo: 0.7 };
 
 describe("rumbo", () => {
-    it("fil crece hacia el sur y col hacia el este", () => {
-        expect(rumbo(-3, 3)).toBe("noreste");
-        expect(rumbo(4, 0)).toBe("sur");
-        expect(rumbo(0, -2)).toBe("oeste");
-        expect(rumbo(2, -2)).toBe("suroeste");
-    });
+    // De `[lat, lon]` a `[lat, lon]`, respecto al norte del mapa (el real), no
+    // al de la rejilla, que sobre España va girada unos 10 grados.
+    const DESDE: [number, number] = [40, -5];
 
-    it("los ocho", () => {
-        expect(rumbo(-1, 0)).toBe("norte");
-        expect(rumbo(0, 1)).toBe("este");
-        expect(rumbo(1, 1)).toBe("sureste");
-        expect(rumbo(-1, -1)).toBe("noroeste");
+    it("los ocho, con la longitud escalada por la latitud", () => {
+        expect(rumbo(DESDE, [40.05, -5])).toBe("norte");
+        expect(rumbo(DESDE, [40.05, -4.94])).toBe("noreste");
+        expect(rumbo(DESDE, [40, -4.9])).toBe("este");
+        expect(rumbo(DESDE, [39.95, -4.94])).toBe("sureste");
+        expect(rumbo(DESDE, [39.95, -5])).toBe("sur");
+        expect(rumbo(DESDE, [39.95, -5.06])).toBe("suroeste");
+        expect(rumbo(DESDE, [40, -5.1])).toBe("oeste");
+        expect(rumbo(DESDE, [40.05, -5.06])).toBe("noroeste");
     });
 });
 
@@ -43,9 +44,9 @@ const NIVEL_DE = (p: number): NombreNivel =>
     p >= CORTES.extremo ? "extremo" : p >= CORTES.alto ? "alto" : p >= CORTES.moderado ? "moderado" : "bajo";
 
 /**
- * 121 celdas, centro en (100, 200). Las tres ultimas fuera de España; las
- * diez primeras moderadas, las cinco siguientes altas, la (-3, +3) extrema y
- * el resto bajas.
+ * 121 celdas, centro en (456, 361), la de 40,2534 N / 5,14 O. Las tres
+ * ultimas fuera de España; las diez primeras moderadas, las cinco siguientes
+ * altas, la (-3, +3) extrema y el resto bajas.
  */
 function hecho(cambios: Record<number, number | null> = {}): Alrededor {
     const celdas: CeldaAlrededor[] = [];
@@ -57,8 +58,8 @@ function hecho(cambios: Record<number, number | null> = {}): Alrededor {
         if (i >= 118) p = null;
         if (i in cambios) p = cambios[i];
         celdas.push({
-            fil: 100 + Math.floor(i / 11) - 5,
-            col: 200 + (i % 11) - 5,
+            fil: 456 + Math.floor(i / 11) - 5,
+            col: 361 + (i % 11) - 5,
             probabilidad: p,
             nivel: p === null ? null : NIVEL_DE(p),
         });
@@ -69,7 +70,7 @@ function hecho(cambios: Record<number, number | null> = {}): Alrededor {
         fecha_objetivo: "2024-08-15",
         ultimo_dia_ventana: "2024-08-14",
         ruta: "cubo",
-        centro: { fil: 100, col: 200 },
+        centro: { fil: 456, col: 361 },
         celdas,
     };
 }
@@ -88,6 +89,14 @@ describe("resumir", () => {
         expect(resumir(hecho()).maxima).toEqual({
             probabilidad: 0.95, distanciaKm: 4, rumbo: "noreste", esLaConsultada: false,
         });
+    });
+
+    it("el rumbo es el del mapa: la (-5, -2) queda al noroeste aunque en la rejilla quede al norte", () => {
+        // En la rejilla, -22 grados (norte); en el mapa, -32 (noroeste): la
+        // LAEA va girada unos 10 grados en el centro de la Península.
+        const maxima = resumir(hecho({ 3: 0.99 })).maxima;
+        expect(maxima?.rumbo).toBe("noroeste");
+        expect(maxima?.distanciaKm).toBe(5);
     });
 
     it("si la maxima es la central, se dice", () => {

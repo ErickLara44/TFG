@@ -1,4 +1,5 @@
 import type { Alrededor, Cortes, NombreNivel } from "./api";
+import { centroDeIndice } from "./laea";
 
 /**
  * Lo que se cuenta del cuadrado de alrededor: rumbo, intensidad del color y
@@ -10,11 +11,21 @@ import type { Alrededor, Cortes, NombreNivel } from "./api";
 const RUMBOS = ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"];
 
 /**
- * Hacia dónde queda la celda `(dfil, dcol)` vista desde el centro, en ocho
- * rumbos. `fil` crece hacia el sur y `col` hacia el este.
+ * Hacia dónde queda `hasta` vista desde `desde`, los dos en `[lat, lon]`, en
+ * ocho rumbos respecto al norte geográfico: el del mapa que se ve.
+ *
+ * No se cuenta en filas y columnas: la rejilla LAEA va girada sobre la
+ * Península (unos 10 grados en el centro, 11 en Galicia y Huelva), y una
+ * celda «al norte» en la rejilla puede verse al noroeste en el mapa, justo al
+ * lado de la frase que lo dice. A 11 km basta la aproximación plana, con la
+ * longitud escalada por el coseno de la latitud.
  */
-export function rumbo(dfil: number, dcol: number): string {
-    const grados = (Math.atan2(dcol, -dfil) * 180) / Math.PI;
+export function rumbo(desde: [number, number], hasta: [number, number]): string {
+    const [lat1, lon1] = desde;
+    const [lat2, lon2] = hasta;
+    const este = (lon2 - lon1) * Math.cos((lat1 * Math.PI) / 180);
+    const norte = lat2 - lat1;
+    const grados = (Math.atan2(este, norte) * 180) / Math.PI;
     const sector = ((Math.round(grados / 45) % 8) + 8) % 8;
     return RUMBOS[sector];
 }
@@ -90,7 +101,10 @@ export function resumir(a: Alrededor): Resumen {
                 : {
                       probabilidad: mejor.probabilidad,
                       distanciaKm: Math.round(Math.hypot(mejor.dfil, mejor.dcol)),
-                      rumbo: rumbo(mejor.dfil, mejor.dcol),
+                      rumbo: rumbo(
+                          centroDeIndice(a.centro.fil, a.centro.col),
+                          centroDeIndice(a.centro.fil + mejor.dfil, a.centro.col + mejor.dcol),
+                      ),
                       esLaConsultada: mejor.dfil === 0 && mejor.dcol === 0,
                   },
         media: evaluadas > 0 ? suma / evaluadas : null,

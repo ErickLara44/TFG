@@ -61,7 +61,9 @@ describe("ResumenAlrededor", () => {
 
     it("la celda con más riesgo, con su distancia y su rumbo", () => {
         montar();
-        expect(screen.getByText("La celda con más riesgo: 0,995, a 5 km al norte.")).not.toBeNull();
+        // La (451, 359) está a (-5, -2) de la central: al norte en la rejilla,
+        // al noroeste en el mapa, que es lo que ve quien lee.
+        expect(screen.getByText("La celda con más riesgo: 0,995, a 5 km al noroeste.")).not.toBeNull();
     });
 
     it("si la de más riesgo es la consultada, lo dice así", () => {
