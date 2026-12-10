@@ -1,6 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { consultarIgnicion, fechaDeHoy, type Ignicion, type Respuesta } from "@/lib/api";
+import {
+    consultarAlrededor,
+    consultarIgnicion,
+    fechaDeHoy,
+    type Alrededor,
+    type Ignicion,
+    type Respuesta,
+} from "@/lib/api";
+import { cuadradoDePrueba } from "./cuadradoDePrueba";
 import Tablero from "./Tablero";
 
 // La API, sustituida: lo que se comprueba es qué pregunta el tablero y qué hace
@@ -8,28 +16,60 @@ import Tablero from "./Tablero";
 vi.mock("@/lib/api", async (original) => ({
     ...(await original<typeof import("@/lib/api")>()),
     consultarIgnicion: vi.fn(),
+    consultarAlrededor: vi.fn(),
 }));
 
-// El mapa, reducido a sus dos salidas: un click en el mapa y uno en un incendio.
+// El mapa, reducido a sus dos salidas (un click en el mapa y uno en un
+// incendio) y a lo que recibe del cuadrado: qué centro pinta y si espera.
 vi.mock("@/components/MapaContainer", () => ({
     default: ({
         onPunto,
         onIncendio,
+        alrededor,
+        calculandoAlrededor,
     }: {
         onPunto: (lat: number, lon: number) => void;
         onIncendio: (incendio: { inicio: string; lat: number; lon: number }) => void;
+        alrededor: Alrededor | null;
+        calculandoAlrededor: boolean;
     }) => (
         <div>
             <button onClick={() => onPunto(40.1, -5.2)}>pinchar el mapa</button>
             <button onClick={() => onIncendio({ inicio: "2023-07-15", lat: 41.5, lon: -6.5 })}>
                 pinchar un incendio
             </button>
+            <span data-testid="cuadrado-del-mapa">
+                {alrededor ? `centro ${alrededor.centro.fil}` : "ninguno"}
+            </span>
+            <span data-testid="mapa-calculando">{calculandoAlrededor ? "sí" : "no"}</span>
         </div>
     ),
 }));
 
 afterEach(cleanup);
-beforeEach(() => vi.mocked(consultarIgnicion).mockReset());
+beforeEach(() => {
+    vi.mocked(consultarIgnicion).mockReset();
+    vi.mocked(consultarAlrededor).mockReset();
+    // Por defecto el cuadrado no llega nunca: los tests de la celda no lo miran.
+    vi.mocked(consultarAlrededor).mockImplementation(() => new Promise(() => {}));
+});
+
+/** Una promesa que el test suelta cuando quiere. */
+function pendiente<T>() {
+    let soltar: (valor: T) => void = () => {};
+    const promesa = new Promise<T>((resolver) => {
+        soltar = resolver;
+    });
+    return { promesa, soltar: (valor: T) => soltar(valor) };
+}
+
+/** Un cuadrado bueno con su centro en la fila `fil`. */
+function cuadrado(fil: number): Respuesta<Alrededor> {
+    const datos = cuadradoDePrueba();
+    return { ok: true, datos: { ...datos, centro: { ...datos.centro, fil } } };
+}
+
+const cuadradoDelMapa = () => screen.getByTestId("cuadrado-del-mapa").textContent;
 
 function respuesta(probabilidad: number): Respuesta<Ignicion> {
     return {
@@ -96,5 +136,90 @@ describe("Tablero", () => {
         fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
         expect((await screen.findByRole("alert")).textContent).toBe("El servicio meteorológico no responde.");
         expect(container.querySelector(".lectura-cifra")).toBeNull();
+    });
+
+    describe("el cuadrado de alrededor", () => {
+        it("un clic pide la celda y el cuadrado a la vez, antes de que responda ninguna", () => {
+            vi.mocked(consultarIgnicion).mockImplementation(() => new Promise(() => {}));
+            render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            expect(vi.mocked(consultarIgnicion).mock.calls).toEqual([[40.1, -5.2, fechaDeHoy()]]);
+            expect(vi.mocked(consultarAlrededor).mock.calls).toEqual([[40.1, -5.2, fechaDeHoy()]]);
+        });
+
+        it("con la celda resuelta y el cuadrado pendiente, la cifra y «Calculando el alrededor…»", async () => {
+            vi.mocked(consultarIgnicion).mockResolvedValue(respuesta(0.67));
+            const { container } = render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            await waitFor(() => expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,670"));
+            expect(container.querySelector(".collar")?.textContent).toContain("Calculando el alrededor…");
+            expect(screen.getByTestId("mapa-calculando").textContent).toBe("sí");
+            expect(cuadradoDelMapa()).toBe("ninguno");
+        });
+
+        it("cuando llega, el mapa lo pinta y el panel lo resume", async () => {
+            vi.mocked(consultarIgnicion).mockResolvedValue(respuesta(0.67));
+            vi.mocked(consultarAlrededor).mockResolvedValue(cuadrado(456));
+            const { container } = render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            await waitFor(() => expect(cuadradoDelMapa()).toBe("centro 456"));
+            expect(container.querySelector(".resumen-titulo")?.textContent).toBe(
+                "Alrededor: 118 celdas de 1 km (11 × 11 km)",
+            );
+            expect(screen.getByTestId("mapa-calculando").textContent).toBe("no");
+        });
+
+        it("el cuadrado de un clic anterior que llega el último no se pinta", async () => {
+            const primero = pendiente<Respuesta<Alrededor>>();
+            vi.mocked(consultarIgnicion).mockResolvedValue(respuesta(0.67));
+            vi.mocked(consultarAlrededor)
+                .mockImplementationOnce(() => primero.promesa)
+                .mockResolvedValueOnce(cuadrado(222));
+            render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            fireEvent.click(screen.getByRole("button", { name: "pinchar un incendio" }));
+            await waitFor(() => expect(cuadradoDelMapa()).toBe("centro 222"));
+            primero.soltar(cuadrado(111));
+            await new Promise((r) => setTimeout(r, 20));
+            expect(cuadradoDelMapa()).toBe("centro 222");
+        });
+
+        it("si la celda da aviso, no se pinta ningún cuadrado aunque llegue bien", async () => {
+            vi.mocked(consultarIgnicion).mockResolvedValue({ ok: false, aviso: "Esa celda está fuera de España." });
+            vi.mocked(consultarAlrededor).mockResolvedValue(cuadrado(456));
+            const { container } = render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            await screen.findByRole("alert");
+            await new Promise((r) => setTimeout(r, 20));
+            expect(cuadradoDelMapa()).toBe("ninguno");
+            expect(screen.getByTestId("mapa-calculando").textContent).toBe("no");
+            expect(container.textContent).not.toContain("Calculando el alrededor…");
+        });
+
+        it("si el cuadrado da aviso, la cifra de la celda sigue y el aviso sale en su sección", async () => {
+            vi.mocked(consultarIgnicion).mockResolvedValue(respuesta(0.67));
+            vi.mocked(consultarAlrededor).mockResolvedValue({
+                ok: false, aviso: "La lectura del datacubo ha fallado.",
+            });
+            const { container } = render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            expect((await screen.findByRole("alert")).textContent).toBe("La lectura del datacubo ha fallado.");
+            expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,670");
+            expect(cuadradoDelMapa()).toBe("ninguno");
+            expect(screen.getByTestId("mapa-calculando").textContent).toBe("no");
+        });
+
+        it("cambiar la fecha con un punto elegido pide también un cuadrado nuevo, y borra el viejo", async () => {
+            vi.mocked(consultarIgnicion).mockResolvedValue(respuesta(0.67));
+            vi.mocked(consultarAlrededor)
+                .mockResolvedValueOnce(cuadrado(456))
+                .mockImplementationOnce(() => new Promise(() => {}));
+            render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            await waitFor(() => expect(cuadradoDelMapa()).toBe("centro 456"));
+            fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2024-08-01" } });
+            expect(vi.mocked(consultarAlrededor).mock.calls[1]).toEqual([40.1, -5.2, "2024-08-01"]);
+            await waitFor(() => expect(cuadradoDelMapa()).toBe("ninguno"));
+        });
     });
 });

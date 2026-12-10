@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Collar from "@/components/Collar";
 import MapaContainer from "@/components/MapaContainer";
-import { consultarIgnicion, fechaDeHoy, type Ignicion } from "@/lib/api";
+import {
+    consultarAlrededor,
+    consultarIgnicion,
+    fechaDeHoy,
+    type Alrededor,
+    type Ignicion,
+} from "@/lib/api";
 import { coordenadaDesde } from "@/lib/formato";
 
 /**
@@ -20,25 +26,51 @@ export default function Tablero() {
     const [ignicion, setIgnicion] = useState<Ignicion | null>(null);
     const [aviso, setAviso] = useState<string | null>(null);
     const [consultando, setConsultando] = useState(false);
+    const [alrededor, setAlrededor] = useState<Alrededor | null>(null);
+    const [calculandoAlrededor, setCalculandoAlrededor] = useState(false);
+    const [avisoAlrededor, setAvisoAlrededor] = useState<string | null>(null);
 
     // Dos clicks seguidos en el mapa lanzan dos peticiones; la primera puede
     // volver despues de la segunda y pisar el resultado bueno. El contador
     // descarta las respuestas que ya no corresponden a la consulta vigente.
     const consultaVigente = useRef(0);
 
+    /**
+     * La celda y su cuadrado de alrededor se piden a la vez: el cuadrado
+     * tarda unos segundos más y así no espera a la celda. Se pinta solo si
+     * la celda fue bien (si la celda da un aviso, el cuadrado no se mira) y
+     * solo si sigue siendo la consulta vigente.
+     */
     async function consultar(lat: number, lon: number, cuando: string) {
         const mia = ++consultaVigente.current;
         setPunto({ lat, lon });
         setIgnicion(null);
         setAviso(null);
         setConsultando(true);
+        setAlrededor(null);
+        setAvisoAlrededor(null);
+        setCalculandoAlrededor(true);
 
-        const respuesta = await consultarIgnicion(lat, lon, cuando);
+        const pedidaCelda = consultarIgnicion(lat, lon, cuando);
+        const pedidoCuadrado = consultarAlrededor(lat, lon, cuando);
+
+        const respuesta = await pedidaCelda;
         if (mia !== consultaVigente.current) return;
 
         setConsultando(false);
-        if (respuesta.ok) setIgnicion(respuesta.datos);
-        else setAviso(respuesta.aviso);
+        if (!respuesta.ok) {
+            setAviso(respuesta.aviso);
+            setCalculandoAlrededor(false);
+            return;
+        }
+        setIgnicion(respuesta.datos);
+
+        const cuadrado = await pedidoCuadrado;
+        if (mia !== consultaVigente.current) return;
+
+        setCalculandoAlrededor(false);
+        if (cuadrado.ok) setAlrededor(cuadrado.datos);
+        else setAvisoAlrededor(cuadrado.aviso);
     }
 
     // Una consulta se puede traer escrita en la dirección:
@@ -72,10 +104,9 @@ export default function Tablero() {
                 ignicion={ignicion}
                 aviso={aviso}
                 consultando={consultando}
-                // El cuadrado se pide en la Tarea 7 del plan del 09-12.
-                alrededor={null}
-                calculandoAlrededor={false}
-                avisoAlrededor={null}
+                alrededor={alrededor}
+                calculandoAlrededor={calculandoAlrededor}
+                avisoAlrededor={avisoAlrededor}
             />
             <MapaContainer
                 punto={punto}
@@ -86,9 +117,8 @@ export default function Tablero() {
                     setFecha(incendio.inicio);
                     void consultar(incendio.lat, incendio.lon, incendio.inicio);
                 }}
-                // El cuadrado se pide en la Tarea 7 del plan del 09-12.
-                alrededor={null}
-                calculandoAlrededor={false}
+                alrededor={alrededor}
+                calculandoAlrededor={calculandoAlrededor}
             />
         </main>
     );
