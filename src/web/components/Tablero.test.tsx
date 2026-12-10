@@ -144,7 +144,22 @@ describe("Tablero", () => {
             render(<Tablero />);
             fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
             expect(vi.mocked(consultarIgnicion).mock.calls).toEqual([[40.1, -5.2, fechaDeHoy()]]);
-            expect(vi.mocked(consultarAlrededor).mock.calls).toEqual([[40.1, -5.2, fechaDeHoy()]]);
+            expect(vi.mocked(consultarAlrededor).mock.calls).toEqual([
+                [40.1, -5.2, fechaDeHoy(), expect.stringMatching(/^[0-9a-f]{16}$/)],
+            ]);
+        });
+
+        it("cada pestaña pide con su identificador, el mismo en todas sus consultas", () => {
+            vi.mocked(consultarIgnicion).mockImplementation(() => new Promise(() => {}));
+            const primera = render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            fireEvent.click(screen.getByRole("button", { name: "pinchar un incendio" }));
+            primera.unmount();
+            render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            const [a, b, otra] = vi.mocked(consultarAlrededor).mock.calls.map((llamada) => llamada[3]);
+            expect(a).toBe(b);
+            expect(otra).not.toBe(a);
         });
 
         it("con la celda resuelta y el cuadrado pendiente, la cifra y «Calculando el alrededor…»", async () => {
@@ -218,7 +233,7 @@ describe("Tablero", () => {
             fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
             await waitFor(() => expect(cuadradoDelMapa()).toBe("centro 456"));
             fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2024-08-01" } });
-            expect(vi.mocked(consultarAlrededor).mock.calls[1]).toEqual([40.1, -5.2, "2024-08-01"]);
+            expect(vi.mocked(consultarAlrededor).mock.calls[1].slice(0, 3)).toEqual([40.1, -5.2, "2024-08-01"]);
             await waitFor(() => expect(cuadradoDelMapa()).toBe("ninguno"));
         });
     });

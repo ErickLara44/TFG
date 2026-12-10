@@ -192,19 +192,40 @@ def test_la_api_atiende_una_celda_mientras_calcula_un_cuadrado(api, lento):
     assert terminado["celda"] < terminado["cuadrado"]
 
 
-def test_un_cuadrado_nuevo_deja_al_viejo(api, lento):
+def _dos_cuadrados(cliente_viejo, cliente_nuevo):
+    """Dos cuadrados; el segundo empieza 0,5 s despues, con el primero calculando."""
     async def dos():
         async def segundo():
             await asyncio.sleep(0.5)
-            return await alrededor.responder_alrededor(LAT, LON, "2020-06-17", hoy=HOY)
+            return await alrededor.responder_alrededor(LAT, LON, "2020-06-17", hoy=HOY,
+                                                       cliente=cliente_nuevo)
 
         return await asyncio.gather(
-            alrededor.responder_alrededor(LAT, LON, "2020-06-16", hoy=HOY), segundo())
+            alrededor.responder_alrededor(LAT, LON, "2020-06-16", hoy=HOY, cliente=cliente_viejo),
+            segundo())
 
-    viejo, nuevo = asyncio.run(dos())
+    return asyncio.run(dos())
+
+
+def test_un_cuadrado_nuevo_deja_al_viejo(api, lento):
+    viejo, nuevo = _dos_cuadrados("pestaña-a", "pestaña-a")
     assert viejo == {"error": alrededor.SUSTITUIDA}
     assert nuevo["fecha_objetivo"] == "2020-06-17"
     assert len(nuevo["celdas"]) == 121
+
+
+def test_dos_pestanyas_no_se_quitan_el_cuadrado(api, lento):
+    # Dos pestañas, o dos personas con la web desplegada: el cuadrado de una
+    # no deja a medias el de la otra.
+    a, b = _dos_cuadrados("pestaña-a", "pestaña-b")
+    assert len(a["celdas"]) == 121
+    assert len(b["celdas"]) == 121
+
+
+def test_las_pestanyas_que_se_recuerdan_estan_acotadas(api):
+    for i in range(alrededor.PESTANYAS_RECORDADAS + 50):
+        alrededor._apuntar(f"pestaña-{i}")
+    assert len(alrededor._vigentes) == alrededor.PESTANYAS_RECORDADAS
 
 
 # --- El endpoint ---
@@ -220,6 +241,29 @@ def test_el_endpoint_devuelve_lo_que_devuelve_la_consulta(api):
     datos = respuesta.json()
     assert set(datos) == CLAVES
     assert len(datos["celdas"]) == 121
+
+
+def test_el_endpoint_pasa_la_pestanya_a_la_consulta(api, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from src.api import main
+
+    recibido = {}
+
+    async def responder(lat, lon, fecha, hoy=None, cliente=""):
+        recibido["cliente"] = cliente
+        return {"error": "basta"}
+
+    monkeypatch.setattr(alrededor, "responder_alrededor", responder)
+    cliente = TestClient(main.app)
+    cliente.post("/predict/ignition/alrededor",
+                 json={"lat": LAT, "lon": LON, "date": "2020-06-16", "cliente": "9f3a"})
+    assert recibido["cliente"] == "9f3a"
+    # Una web anterior, que no lo manda, sigue valiendo.
+    respuesta = cliente.post("/predict/ignition/alrededor",
+                             json={"lat": LAT, "lon": LON, "date": "2020-06-16"})
+    assert respuesta.status_code == 200
+    assert recibido["cliente"] == ""
 
 
 def test_un_fallo_imprevisto_del_cuadrado_es_un_aviso_y_no_un_500(api, monkeypatch):

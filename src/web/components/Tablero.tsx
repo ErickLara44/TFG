@@ -7,6 +7,7 @@ import {
     consultarAlrededor,
     consultarIgnicion,
     fechaDeHoy,
+    idDePestanya,
     type Alrededor,
     type Ignicion,
 } from "@/lib/api";
@@ -35,6 +36,10 @@ export default function Tablero() {
     // descarta las respuestas que ya no corresponden a la consulta vigente.
     const consultaVigente = useRef(0);
 
+    // La API deja a medias el cuadrado anterior de esta pestaña cuando llega
+    // otro; para no tocar el de otras pestañas, cada una manda el suyo.
+    const [pestanya] = useState(idDePestanya);
+
     /**
      * La celda y su cuadrado de alrededor se piden a la vez: el cuadrado
      * tarda unos segundos más y así no espera a la celda. Se pinta solo si
@@ -52,7 +57,7 @@ export default function Tablero() {
         setCalculandoAlrededor(true);
 
         const pedidaCelda = consultarIgnicion(lat, lon, cuando);
-        const pedidoCuadrado = consultarAlrededor(lat, lon, cuando);
+        const pedidoCuadrado = consultarAlrededor(lat, lon, cuando, pestanya);
 
         const respuesta = await pedidaCelda;
         if (mia !== consultaVigente.current) return;

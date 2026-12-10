@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+from collections import OrderedDict
 from typing import Callable
 
 import httpx
@@ -27,10 +28,30 @@ LOTE = 32
 
 SUSTITUIDA = "Consulta sustituida por otra más reciente."
 
-# El numero del ultimo cuadrado pedido. Cada peticion se queda con el suyo; si
-# al empezar un lote ya no es el vigente, alguien ha pinchado en otro sitio o
-# ha cambiado la fecha, y este cuadrado se deja a medias.
-_vigente = 0
+# El numero del ultimo cuadrado pedido POR CADA PESTAÑA (la web manda un
+# identificador suyo, `cliente`). Cada peticion se queda con su numero; si al
+# empezar un lote ya no es el vigente de su pestaña, en esa pestaña se ha
+# pinchado en otro sitio o se ha cambiado la fecha, y este cuadrado se deja a
+# medias. Por pestaña y no para todo el proceso: dos pestañas, o dos personas
+# con la web desplegada, no se quitan el cuadrado la una a la otra.
+#
+# Se recuerdan las ultimas PESTANYAS_RECORDADAS; una pestaña olvidada con un
+# cuadrado en marcha lo deja a medias, que es lo mismo que pasaria si hubiera
+# pedido otro.
+PESTANYAS_RECORDADAS = 256
+_vigentes: OrderedDict[str, int] = OrderedDict()
+_ultimo = 0
+
+
+def _apuntar(cliente: str) -> int:
+    """Apunta un cuadrado nuevo de `cliente` y devuelve su numero."""
+    global _ultimo
+    _ultimo += 1
+    _vigentes[cliente] = _ultimo
+    _vigentes.move_to_end(cliente)
+    while len(_vigentes) > PESTANYAS_RECORDADAS:
+        _vigentes.popitem(last=False)
+    return _ultimo
 
 
 class Abandonado(Exception):
@@ -69,17 +90,19 @@ def calcular(bloque: np.ndarray, es_espanya: np.ndarray, radio: int,
 
 
 async def responder_alrededor(lat: float, lon: float, fecha: str,
-                              hoy: datetime.date | None = None) -> dict:
+                              hoy: datetime.date | None = None,
+                              cliente: str = "") -> dict:
     """La respuesta de `POST /predict/ignition/alrededor`.
 
     La misma validacion, la misma ruta (cubo o en vivo) y los mismos avisos
     que la consulta de celda (`consulta.responder_ignicion`). El modelo corre
     en un hilo aparte: la API sigue atendiendo consultas de celda mientras
     tanto. Un fallo imprevisto sale como excepcion y lo recoge el endpoint.
+
+    `cliente` identifica la pestaña que pide: un cuadrado nuevo de la misma
+    pestaña deja a medias el anterior; el de otra, no.
     """
-    global _vigente
-    _vigente += 1
-    este = _vigente
+    este = _apuntar(cliente)
 
     hoy = hoy or datetime.date.today()
     try:
@@ -92,7 +115,7 @@ async def responder_alrededor(lat: float, lon: float, fecha: str,
         bucle = asyncio.get_running_loop()
         probs = await bucle.run_in_executor(
             None, lambda: calcular(bloque, meta["es_espanya"], radio,
-                                   lambda: _vigente != este))
+                                   lambda: _vigentes.get(cliente) != este))
     except Abandonado:
         return {"error": SUSTITUIDA}
     except ValueError as exc:

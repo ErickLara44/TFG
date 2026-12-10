@@ -308,17 +308,35 @@ export function consultarIgnicion(
     );
 }
 
-/** El cuadrado de alrededor. Se pide a la vez que la celda y tarda más. */
+/**
+ * El cuadrado de alrededor. Se pide a la vez que la celda y tarda más.
+ *
+ * `cliente` identifica la pestaña: un cuadrado nuevo de la misma pestaña deja
+ * a medias en la API el que aún se esté calculando; el de otra, no.
+ */
 export function consultarAlrededor(
     lat: number,
     lon: number,
     fecha: string,
+    cliente: string,
 ): Promise<Respuesta<Alrededor>> {
     return pedir<Alrededor>(
         "/predict/ignition/alrededor",
-        envio({ lat, lon, date: fecha }),
+        envio({ lat, lon, date: fecha, cliente }),
         esAlrededor,
     );
+}
+
+/**
+ * Un identificador para la pestaña: 16 cifras hexadecimales al azar.
+ *
+ * `crypto.getRandomValues` y no `crypto.randomUUID`, que solo existe en
+ * contextos seguros y fallaría al abrir la web por http desde otra máquina.
+ */
+export function idDePestanya(): string {
+    return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+        b.toString(16).padStart(2, "0"),
+    ).join("");
 }
 
 export function consultarAvance(

@@ -295,16 +295,16 @@ function cuadrado() {
 }
 
 describe("consultarAlrededor", () => {
-    it("hace POST a /predict/ignition/alrededor con lat, lon y date", async () => {
+    it("hace POST a /predict/ignition/alrededor con lat, lon, date y la pestaña", async () => {
         const espia = vi.fn(async (_url: string, _init: RequestInit) =>
             new Response(JSON.stringify(cuadrado())),
         );
         vi.stubGlobal("fetch", espia);
-        const r = await consultarAlrededor(40.25, -5.14, "2024-08-15");
+        const r = await consultarAlrededor(40.25, -5.14, "2024-08-15", "9f3a");
         expect(espia.mock.calls[0][0]).toBe(API_BASE + "/predict/ignition/alrededor");
         expect(espia.mock.calls[0][1].method).toBe("POST");
         expect(JSON.parse(espia.mock.calls[0][1].body as string)).toEqual({
-            lat: 40.25, lon: -5.14, date: "2024-08-15",
+            lat: 40.25, lon: -5.14, date: "2024-08-15", cliente: "9f3a",
         });
         expect(r.ok).toBe(true);
         if (r.ok) {
@@ -316,19 +316,19 @@ describe("consultarAlrededor", () => {
     it("una respuesta sin celdas no es un cuadrado", async () => {
         const { celdas: _fuera, ...sinCeldas } = cuadrado();
         respondeCon(sinCeldas);
-        expect((await consultarAlrededor(40.25, -5.14, "2024-08-15")).ok).toBe(false);
+        expect((await consultarAlrededor(40.25, -5.14, "2024-08-15", "9f3a")).ok).toBe(false);
     });
 
     it("una celda con un nivel que no existe tampoco", async () => {
         const malo = cuadrado();
         malo.celdas[3] = { ...malo.celdas[3], nivel: "altisimo" };
         respondeCon(malo);
-        expect((await consultarAlrededor(40.25, -5.14, "2024-08-15")).ok).toBe(false);
+        expect((await consultarAlrededor(40.25, -5.14, "2024-08-15", "9f3a")).ok).toBe(false);
     });
 
     it("el aviso de la API llega como aviso", async () => {
         respondeCon({ error: "Consulta sustituida por otra más reciente." });
-        const r = await consultarAlrededor(40.25, -5.14, "2024-08-15");
+        const r = await consultarAlrededor(40.25, -5.14, "2024-08-15", "9f3a");
         expect(r.ok).toBe(false);
         if (!r.ok) expect(r.aviso).toBe("Consulta sustituida por otra más reciente.");
     });

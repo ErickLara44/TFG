@@ -6,7 +6,7 @@ from fastapi import FastAPI
 import os
 
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from . import alrededor
 from . import consulta
 from . import firms_live
@@ -70,6 +70,11 @@ class IgnitionRequest(BaseModel):
     lon: float
     date: str
 
+class AlrededorRequest(IgnitionRequest):
+    # La pestaña que pide, para que un cuadrado nuevo deje a medias solo el
+    # anterior de esa misma pestaña. Opcional: una web anterior no lo manda.
+    cliente: str = Field(default="", max_length=64)
+
 class SpreadRequest(BaseModel):
     lat: float
     lon: float
@@ -99,11 +104,12 @@ async def ignition(req: IgnitionRequest):
     return respuesta
 
 @app.post("/predict/ignition/alrededor")
-async def ignition_alrededor(req: IgnitionRequest):
+async def ignition_alrededor(req: AlrededorRequest):
     """El cuadrado de 11 x 11 km alrededor del punto. Ver src/api/alrededor.py."""
     print(f"\n[API REQUEST] Alrededor -> Fecha: {req.date} | Lat: {req.lat:.4f} | Lon: {req.lon:.4f}")
     try:
-        respuesta = await alrededor.responder_alrededor(req.lat, req.lon, req.date)
+        respuesta = await alrededor.responder_alrededor(req.lat, req.lon, req.date,
+                                                        cliente=req.cliente)
     except Exception as exc:  # noqa: BLE001 -- la frontera, como en /predict/ignition
         _registrar_imprevisto("/predict/ignition/alrededor", exc)
         return {"error": FALLO_IMPREVISTO}
