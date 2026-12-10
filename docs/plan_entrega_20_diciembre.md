@@ -341,3 +341,15 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
 
     Las redes generalizan peor a 2023–24. Para la memoria, la cifra elegida en validación es la del ensamble (0,739 provisional); XGBoost solo, 0,744, es el mejor modelo individual. Cualquier ajuste más guiado por test sería sobreajustar al test. La cifra final llega con la combinación de las tres semillas.
 - **10-12 11:06, ConvLSTM de ignición v3, semilla 1.** Paró en la época 9: cinco épocas sin mejorar desde la 4, que se queda como elegida. Validación: AUPRC 0,712 (umbral 0,404). **Test: AUPRC 0,711, AUROC 0,808, F1 0,648.** La semilla 42 dio 0,710 en test, así que las dos coinciden. La semilla 2 empezó a las 11:06 y debería acabar hacia las 21:00–23:00. Después viene la combinación final.
+- **10-12 23:13, la ConvLSTM s2 se cayó por sobrecarga del ordenador** («Shared memory manager connection has timed out»; carga 150–240 por otras sesiones de Claude Code en Antigravity), no por el disco. Iba por la época 7 (mejor val 0,705 en la 5). **Erick decide quedarse con 2 semillas** (s42 y s1, que en test coinciden: 0,710 y 0,711). En la memoria: la ConvLSTM de ignición se promedia sobre 2 semillas, la tercera cayó por un fallo de la máquina.
+- **10-12 23:39, combinación XGBoost + redes, FINAL** (`outputs/ensamble_ignicion_v3.json`; ConvLSTM = media de s42 y s1, LSTM = media de 3, CNN 1 semilla). La s1 reproduce su AUPRC publicado en val y test.
+
+    | Candidato | AUPRC val | AUPRC test | AUROC test |
+    |---|---|---|---|
+    | xgb (ajustado) | 0,719 | 0,7445 | 0,830 |
+    | convlstm (2 semillas) | 0,727 | 0,7185 | 0,809 |
+    | xgb + convlstm | 0,740 | 0,7465 | 0,831 |
+    | **xgb + convlstm + cnn (elegido)** | **0,744** | **0,7416** | 0,827 |
+    | xgb + convlstm + cnn + lstm | 0,732 | 0,7419 | 0,826 |
+
+    **Cifra para la memoria: 0,742 de AUPRC en test** (AUROC 0,827, F1 0,657 con umbral 0,418 elegido en validación, precisión 0,647, exhaustividad 0,668). No llega a 0,75. Se reporta el elegido aunque xgb+convlstm saque 0,7465 en test. Promediar dos semillas sube la ConvLSTM sola de 0,710 a 0,719. Las diferencias entre candidatos (≤ 0,007) son del orden del ruido: se comprueba con el remuestreo pareado por días.
