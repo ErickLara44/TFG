@@ -1,0 +1,211 @@
+{
+  "familias": {
+    "meteorologia": "^(FWI|LST|t2m_|RH_|wind_|total_precipitation|surface_pressure)",
+    "humedad_del_suelo": "^SWI_",
+    "vegetacion": "^(NDVI|LAI)$",
+    "cobertura_y_combustible": "^CLC_",
+    "relieve_e_hidrografia": "^(elevation|slope|aspect_|is_waterbody|dist_to_waterways)",
+    "presencia_humana": "^(popdens|dist_to_roads|dist_to_railways|is_natura2000)",
+    "calendario": "^(day_of_year|is_holiday|is_weekend)",
+    "fuego_de_hoy": "^fire_state$"
+  },
+  "estaticas": [
+    "cobertura_y_combustible",
+    "presencia_humana",
+    "relieve_e_hidrografia"
+  ],
+  "modelos": {
+    "ignicion_convlstm": {
+      "fuente": "outputs/shap_ignicion_v3_m7_n200.json",
+      "por_familia": {
+        "meteorologia": 0.24936517468627262,
+        "presencia_humana": 0.2154580377769513,
+        "cobertura_y_combustible": 0.18242761253823564,
+        "relieve_e_hidrografia": 0.14247661427084674,
+        "vegetacion": 0.08002742856785061,
+        "calendario": 0.07761044194515064,
+        "humedad_del_suelo": 0.052634690214692484
+      },
+      "canales": {
+        "presencia_humana": 4,
+        "relieve_e_hidrografia": 3,
+        "cobertura_y_combustible": 7,
+        "vegetacion": 2,
+        "meteorologia": 15,
+        "humedad_del_suelo": 2,
+        "calendario": 4
+      },
+      "media_por_canal": {
+        "meteorologia": 0.01662434497908484,
+        "presencia_humana": 0.053864509444237825,
+        "cobertura_y_combustible": 0.026061087505462235,
+        "relieve_e_hidrografia": 0.04749220475694891,
+        "vegetacion": 0.040013714283925306,
+        "calendario": 0.01940261048628766,
+        "humedad_del_suelo": 0.026317345107346242
+      },
+      "estaticas": 0.5403622645860336,
+      "dinamicas": 0.45963773541396635
+    },
+    "ignicion_xgboost_parche": {
+      "fuente": "outputs/shap_ignicion_v3_m7_n200.json",
+      "por_familia": {
+        "meteorologia": 0.39356727843082817,
+        "cobertura_y_combustible": 0.17096211268590106,
+        "relieve_e_hidrografia": 0.1643663749792848,
+        "presencia_humana": 0.1184266373296773,
+        "humedad_del_suelo": 0.0558854910308073,
+        "vegetacion": 0.04962377665412493,
+        "calendario": 0.047168328889376436
+      },
+      "canales": {
+        "relieve_e_hidrografia": 3,
+        "presencia_humana": 4,
+        "cobertura_y_combustible": 7,
+        "meteorologia": 15,
+        "humedad_del_suelo": 2,
+        "vegetacion": 2,
+        "calendario": 4
+      },
+      "media_por_canal": {
+        "meteorologia": 0.02623781856205521,
+        "cobertura_y_combustible": 0.024423158955128723,
+        "relieve_e_hidrografia": 0.0547887916597616,
+        "presencia_humana": 0.029606659332419325,
+        "humedad_del_suelo": 0.02794274551540365,
+        "vegetacion": 0.024811888327062465,
+        "calendario": 0.011792082222344109
+      },
+      "estaticas": 0.45375512499486315,
+      "dinamicas": 0.5462448750051369
+    },
+    "propagacion_convlstm_media": {
+      "fuente": "outputs/shap_propagacion_a3_convlstm_s42_m7.json",
+      "por_familia": {
+        "relieve_e_hidrografia": 0.40701587485519325,
+        "meteorologia": 0.29722668264155383,
+        "cobertura_y_combustible": 0.12738540949436794,
+        "humedad_del_suelo": 0.08971295080044557,
+        "vegetacion": 0.04461874883973689,
+        "presencia_humana": 0.025146494553380448,
+        "fuego_de_hoy": 0.008893838815322056
+      },
+      "canales": {
+        "meteorologia": 9,
+        "cobertura_y_combustible": 3,
+        "humedad_del_suelo": 2,
+        "vegetacion": 1,
+        "relieve_e_hidrografia": 13,
+        "presencia_humana": 1,
+        "fuego_de_hoy": 1
+      },
+      "media_por_canal": {
+        "relieve_e_hidrografia": 0.03130891345039948,
+        "meteorologia": 0.03302518696017265,
+        "cobertura_y_combustible": 0.042461803164789313,
+        "humedad_del_suelo": 0.044856475400222785,
+        "vegetacion": 0.04461874883973689,
+        "presencia_humana": 0.025146494553380448,
+        "fuego_de_hoy": 0.008893838815322056
+      },
+      "estaticas": 0.5595477789029416,
+      "dinamicas": 0.4404522210970584
+    },
+    "propagacion_cnn_media": {
+      "fuente": "outputs/shap_propagacion_a3_cnn_s42_m7.json",
+      "por_familia": {
+        "relieve_e_hidrografia": 0.3732516048084087,
+        "meteorologia": 0.3123227018259751,
+        "cobertura_y_combustible": 0.13128494402891572,
+        "humedad_del_suelo": 0.10204047353233965,
+        "vegetacion": 0.03821477385514565,
+        "presencia_humana": 0.027788887212552137,
+        "fuego_de_hoy": 0.015096614736662984
+      },
+      "canales": {
+        "humedad_del_suelo": 2,
+        "meteorologia": 9,
+        "cobertura_y_combustible": 3,
+        "relieve_e_hidrografia": 13,
+        "vegetacion": 1,
+        "presencia_humana": 1,
+        "fuego_de_hoy": 1
+      },
+      "media_por_canal": {
+        "relieve_e_hidrografia": 0.02871166190833913,
+        "meteorologia": 0.034702522425108344,
+        "cobertura_y_combustible": 0.043761648009638575,
+        "humedad_del_suelo": 0.051020236766169826,
+        "vegetacion": 0.03821477385514565,
+        "presencia_humana": 0.027788887212552137,
+        "fuego_de_hoy": 0.015096614736662984
+      },
+      "estaticas": 0.5323254360498766,
+      "dinamicas": 0.4676745639501234
+    },
+    "propagacion_convlstm_contraste": {
+      "fuente": "outputs/shap_propagacion_a3_convlstm_s42_m7_contraste.json",
+      "por_familia": {
+        "relieve_e_hidrografia": 0.4064377297754788,
+        "meteorologia": 0.29042707162133036,
+        "cobertura_y_combustible": 0.12030946273923117,
+        "humedad_del_suelo": 0.10068786964328855,
+        "vegetacion": 0.04234040428356313,
+        "presencia_humana": 0.024959943958747073,
+        "fuego_de_hoy": 0.014837517978360974
+      },
+      "canales": {
+        "humedad_del_suelo": 2,
+        "meteorologia": 9,
+        "cobertura_y_combustible": 3,
+        "vegetacion": 1,
+        "relieve_e_hidrografia": 13,
+        "presencia_humana": 1,
+        "fuego_de_hoy": 1
+      },
+      "media_por_canal": {
+        "relieve_e_hidrografia": 0.03126444075195991,
+        "meteorologia": 0.032269674624592265,
+        "cobertura_y_combustible": 0.04010315424641039,
+        "humedad_del_suelo": 0.05034393482164427,
+        "vegetacion": 0.04234040428356313,
+        "presencia_humana": 0.024959943958747073,
+        "fuego_de_hoy": 0.014837517978360974
+      },
+      "estaticas": 0.551707136473457,
+      "dinamicas": 0.44829286352654296
+    },
+    "propagacion_cnn_contraste": {
+      "fuente": "outputs/shap_propagacion_a3_cnn_s42_m7_contraste.json",
+      "por_familia": {
+        "relieve_e_hidrografia": 0.3739088674031432,
+        "meteorologia": 0.2896144527128946,
+        "cobertura_y_combustible": 0.13042592532524197,
+        "humedad_del_suelo": 0.10879445417519933,
+        "vegetacion": 0.038774854890577956,
+        "fuego_de_hoy": 0.032223621613735806,
+        "presencia_humana": 0.026257823879207096
+      },
+      "canales": {
+        "humedad_del_suelo": 2,
+        "meteorologia": 9,
+        "cobertura_y_combustible": 3,
+        "relieve_e_hidrografia": 13,
+        "vegetacion": 1,
+        "fuego_de_hoy": 1,
+        "presencia_humana": 1
+      },
+      "media_por_canal": {
+        "relieve_e_hidrografia": 0.028762220569472554,
+        "meteorologia": 0.032179383634766065,
+        "cobertura_y_combustible": 0.04347530844174732,
+        "humedad_del_suelo": 0.05439722708759966,
+        "vegetacion": 0.038774854890577956,
+        "fuego_de_hoy": 0.032223621613735806,
+        "presencia_humana": 0.026257823879207096
+      },
+      "estaticas": 0.5305926166075923,
+      "dinamicas": 0.46940738339240773
+    }
+  }
+}

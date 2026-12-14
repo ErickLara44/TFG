@@ -451,3 +451,11 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
       - (1) Misma arquitectura y mismos datos, y las semillas aprenden mecanismos distintos con AUPRC parecida (subespecificación, D'Amour et al.). Hay que declararlo.
       - (2) La importancia de un canal por SHAP NO mide si la red lo necesita: la CNN depende causalmente de `fire_state` y SHAP le da el 3,4 %, porque el fondo también tiene el fuego en el centro. Para «dónde», la prueba es la ablación.
       - (3) Limitación: con incendios descentrados o varios focos en la ventana, 3 de las 4 ConvLSTM no siguen el fuego.
+  - **14-12, SHAP por familias** (`scripts/exploracion/shap_por_familias.py`, `outputs/shap_por_familias.json`). Solo reagrupa los `por_canal` ya calculados.
+    - **Corrige la lectura anterior**, «mandan las humanas y el paisaje, no la meteorología»: eso vale canal a canal, no en total.
+    - Ignición ConvLSTM: estáticas 54 % / dinámicas 46 %.
+      - Por familia: meteorología 25 % (15 canales, 1,7 % cada uno), presencia humana 22 % (4 canales, **5,4 % cada uno**, la más densa), cobertura 18 %, relieve e hidrografía 14 %.
+    - Ignición XGBoost: estáticas 45 % / dinámicas 55 %; meteorología 39 %.
+    - Propagación, las dos redes y los dos objetivos: relieve 37–41 % (13 canales, 9 de orientación), meteorología 29–31 %, cobertura 12–13 %, humedad del suelo 9–11 %, fuego de hoy 1–3 %.
+    - Lectura honesta: en ignición, las variables humanas son las más influyentes una a una, pero estáticas y dinámicas pesan parecido en conjunto. El modelo aprende «sitios» Y «condiciones».
+    - La suma por familia favorece a las familias con muchos canales, así que se dan las dos cifras.
