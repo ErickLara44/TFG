@@ -353,3 +353,62 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     | xgb + convlstm + cnn + lstm | 0,732 | 0,7419 | 0,826 |
 
     **Cifra para la memoria: 0,742 de AUPRC en test** (AUROC 0,827, F1 0,657 con umbral 0,418 elegido en validación, precisión 0,647, exhaustividad 0,668). No llega a 0,75. Se reporta el elegido aunque xgb+convlstm saque 0,7465 en test. Promediar dos semillas sube la ConvLSTM sola de 0,710 a 0,719. Las diferencias entre candidatos (≤ 0,007) son del orden del ruido: se comprueba con el remuestreo pareado por días.
+- **14-12, remuestreo pareado por bloques en test** (`scripts/exploracion/remuestreo_pareado.py`, `outputs/remuestreo_pareado.json`). La regla se fijó antes de correrlo:
+  - Bloques: el día del parche en ignición, con la semana como prueba de sensibilidad; el incendio en propagación.
+  - B = 2000 remuestreos, IC 95 % por percentiles.
+  - p bilateral con la distribución centrada y corrección de Holm por tarea y métrica.
+  - Todos los modelos reproducen exactamente su AUPRC publicado. Las líneas base se reajustaron sobre los mismos datos.
+  - En ignición la fecha de cada parche sale del registro de generación (mes) y del `time_index` (día). Hay 695 días con parches entre el 2023-01-01 y el 2024-12-30.
+
+  **Ignición**, AUPRC [IC 95 % por día]:
+
+  | Modelo | AUPRC [IC 95 %] |
+  |---|---|
+  | XGBoost parche ajustado | 0,745 [0,688, 0,792] |
+  | Ensamble elegido | 0,742 [0,683, 0,792] |
+  | ConvLSTM (2 semillas) | 0,719 [0,657, 0,773] |
+  | CNN | 0,710 [0,646, 0,765] |
+  | LSTM (3 semillas) | 0,697 [0,635, 0,754] |
+  | XGBoost temporal | 0,695 [0,635, 0,750] |
+  | Random forest | 0,692 [0,634, 0,745] |
+  | XGBoost central | 0,690 [0,628, 0,745] |
+  | Logística | 0,564 [0,503, 0,619] |
+  | FWI | 0,368 [0,331, 0,410] |
+
+  Diferencias (Holm):
+
+  | Comparación | Diferencia [IC 95 %] | p Holm | ¿Significativa? |
+  |---|---|---|---|
+  | Ensamble − XGBoost | −0,003 [−0,011, +0,005] | 0,88 | no |
+  | XGBoost − ConvLSTM | +0,026 [+0,012, +0,040] | 0,004 | sí |
+  | Ensamble − ConvLSTM | +0,023 | 0,004 | sí |
+  | ConvLSTM − CNN | +0,009 | 0,33 | no |
+  | ConvLSTM − LSTM | +0,021 | 0,016 | sí |
+  | XGBoost parche − temporal | +0,049 | 0,004 | sí: los estadísticos del parche aportan |
+  | XGBoost temporal − central | +0,005 | 0,88 | no: los días anteriores no aportan |
+
+  Con bloques semanales (105) los IC se ensanchan, pero ninguna conclusión cambia. AUROC da lo mismo. Los IC de cada modelo son anchos (±0,05) porque el test son dos años, aunque las diferencias pareadas son estrechas.
+
+  **Propagación**, AUPRC [IC 95 % por incendio], 327 incendios:
+
+  | Modelo | AUPRC [IC 95 %] |
+  |---|---|
+  | ConvLSTM (4 semillas) | 0,346 [0,316, 0,386] |
+  | CNN (3 semillas, la elegida en validación) | 0,319 [0,288, 0,357] |
+  | LSTM (4 semillas) | 0,199 [0,169, 0,236] |
+  | XGBoost rico | 0,193 [0,162, 0,234] |
+  | Logística | 0,178 [0,149, 0,214] |
+  | Dilatación | 0,107 [0,094, 0,123] |
+
+  Diferencias (Holm):
+
+  | Comparación | Diferencia [IC 95 %] | p Holm | ¿Significativa? |
+  |---|---|---|---|
+  | CNN − logística | +0,142 | 0,003 | sí |
+  | CNN − XGBoost rico | +0,127 | 0,003 | sí |
+  | ConvLSTM − XGBoost rico | +0,153 | 0,003 | sí |
+  | ConvLSTM − CNN | +0,027 [−0,001, +0,057] | 0,078 | no |
+  | ConvLSTM − LSTM | +0,147 | 0,003 | sí |
+  | Logística − dilatación | +0,071 | 0,003 | sí |
+
+  Lectura: en propagación las redes espaciales sí ganan a los modelos tabulares, y con claridad. En ignición, en cambio, gana XGBoost y combinar con las redes no aporta.
