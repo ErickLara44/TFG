@@ -15,12 +15,13 @@ Sustituye a scripts/explain_ignition_shap.py, que no servia por tres motivos:
 
 Que produce, y por que estas tres agregaciones: ver src/models/shap_comun.py.
 
-La pregunta del capitulo. En ignicion, XGBoost sobre los 37 canales del pixel
-central saca 0,8021 de AUPRC frente a los 0,7438 de la ConvLSTM, sin ver ni
-vecindad ni historia. Si la atribucion de la red se concentra tambien en el
-centro, queda explicado por que un modelo sin contexto la alcanza. Si se reparte
-por el parche, entonces usa el contexto pero lo aprovecha peor. Las dos
-respuestas son resultado; por eso se mide en vez de suponerse.
+La pregunta del capitulo. En ignicion v3, XGBoost sobre la vista parche (444
+columnas: pixel central y estadisticos del parche) saca 0,744 de AUPRC en test
+frente a 0,710 de la ConvLSTM, que ve el parche entero. Si la atribucion de la
+red se concentra en el centro, queda explicado por que un modelo con resumenes
+del parche la alcanza. Si se reparte por el parche, entonces usa el contexto
+pero lo aprovecha peor. Las dos respuestas son resultado; por eso se mide en vez
+de suponerse. (Las cifras de antes de la v3 eran otras: ver el registro del plan.)
 """
 import argparse
 import json

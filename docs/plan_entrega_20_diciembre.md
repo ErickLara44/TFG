@@ -412,3 +412,20 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
   | Logística − dilatación | +0,071 | 0,003 | sí |
 
   Lectura: en propagación las redes espaciales sí ganan a los modelos tabulares, y con claridad. En ignición, en cambio, gana XGBoost y combinar con las redes no aporta.
+- **14-12, SHAP sobre los modelos finales.** Se miden con GradientExplainer sobre el logit y con TreeExplainer exacto para XGBoost. Cada análisis se repite con dos tandas de muestras de test (semillas 7 y 8).
+  - **Propagación A3** (`outputs/shap_propagacion_a3_{convlstm,cnn}_s42_m{7,8}.json`; 60 incendios, fondo de 40 de train).
+    - Estabilidad entre tandas: ρ = 0,97 (ConvLSTM) y 0,98 (CNN), con el mismo top 5.
+    - Variables que más pesan: FWI, SWI_020, CLC agrícola, NDVI, t2m_max (ConvLSTM); SWI_020, FWI, CLC agrícola, LST, CLC bosque (CNN).
+    - La ConvLSTM usa los tres días, con algo más de peso en el último. La CNN solo t0, por diseño.
+    - La atribución se concentra junto al fuego de hoy, ×1,4 (ConvLSTM) y ×2,0 (CNN) en radio 0. `fire_state` se lleva solo ~1 %, porque el objetivo explicado es el logit MEDIO del parche: cuánto se propaga, no hacia dónde. Hay que declararlo.
+    - Residuo relativo de aditividad: 0,18–0,25.
+    - XGBoost rico (por ganancia, no SHAP) se apoya sobre todo en la geometría del frente (vecinos 7×7 0,24, distancia 0,14).
+  - **Ignición v3** (`outputs/shap_ignicion_v3_m{7,8}.json`; 100 parches de test, fondo de 50 de train).
+    - Estabilidad entre tandas: ρ = 0,99.
+    - ConvLSTM: dominan variables estáticas de presencia humana y paisaje (densidad de población, distancia a carreteras y a cauces, pendiente, CLC matorral, NDVI, Natura 2000).
+    - XGBoost parche: distancia a cauces, población, elevación, CLC agrícola y forestal, LST, pendiente, FWI.
+    - Acuerdo entre los dos por canal: Spearman ρ = 0,45 (p = 0,005).
+    - Encaja con que la gran mayoría de las igniciones en España son de origen humano. Hace falta cita.
+    - Espacio: la ConvLSTM concentra la atribución en el centro (×54 en el píxel central, ×21 hasta radio 4; el 41 % de la atribución en el 2 % de las celdas), aunque un 38 % cae más allá del radio 12. Explica que el XGBoost con píxel central + estadísticos del parche la iguale.
+    - El reparto por instante no se puede interpretar: los canales estáticos se repiten en los tres días.
+    - **Residuo relativo de aditividad: 0,34–0,40, por encima de 0,3.** El orden es estable, pero el reparto fino no es fiable. Se repite con nsamples = 200 (`outputs/shap_ignicion_v3_m7_n200.json`).
