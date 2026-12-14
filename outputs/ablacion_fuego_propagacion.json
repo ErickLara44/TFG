@@ -1,0 +1,148 @@
+{
+  "desplazamiento_celdas": 6,
+  "modelos": {
+    "convlstm_s42": {
+      "auprc_val_checkpoint": 0.2209106577301448,
+      "auprc_test": {
+        "original": 0.3016700803208433,
+        "sin_fuego": 0.23619134163170633,
+        "sin_fuego_ni_lst": 0.22717418256982572,
+        "desplazado": 0.22515500638076655
+      },
+      "seguimiento_medio": 0.01359359579952349,
+      "seguimiento_mediana": -0.0014665479770220233,
+      "probabilidad_media": {
+        "original": 0.01880166120827198,
+        "sin_fuego": 0.014788341708481312,
+        "sin_fuego_ni_lst": 0.013726698234677315,
+        "desplazado": 0.015748241916298866
+      }
+    },
+    "convlstm_s1": {
+      "auprc_val_checkpoint": 0.1939190587920802,
+      "auprc_test": {
+        "original": 0.2297196651654624,
+        "sin_fuego": 0.19426160708179752,
+        "sin_fuego_ni_lst": 0.19058732332058573,
+        "desplazado": 0.19211099419209074
+      },
+      "seguimiento_medio": 0.009082123156898315,
+      "seguimiento_mediana": 0.00033220747451571475,
+      "probabilidad_media": {
+        "original": 0.025393404066562653,
+        "sin_fuego": 0.023493897169828415,
+        "sin_fuego_ni_lst": 0.02264949306845665,
+        "desplazado": 0.024045392870903015
+      }
+    },
+    "convlstm_s2": {
+      "auprc_val_checkpoint": 0.26613885983232766,
+      "auprc_test": {
+        "original": 0.3059025504205996,
+        "sin_fuego": 0.06112917624924404,
+        "sin_fuego_ni_lst": 0.0627655851382679,
+        "desplazado": 0.04085030354440049
+      },
+      "seguimiento_medio": 0.15453331584458452,
+      "seguimiento_mediana": 0.1508186497339127,
+      "probabilidad_media": {
+        "original": 0.03751172870397568,
+        "sin_fuego": 0.024648910388350487,
+        "sin_fuego_ni_lst": 0.02429652027785778,
+        "desplazado": 0.03234177082777023
+      }
+    },
+    "convlstm_s3": {
+      "auprc_val_checkpoint": 0.20151910908129742,
+      "auprc_test": {
+        "original": 0.2710457210470237,
+        "sin_fuego": 0.21148925510607672,
+        "sin_fuego_ni_lst": 0.20814807568407626,
+        "desplazado": 0.21171830314951307
+      },
+      "seguimiento_medio": -0.003015242983605446,
+      "seguimiento_mediana": -0.0035341075864150358,
+      "probabilidad_media": {
+        "original": 0.0177940521389246,
+        "sin_fuego": 0.015536432154476643,
+        "sin_fuego_ni_lst": 0.014571396633982658,
+        "desplazado": 0.015828730538487434
+      }
+    },
+    "cnn_s42": {
+      "auprc_val_checkpoint": 0.2603876423867207,
+      "auprc_test": {
+        "original": 0.3062951602705641,
+        "sin_fuego": 0.060476127996452515,
+        "sin_fuego_ni_lst": 0.05766157962059098,
+        "desplazado": 0.037222972933092964
+      },
+      "seguimiento_medio": 0.17505457821851092,
+      "seguimiento_mediana": 0.1815227817386522,
+      "probabilidad_media": {
+        "original": 0.029559221118688583,
+        "sin_fuego": 0.01949777826666832,
+        "sin_fuego_ni_lst": 0.015952032059431076,
+        "desplazado": 0.02701561339199543
+      }
+    },
+    "cnn_s1": {
+      "auprc_val_checkpoint": 0.23227163344757104,
+      "auprc_test": {
+        "original": 0.22400746904127836,
+        "sin_fuego": 0.0726220770612534,
+        "sin_fuego_ni_lst": 0.07247856649169772,
+        "desplazado": 0.05051805633061242
+      },
+      "seguimiento_medio": 0.037399804866968325,
+      "seguimiento_mediana": 0.03543278312453735,
+      "probabilidad_media": {
+        "original": 0.061691392213106155,
+        "sin_fuego": 0.05840568244457245,
+        "sin_fuego_ni_lst": 0.055732302367687225,
+        "desplazado": 0.061145100742578506
+      }
+    },
+    "cnn_s2": {
+      "auprc_val_checkpoint": 0.01102699299499608,
+      "auprc_test": {
+        "original": 0.00519645772784876,
+        "sin_fuego": 0.005196724223773762,
+        "sin_fuego_ni_lst": 0.0051961160763909124,
+        "desplazado": 0.005196493633570687
+      },
+      "seguimiento_medio": -5.573037208973608e-10,
+      "seguimiento_mediana": 0.0,
+      "probabilidad_media": {
+        "original": 0.36092305183410645,
+        "sin_fuego": 0.36092305183410645,
+        "sin_fuego_ni_lst": 0.36092305183410645,
+        "desplazado": 0.36092305183410645
+      }
+    },
+    "cnn_s3": {
+      "auprc_val_checkpoint": 0.28378817562311326,
+      "auprc_test": {
+        "original": 0.31648655653289115,
+        "sin_fuego": 0.0535952228842196,
+        "sin_fuego_ni_lst": 0.056933757870151105,
+        "desplazado": 0.03509042920797851
+      },
+      "seguimiento_medio": 0.20339736231360225,
+      "seguimiento_mediana": 0.16665070235236876,
+      "probabilidad_media": {
+        "original": 0.027711132541298866,
+        "sin_fuego": 0.014250386506319046,
+        "sin_fuego_ni_lst": 0.007970994338393211,
+        "desplazado": 0.02181638963520527
+      }
+    }
+  },
+  "linea_base_cercania_al_centro_auprc": 0.14727652951227482,
+  "fuego_respecto_al_centro": {
+    "incendios": 327,
+    "con_fuego_en_t0": 327,
+    "distancia_media_centroide_al_centro": 2.7898774048975294,
+    "lado_ventana": 32
+  }
+}

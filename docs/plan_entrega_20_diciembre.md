@@ -437,3 +437,17 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     - **Métrica legible y estable, la captura.** El 1 % de celdas-día de más riesgo según el ensamble recoge el **27 % [21, 32] de las igniciones**; el 5 %, el 43 %; el 10 %, el 54 %; el 20 %, el 68 %. XGBoost y ConvLSTM, iguales dentro del IC. FWI solo: 1,6 %, 6 %, 14 % y 23 %, prácticamente el azar (AUROC real 0,53) dentro del dominio ya filtrado por FWI ≥ 1. Logística: 7 %, 20 %, 32 % y 48 %.
     - Corrección a priori con la proporción de val (sin mirar test): la probabilidad pasa de «0,9» a ~5·10⁻⁴ en el decil alto. Queda en el orden de magnitud correcto, aunque sobrestima ~1,5–2× porque 2023-24 tuvo menos igniciones por celda que 2021-22. La corrección por mes del calendario ajusta algo mejor los deciles bajos.
     - Para la memoria: dar AUPRC y F1 a 1:2 como métricas de ORDENACIÓN, declarar la proporción real y dar la captura. Para la web: niveles por percentil, o «× veces la media», nunca la probabilidad cruda.
+  - **14-12, ¿usa la red de propagación la POSICIÓN del fuego?** Responde al ataque «solo predice cuánto, no dónde».
+    - SHAP con objetivo «contraste» (logit medio a 0 < d ≤ 2 del fuego de hoy menos logit medio a d ≥ 4; `outputs/shap_propagacion_a3_{convlstm,cnn}_s42_m{7,8}_contraste.json`, nsamples 200):
+      - La red pone ~19 logits (ConvLSTM) y ~15 (CNN) más junto al frente.
+      - Mandan SWI_020, FWI, CLC y t2m_max. Estable: ρ m7–m8 = 0,98 / 0,97. Residuo 0,10–0,16.
+      - `fire_state` solo se lleva el 1,5 % (ConvLSTM) y el 3,4 % (CNN).
+    - **Prueba causal** (`scripts/exploracion/ablacion_fuego_propagacion.py`, `outputs/ablacion_fuego_propagacion.json`; 327 incendios de test, las 8 semillas). Reproduce la AUPRC publicada de cada semilla.
+      - CNN s42/s1/s3 y ConvLSTM s2: sin `fire_state`, la AUPRC cae de ~0,30 a **~0,06**. Con el fuego desplazado 6 celdas en diagonal cae a ~0,04, y la predicción se mueve con el fuego. **Usan la posición del fuego.**
+      - ConvLSTM s42/s1/s3: sin `fire_state`, 0,30 → 0,24 (−12 a −22 %); desplazarlo no mueve la predicción (seguimiento ≈ 0). Quitar también la LST no cambia nada.
+      - Esas tres redes saben dónde está el fuego por el CENTRO DE LA VENTANA: las ventanas están centradas en las detecciones de hoy (centroide a 2,8 celdas del centro). Una línea base trivial, «cercanía al centro de la ventana», da AUPRC 0,147, más que la dilatación (0,107).
+      - No es una fuga nueva: el centro sale de las detecciones de t0. La etiqueta es la huella final de EFFIS menos lo ya detectado; seleccionar incendios cuya huella cabe en la ventana es el diseño ya declarado. En la web también se centra la ventana en el punto elegido.
+    - **Lecturas para la memoria:**
+      - (1) Misma arquitectura y mismos datos, y las semillas aprenden mecanismos distintos con AUPRC parecida (subespecificación, D'Amour et al.). Hay que declararlo.
+      - (2) La importancia de un canal por SHAP NO mide si la red lo necesita: la CNN depende causalmente de `fire_state` y SHAP le da el 3,4 %, porque el fondo también tiene el fuego en el centro. Para «dónde», la prueba es la ablación.
+      - (3) Limitación: con incendios descentrados o varios focos en la ventana, 3 de las 4 ConvLSTM no siguen el fuego.
