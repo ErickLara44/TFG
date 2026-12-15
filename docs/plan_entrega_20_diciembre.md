@@ -459,3 +459,18 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
     - Propagación, las dos redes y los dos objetivos: relieve 37–41 % (13 canales, 9 de orientación), meteorología 29–31 %, cobertura 12–13 %, humedad del suelo 9–11 %, fuego de hoy 1–3 %.
     - Lectura honesta: en ignición, las variables humanas son las más influyentes una a una, pero estáticas y dinámicas pesan parecido en conjunto. El modelo aprende «sitios» Y «condiciones».
     - La suma por familia favorece a las familias con muchos canales, así que se dan las dos cifras.
+  - **15-12, B6 con datos v3** (`scripts/exploracion/validacion_cruzada_temporal_v3.py`, `outputs/validacion_cruzada_temporal_v3.json`). Sustituye la corrida del 20-11, que es de antes de v3 y está en la rama `feat/metricas-ignicion`, sin fusionar. Sin disco: la fila i de la caché es el parche i, y su año sale del registro de generación. Comprobaciones superadas: los años casan con cada partición, y la logística, el RF y el XGBoost oficiales reproducen lo publicado (0,5639 / 0,6924 / 0,7437).
+    - **Ventana creciente, pliegues de 2016 a 2022.** XGBoost parche 0,742 ± 0,046 [0,657, 0,785]; RF central 0,689 ± 0,045; logística 0,531 ± 0,028. **XGBoost gana en los 7 pliegues**, y el orden es el mismo que con la partición única. El año más difícil es 2022 (0,657).
+    - **Partición oficial, por año (XGBoost):** 2021 0,757, 2022 0,657, 2023 0,797, 2024 0,665. La variación entre años (~0,14) es mayor que cualquier diferencia entre modelos: hay que decirlo al comparar.
+    - **XGBoost por grupos de variables** (val / test):
+      - todas 0,696 / 0,744;
+      - solo estáticas 0,619 / 0,679;
+      - solo dinámicas 0,622 / 0,689;
+      - solo calendario 0,338 / 0,367 (= el azar, 1/3);
+      - estáticas + calendario 0,653 / **0,731**;
+      - dinámicas + calendario 0,616 / 0,695.
+    - **Lectura:**
+      - Estáticas y dinámicas solas dan casi lo mismo, así que el modelo aprende sitios Y condiciones.
+      - El calendario solo no informa: el muestreo pone 2 negativos por positivo en CADA mes, así que la fecha no separa clases. El 0,74 NO es «en verano hay más riesgo»: es discriminar dentro del mismo mes.
+      - Combinado con el sitio, el calendario suma mucho (0,679 → 0,731): el modelo aprende qué sitios arden en qué época (quemas agrícolas, por ejemplo).
+      - La meteorología añade el último tramo (0,731 → 0,744).

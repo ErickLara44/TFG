@@ -1,0 +1,482 @@
+{
+  "regla": "  - Anyo de cada fila: la cache recorre los parches en orden de numero y no\n    falta ninguno (74.787 / 16.728 / 10.254, igual que el registro de\n    generacion), asi que la fila i es el parche i y su mes sale del bloque\n    \"Pre-computando ... (Start ID: S)\" de logs/regenerar_v3_lanzador.log. Se\n    comprueba que los bloques sean contiguos y sumen el split entero.",
+  "muestras_por_anyo": {
+    "2012": 12075,
+    "2013": 8421,
+    "2014": 7029,
+    "2015": 8589,
+    "2016": 7770,
+    "2017": 12786,
+    "2018": 3693,
+    "2019": 8427,
+    "2020": 5997,
+    "2021": 6222,
+    "2022": 10506
+  },
+  "pliegues": {
+    "2016": {
+      "logistica_central": {
+        "auprc": 0.4981228058128693,
+        "auroc": 0.6774637378691433,
+        "n": 7770,
+        "positivos": 2590
+      },
+      "random_forest_central": {
+        "auprc": 0.6679370477042141,
+        "auroc": 0.7846421863120706,
+        "n": 7770,
+        "positivos": 2590
+      },
+      "xgboost_parche": {
+        "auprc": 0.7030273705470111,
+        "auroc": 0.8142544088490035,
+        "n": 7770,
+        "positivos": 2590
+      }
+    },
+    "2017": {
+      "logistica_central": {
+        "auprc": 0.5537766699721678,
+        "auroc": 0.7267643670858619,
+        "n": 12786,
+        "positivos": 4262
+      },
+      "random_forest_central": {
+        "auprc": 0.7138618273904882,
+        "auroc": 0.8237385907480489,
+        "n": 12786,
+        "positivos": 4262
+      },
+      "xgboost_parche": {
+        "auprc": 0.7851900514130593,
+        "auroc": 0.8667832961658923,
+        "n": 12786,
+        "positivos": 4262
+      }
+    },
+    "2018": {
+      "logistica_central": {
+        "auprc": 0.5412290865934626,
+        "auroc": 0.7144693574666366,
+        "n": 3693,
+        "positivos": 1231
+      },
+      "random_forest_central": {
+        "auprc": 0.7063613029969369,
+        "auroc": 0.8164643606374983,
+        "n": 3693,
+        "positivos": 1231
+      },
+      "xgboost_parche": {
+        "auprc": 0.7468596103426326,
+        "auroc": 0.8423045729697413,
+        "n": 3693,
+        "positivos": 1231
+      }
+    },
+    "2019": {
+      "logistica_central": {
+        "auprc": 0.5744217936610339,
+        "auroc": 0.7161845393202264,
+        "n": 8427,
+        "positivos": 2809
+      },
+      "random_forest_central": {
+        "auprc": 0.7329521132508591,
+        "auroc": 0.8199441833774139,
+        "n": 8427,
+        "positivos": 2809
+      },
+      "xgboost_parche": {
+        "auprc": 0.7745093828925922,
+        "auroc": 0.8411451722651634,
+        "n": 8427,
+        "positivos": 2809
+      }
+    },
+    "2020": {
+      "logistica_central": {
+        "auprc": 0.5209279579246331,
+        "auroc": 0.7077719700270344,
+        "n": 5997,
+        "positivos": 1999
+      },
+      "random_forest_central": {
+        "auprc": 0.7124387170922135,
+        "auroc": 0.8052632494336212,
+        "n": 5997,
+        "positivos": 1999
+      },
+      "xgboost_parche": {
+        "auprc": 0.7687389331585139,
+        "auroc": 0.8484917170941649,
+        "n": 5997,
+        "positivos": 1999
+      }
+    },
+    "2021": {
+      "logistica_central": {
+        "auprc": 0.4973890662433631,
+        "auroc": 0.6697005864963561,
+        "n": 6222,
+        "positivos": 2074
+      },
+      "random_forest_central": {
+        "auprc": 0.6889435575512036,
+        "auroc": 0.7975950580684399,
+        "n": 6222,
+        "positivos": 2074
+      },
+      "xgboost_parche": {
+        "auprc": 0.7572622875315838,
+        "auroc": 0.8486475340092563,
+        "n": 6222,
+        "positivos": 2074
+      }
+    },
+    "2022": {
+      "logistica_central": {
+        "auprc": 0.5315182972464216,
+        "auroc": 0.6940992109917772,
+        "n": 10506,
+        "positivos": 3502
+      },
+      "random_forest_central": {
+        "auprc": 0.5976212728096701,
+        "auroc": 0.7490390577172023,
+        "n": 10506,
+        "positivos": 3502
+      },
+      "xgboost_parche": {
+        "auprc": 0.6568214524829169,
+        "auroc": 0.7734989730923115,
+        "n": 10506,
+        "positivos": 3502
+      }
+    }
+  },
+  "particion_oficial_por_anyo": {
+    "logistica_central": {
+      "2021": {
+        "auprc": 0.4973890662433631,
+        "auroc": 0.6697005864963561,
+        "n": 6222,
+        "positivos": 2074
+      },
+      "2022": {
+        "auprc": 0.5226942761152814,
+        "auroc": 0.686621677553269,
+        "n": 10506,
+        "positivos": 3502
+      },
+      "2023": {
+        "auprc": 0.6086753220974739,
+        "auroc": 0.7588046857878589,
+        "n": 5616,
+        "positivos": 1872
+      },
+      "2024": {
+        "auprc": 0.5121635764263743,
+        "auroc": 0.6808721836094984,
+        "n": 4638,
+        "positivos": 1546
+      },
+      "test_completo": {
+        "auprc": 0.5638880621633098,
+        "auroc": 0.7244184233060714,
+        "n": 10254,
+        "positivos": 3418
+      }
+    },
+    "random_forest_central": {
+      "2021": {
+        "auprc": 0.6889435575512036,
+        "auroc": 0.7975950580684399,
+        "n": 6222,
+        "positivos": 2074
+      },
+      "2022": {
+        "auprc": 0.5856308479055843,
+        "auroc": 0.7355756121736425,
+        "n": 10506,
+        "positivos": 3502
+      },
+      "2023": {
+        "auprc": 0.7453697480380801,
+        "auroc": 0.829303024440244,
+        "n": 5616,
+        "positivos": 1872
+      },
+      "2024": {
+        "auprc": 0.6167801225133152,
+        "auroc": 0.7516195866644129,
+        "n": 4638,
+        "positivos": 1546
+      },
+      "test_completo": {
+        "auprc": 0.692379208971952,
+        "auroc": 0.795940035046621,
+        "n": 10254,
+        "positivos": 3418
+      }
+    },
+    "xgboost_parche": {
+      "2021": {
+        "auprc": 0.7572622875315838,
+        "auroc": 0.8486475340092563,
+        "n": 6222,
+        "positivos": 2074
+      },
+      "2022": {
+        "auprc": 0.6566073044549388,
+        "auroc": 0.7773512223251069,
+        "n": 10506,
+        "positivos": 3502
+      },
+      "2023": {
+        "auprc": 0.7967446575580176,
+        "auroc": 0.8561131571197678,
+        "n": 5616,
+        "positivos": 1872
+      },
+      "2024": {
+        "auprc": 0.6652015358905032,
+        "auroc": 0.7900001506203047,
+        "n": 4638,
+        "positivos": 1546
+      },
+      "test_completo": {
+        "auprc": 0.7437150963168171,
+        "auroc": 0.827264664473799,
+        "n": 10254,
+        "positivos": 3418
+      }
+    }
+  },
+  "xgboost_por_grupos": {
+    "todas": {
+      "columnas": 444,
+      "val": {
+        "auprc": 0.6960463192952158,
+        "auroc": 0.8051487152100929
+      },
+      "test": {
+        "auprc": 0.7437150963168171,
+        "auroc": 0.827264664473799
+      }
+    },
+    "solo_estaticas": {
+      "columnas": 168,
+      "val": {
+        "auprc": 0.6188475655338418,
+        "auroc": 0.7423649102579408
+      },
+      "test": {
+        "auprc": 0.6794237211102495,
+        "auroc": 0.7887814947952208
+      }
+    },
+    "solo_dinamicas": {
+      "columnas": 228,
+      "val": {
+        "auprc": 0.6219276833066063,
+        "auroc": 0.7432238431796241
+      },
+      "test": {
+        "auprc": 0.6893107546546687,
+        "auroc": 0.7842367713214828
+      }
+    },
+    "solo_calendario": {
+      "columnas": 48,
+      "val": {
+        "auprc": 0.33823582719648654,
+        "auroc": 0.5146157138144827
+      },
+      "test": {
+        "auprc": 0.36675999309525603,
+        "auroc": 0.5434713256942474
+      }
+    },
+    "estaticas_y_calendario": {
+      "columnas": 216,
+      "val": {
+        "auprc": 0.6526627532407804,
+        "auroc": 0.7653496297541832
+      },
+      "test": {
+        "auprc": 0.7308529902917762,
+        "auroc": 0.814674471467442
+      }
+    },
+    "dinamicas_y_calendario": {
+      "columnas": 276,
+      "val": {
+        "auprc": 0.6158974477363777,
+        "auroc": 0.7336516656365981
+      },
+      "test": {
+        "auprc": 0.6950098770016313,
+        "auroc": 0.7911260678588315
+      }
+    }
+  },
+  "grupos": {
+    "todas": [
+      "CLC_2018_agricultural_proportion",
+      "CLC_2018_artificial_proportion",
+      "CLC_2018_forest_proportion",
+      "CLC_2018_industrial_proportion",
+      "CLC_2018_mine_proportion",
+      "CLC_2018_scrub_proportion",
+      "CLC_2018_urban_fabric_proportion",
+      "FWI",
+      "LAI",
+      "LST",
+      "NDVI",
+      "RH_max",
+      "RH_min",
+      "SWI_001",
+      "SWI_020",
+      "day_of_year_cos",
+      "day_of_year_sin",
+      "dist_to_railways_mean",
+      "dist_to_roads_mean",
+      "dist_to_waterways_mean",
+      "elevation_mean",
+      "is_holiday",
+      "is_natura2000",
+      "is_weekend",
+      "popdens_2020",
+      "slope_mean",
+      "surface_pressure_mean",
+      "t2m_max",
+      "t2m_mean",
+      "t2m_range",
+      "total_precipitation_mean",
+      "wind_direction_at_max_speed_cos",
+      "wind_direction_at_max_speed_sin",
+      "wind_direction_mean_cos",
+      "wind_direction_mean_sin",
+      "wind_speed_max",
+      "wind_speed_mean"
+    ],
+    "solo_estaticas": [
+      "CLC_2018_agricultural_proportion",
+      "CLC_2018_artificial_proportion",
+      "CLC_2018_forest_proportion",
+      "CLC_2018_industrial_proportion",
+      "CLC_2018_mine_proportion",
+      "CLC_2018_scrub_proportion",
+      "CLC_2018_urban_fabric_proportion",
+      "dist_to_railways_mean",
+      "dist_to_roads_mean",
+      "dist_to_waterways_mean",
+      "elevation_mean",
+      "is_natura2000",
+      "popdens_2020",
+      "slope_mean"
+    ],
+    "solo_dinamicas": [
+      "FWI",
+      "LAI",
+      "LST",
+      "NDVI",
+      "RH_max",
+      "RH_min",
+      "SWI_001",
+      "SWI_020",
+      "surface_pressure_mean",
+      "t2m_max",
+      "t2m_mean",
+      "t2m_range",
+      "total_precipitation_mean",
+      "wind_direction_at_max_speed_cos",
+      "wind_direction_at_max_speed_sin",
+      "wind_direction_mean_cos",
+      "wind_direction_mean_sin",
+      "wind_speed_max",
+      "wind_speed_mean"
+    ],
+    "solo_calendario": [
+      "day_of_year_cos",
+      "day_of_year_sin",
+      "is_holiday",
+      "is_weekend"
+    ],
+    "estaticas_y_calendario": [
+      "CLC_2018_agricultural_proportion",
+      "CLC_2018_artificial_proportion",
+      "CLC_2018_forest_proportion",
+      "CLC_2018_industrial_proportion",
+      "CLC_2018_mine_proportion",
+      "CLC_2018_scrub_proportion",
+      "CLC_2018_urban_fabric_proportion",
+      "day_of_year_cos",
+      "day_of_year_sin",
+      "dist_to_railways_mean",
+      "dist_to_roads_mean",
+      "dist_to_waterways_mean",
+      "elevation_mean",
+      "is_holiday",
+      "is_natura2000",
+      "is_weekend",
+      "popdens_2020",
+      "slope_mean"
+    ],
+    "dinamicas_y_calendario": [
+      "FWI",
+      "LAI",
+      "LST",
+      "NDVI",
+      "RH_max",
+      "RH_min",
+      "SWI_001",
+      "SWI_020",
+      "day_of_year_cos",
+      "day_of_year_sin",
+      "is_holiday",
+      "is_weekend",
+      "surface_pressure_mean",
+      "t2m_max",
+      "t2m_mean",
+      "t2m_range",
+      "total_precipitation_mean",
+      "wind_direction_at_max_speed_cos",
+      "wind_direction_at_max_speed_sin",
+      "wind_direction_mean_cos",
+      "wind_direction_mean_sin",
+      "wind_speed_max",
+      "wind_speed_mean"
+    ]
+  },
+  "resumen_pliegues": {
+    "logistica_central": {
+      "media": 0.5310550967791359,
+      "desv": 0.02834654961933478,
+      "min": 0.4973890662433631,
+      "max": 0.5744217936610339
+    },
+    "random_forest_central": {
+      "media": 0.6885879769707979,
+      "desv": 0.04507996895951349,
+      "min": 0.5976212728096701,
+      "max": 0.7329521132508591
+    },
+    "xgboost_parche": {
+      "media": 0.7417727269097586,
+      "desv": 0.045948619002010326,
+      "min": 0.6568214524829169,
+      "max": 0.7851900514130593
+    }
+  },
+  "mejor_por_pliegue": {
+    "2016": "xgboost_parche",
+    "2017": "xgboost_parche",
+    "2018": "xgboost_parche",
+    "2019": "xgboost_parche",
+    "2020": "xgboost_parche",
+    "2021": "xgboost_parche",
+    "2022": "xgboost_parche"
+  }
+}
