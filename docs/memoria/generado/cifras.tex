@@ -1,0 +1,400 @@
+% GENERADO por scripts/memoria/cifras_resultados.py desde outputs/*.json.
+% No editar a mano: se regenera con
+%     .venv/bin/python scripts/memoria/cifras_resultados.py
+% Cada macro lleva su fuente (fichero:clave) en el comentario de la derecha.
+
+\newcommand{\cifIgnNTrain}{74\,787} % baselines_ignicion_v3.json:logistica_pixel_central/parches/train/usados
+\newcommand{\cifIgnNVal}{16\,728} % baselines_ignicion_v3.json:.../val/usados
+\newcommand{\cifIgnNTest}{10\,254} % remuestreo_pareado.json:ignicion/n
+\newcommand{\cifIgnPosTest}{3\,418} % remuestreo_pareado.json:ignicion/positivos
+\newcommand{\cifIgnDiasTest}{695} % remuestreo_pareado.json:ignicion/dia/bloques
+\newcommand{\cifIgnSemanasTest}{105} % remuestreo_pareado.json:ignicion/semana/bloques
+\newcommand{\cifRemuestreos}{2\,000} % remuestreo_pareado.json:B
+\newcommand{\cifIgnFwiAuprc}{0{,}368} % remuestreo_pareado.json:ignicion/dia/modelos/fwi_solo/auprc/valor
+\newcommand{\cifIgnFwiAuprcIC}{[0{,}331; 0{,}410]} % remuestreo_pareado.json:.../fwi_solo/auprc/ic95
+\newcommand{\cifIgnFwiAuroc}{0{,}533} % remuestreo_pareado.json:ignicion/dia/modelos/fwi_solo/auroc/valor
+\newcommand{\cifIgnFwiAurocIC}{[0{,}495; 0{,}571]} % remuestreo_pareado.json:.../fwi_solo/auroc/ic95
+\newcommand{\cifIgnLogAuprc}{0{,}564} % remuestreo_pareado.json:ignicion/dia/modelos/logistica/auprc/valor
+\newcommand{\cifIgnLogAuprcIC}{[0{,}503; 0{,}619]} % remuestreo_pareado.json:.../logistica/auprc/ic95
+\newcommand{\cifIgnLogAuroc}{0{,}724} % remuestreo_pareado.json:ignicion/dia/modelos/logistica/auroc/valor
+\newcommand{\cifIgnLogAurocIC}{[0{,}699; 0{,}749]} % remuestreo_pareado.json:.../logistica/auroc/ic95
+\newcommand{\cifIgnXgbCentralAuprc}{0{,}690} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_central/auprc/valor
+\newcommand{\cifIgnXgbCentralAuprcIC}{[0{,}628; 0{,}745]} % remuestreo_pareado.json:.../xgboost_central/auprc/ic95
+\newcommand{\cifIgnXgbCentralAuroc}{0{,}795} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_central/auroc/valor
+\newcommand{\cifIgnXgbCentralAurocIC}{[0{,}771; 0{,}818]} % remuestreo_pareado.json:.../xgboost_central/auroc/ic95
+\newcommand{\cifIgnRfAuprc}{0{,}692} % remuestreo_pareado.json:ignicion/dia/modelos/random_forest/auprc/valor
+\newcommand{\cifIgnRfAuprcIC}{[0{,}634; 0{,}745]} % remuestreo_pareado.json:.../random_forest/auprc/ic95
+\newcommand{\cifIgnRfAuroc}{0{,}796} % remuestreo_pareado.json:ignicion/dia/modelos/random_forest/auroc/valor
+\newcommand{\cifIgnRfAurocIC}{[0{,}772; 0{,}819]} % remuestreo_pareado.json:.../random_forest/auroc/ic95
+\newcommand{\cifIgnXgbTemporalAuprc}{0{,}695} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_temporal/auprc/valor
+\newcommand{\cifIgnXgbTemporalAuprcIC}{[0{,}635; 0{,}749]} % remuestreo_pareado.json:.../xgboost_temporal/auprc/ic95
+\newcommand{\cifIgnXgbTemporalAuroc}{0{,}797} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_temporal/auroc/valor
+\newcommand{\cifIgnXgbTemporalAurocIC}{[0{,}773; 0{,}821]} % remuestreo_pareado.json:.../xgboost_temporal/auroc/ic95
+\newcommand{\cifIgnLSTMAuprc}{0{,}697} % remuestreo_pareado.json:ignicion/dia/modelos/lstm/auprc/valor
+\newcommand{\cifIgnLSTMAuprcIC}{[0{,}635; 0{,}754]} % remuestreo_pareado.json:.../lstm/auprc/ic95
+\newcommand{\cifIgnLSTMAuroc}{0{,}795} % remuestreo_pareado.json:ignicion/dia/modelos/lstm/auroc/valor
+\newcommand{\cifIgnLSTMAurocIC}{[0{,}771; 0{,}820]} % remuestreo_pareado.json:.../lstm/auroc/ic95
+\newcommand{\cifIgnCNNAuprc}{0{,}710} % remuestreo_pareado.json:ignicion/dia/modelos/cnn/auprc/valor
+\newcommand{\cifIgnCNNAuprcIC}{[0{,}646; 0{,}765]} % remuestreo_pareado.json:.../cnn/auprc/ic95
+\newcommand{\cifIgnCNNAuroc}{0{,}802} % remuestreo_pareado.json:ignicion/dia/modelos/cnn/auroc/valor
+\newcommand{\cifIgnCNNAurocIC}{[0{,}776; 0{,}827]} % remuestreo_pareado.json:.../cnn/auroc/ic95
+\newcommand{\cifIgnConvLSTMAuprc}{0{,}719} % remuestreo_pareado.json:ignicion/dia/modelos/convlstm/auprc/valor
+\newcommand{\cifIgnConvLSTMAuprcIC}{[0{,}657; 0{,}773]} % remuestreo_pareado.json:.../convlstm/auprc/ic95
+\newcommand{\cifIgnConvLSTMAuroc}{0{,}809} % remuestreo_pareado.json:ignicion/dia/modelos/convlstm/auroc/valor
+\newcommand{\cifIgnConvLSTMAurocIC}{[0{,}784; 0{,}833]} % remuestreo_pareado.json:.../convlstm/auroc/ic95
+\newcommand{\cifIgnXgbPublicadoAuprc}{0{,}744} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_parche/auprc/valor
+\newcommand{\cifIgnXgbPublicadoAuprcIC}{[0{,}686; 0{,}793]} % remuestreo_pareado.json:.../xgboost_parche/auprc/ic95
+\newcommand{\cifIgnXgbPublicadoAuroc}{0{,}827} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_parche/auroc/valor
+\newcommand{\cifIgnXgbPublicadoAurocIC}{[0{,}803; 0{,}849]} % remuestreo_pareado.json:.../xgboost_parche/auroc/ic95
+\newcommand{\cifIgnXgbAuprc}{0{,}744} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_parche_ajustado/auprc/valor
+\newcommand{\cifIgnXgbAuprcIC}{[0{,}688; 0{,}792]} % remuestreo_pareado.json:.../xgboost_parche_ajustado/auprc/ic95
+\newcommand{\cifIgnXgbAuroc}{0{,}830} % remuestreo_pareado.json:ignicion/dia/modelos/xgboost_parche_ajustado/auroc/valor
+\newcommand{\cifIgnXgbAurocIC}{[0{,}808; 0{,}850]} % remuestreo_pareado.json:.../xgboost_parche_ajustado/auroc/ic95
+\newcommand{\cifIgnEnsAuprc}{0{,}742} % remuestreo_pareado.json:ignicion/dia/modelos/ensamble_elegido/auprc/valor
+\newcommand{\cifIgnEnsAuprcIC}{[0{,}683; 0{,}792]} % remuestreo_pareado.json:.../ensamble_elegido/auprc/ic95
+\newcommand{\cifIgnEnsAuroc}{0{,}827} % remuestreo_pareado.json:ignicion/dia/modelos/ensamble_elegido/auroc/valor
+\newcommand{\cifIgnEnsAurocIC}{[0{,}803; 0{,}849]} % remuestreo_pareado.json:.../ensamble_elegido/auroc/ic95
+\newcommand{\cifIgnDifEnsXgb}{$-$0{,}003} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/ensamble_elegido-xgboost_parche_ajustado
+\newcommand{\cifIgnDifEnsXgbIC}{[$-$0{,}011; $+$0{,}005]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifEnsXgbP}{0{,}884} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnDifXgbConvLSTM}{$+$0{,}026} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/xgboost_parche_ajustado-convlstm
+\newcommand{\cifIgnDifXgbConvLSTMIC}{[$+$0{,}012; $+$0{,}040]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifXgbConvLSTMP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnDifEnsConvLSTM}{$+$0{,}023} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/ensamble_elegido-convlstm
+\newcommand{\cifIgnDifEnsConvLSTMIC}{[$+$0{,}016; $+$0{,}030]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifEnsConvLSTMP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnDifConvLSTMCNN}{$+$0{,}009} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/convlstm-cnn
+\newcommand{\cifIgnDifConvLSTMCNNIC}{[$-$0{,}001; $+$0{,}020]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifConvLSTMCNNP}{0{,}327} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnDifConvLSTMLSTM}{$+$0{,}021} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/convlstm-lstm
+\newcommand{\cifIgnDifConvLSTMLSTMIC}{[$+$0{,}009; $+$0{,}035]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifConvLSTMLSTMP}{0{,}016} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnDifParcheTemporal}{$+$0{,}049} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/xgboost_parche-xgboost_temporal
+\newcommand{\cifIgnDifParcheTemporalIC}{[$+$0{,}034; $+$0{,}066]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifParcheTemporalP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnDifTemporalCentral}{$+$0{,}005} % remuestreo_pareado.json:ignicion/dia/comparaciones/auprc/xgboost_temporal-xgboost_central
+\newcommand{\cifIgnDifTemporalCentralIC}{[$-$0{,}007; $+$0{,}018]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifIgnDifTemporalCentralP}{0{,}884} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifIgnEnsUmbral}{0{,}418} % ensamble_ignicion_v3.json:candidatos/xgb+convlstm+cnn/test/umbral
+\newcommand{\cifIgnEnsPrecision}{0{,}647} % ensamble_ignicion_v3.json:candidatos/xgb+convlstm+cnn/test/precision
+\newcommand{\cifIgnEnsRecall}{0{,}668} % ensamble_ignicion_v3.json:candidatos/xgb+convlstm+cnn/test/recall
+\newcommand{\cifIgnEnsFscore}{0{,}657} % ensamble_ignicion_v3.json:candidatos/xgb+convlstm+cnn/test/f1
+\newcommand{\cifIgnEnsVal}{0{,}744} % ensamble_ignicion_v3.json:candidatos/xgb+convlstm+cnn/auprc_val
+\newcommand{\cifIgnXgbVal}{0{,}719} % ensamble_ignicion_v3.json:candidatos/xgb/auprc_val
+\newcommand{\cifIgnConvLSTMVal}{0{,}727} % ensamble_ignicion_v3.json:candidatos/convlstm/auprc_val
+\newcommand{\cifIgnXgbConvLSTMTest}{0{,}747} % ensamble_ignicion_v3.json:candidatos/xgb+convlstm/test/auprc
+\newcommand{\cifIgnConvLSTMSemillaTest}{0{,}710} % test_results_convlstm_negv3.json:auprc
+\newcommand{\cifIgnConvLSTMSemillaVal}{0{,}724} % ignition_metrics_v2_negv3.json:auprc
+\newcommand{\cifIgnConvLSTMSemillaEpoca}{3} % ignition_metrics_v2_negv3.json:epoca_elegida (+1)
+\newcommand{\cifIgnConvLSTMSemillaEpocas}{8} % ignition_metrics_v2_negv3.json:historial/auprc (longitud)
+\newcommand{\cifIgnConvLSTMUnoSemillaTest}{0{,}711} % test_results_convlstm_negv3_s1.json:auprc
+\newcommand{\cifIgnConvLSTMUnoSemillaVal}{0{,}712} % ignition_metrics_v2_negv3_s1.json:auprc
+\newcommand{\cifIgnConvLSTMUnoSemillaEpoca}{4} % ignition_metrics_v2_negv3_s1.json:epoca_elegida (+1)
+\newcommand{\cifIgnConvLSTMUnoSemillaEpocas}{9} % ignition_metrics_v2_negv3_s1.json:historial/auprc (longitud)
+\newcommand{\cifIgnCNNVal}{0{,}728} % ignition_metrics_cnn_negv3.json:auprc
+\newcommand{\cifIgnLSTMSemillasMedia}{0{,}690} % test_results_lstm_negv3_s{42,1,2}.json:auprc (media)
+\newcommand{\cifIgnLSTMSemillasSd}{0{,}004} % ... (desviacion tipica, n-1)
+\newcommand{\cifRealTest}{$1{,}3\cdot10^{-5}$} % prevalencia_real_ignicion.json:proporcion_real/test
+\newcommand{\cifRealTestUnoDe}{76\,939} % prevalencia_real_ignicion.json:1/proporcion_real/test
+\newcommand{\cifRealValUnoDe}{46\,305} % prevalencia_real_ignicion.json:1/proporcion_real/val
+\newcommand{\cifRealPesoMin}{10\,009} % prevalencia_real_ignicion.json:peso_negativo_por_mes_test (minimo)
+\newcommand{\cifRealPesoMax}{124\,707} % prevalencia_real_ignicion.json:peso_negativo_por_mes_test (maximo)
+\newcommand{\cifRealPesoMinMes}{2023-03} % prevalencia_real_ignicion.json:peso_negativo_por_mes_test (mes del minimo)
+\newcommand{\cifRealPesoMaxMes}{2023-06} % prevalencia_real_ignicion.json:peso_negativo_por_mes_test (mes del maximo)
+\newcommand{\cifRealEnsAuprc}{0{,}025} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/auprc_real
+\newcommand{\cifRealEnsAuprcIC}{[0{,}008; 0{,}078]} % prevalencia_real_ignicion.json:ic95_por_dia_test/ensamble_elegido/auprc_real
+\newcommand{\cifRealEnsAuroc}{0{,}826} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/auroc_real
+\newcommand{\cifCapEnsUno}{27\,\%} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/captura_real/top_1pct
+\newcommand{\cifCapEnsUnoIC}{[21; 32]} % prevalencia_real_ignicion.json:ic95_por_dia_test/ensamble_elegido/top_1pct
+\newcommand{\cifCapEnsCinco}{43\,\%} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/captura_real/top_5pct
+\newcommand{\cifCapEnsCincoIC}{[37; 48]} % prevalencia_real_ignicion.json:ic95_por_dia_test/ensamble_elegido/top_5pct
+\newcommand{\cifCapEnsDiez}{54\,\%} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/captura_real/top_10pct
+\newcommand{\cifCapEnsDiezIC}{[48; 59]} % prevalencia_real_ignicion.json:ic95_por_dia_test/ensamble_elegido/top_10pct
+\newcommand{\cifCapEnsVeinte}{68\,\%} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/captura_real/top_20pct
+\newcommand{\cifCapEnsVeinteIC}{[64; 72]} % prevalencia_real_ignicion.json:ic95_por_dia_test/ensamble_elegido/top_20pct
+\newcommand{\cifRealXgbAuprc}{0{,}036} % prevalencia_real_ignicion.json:modelos_test/xgboost_parche_ajustado/auprc_real
+\newcommand{\cifRealXgbAuprcIC}{[0{,}013; 0{,}100]} % prevalencia_real_ignicion.json:ic95_por_dia_test/xgboost_parche_ajustado/auprc_real
+\newcommand{\cifRealXgbAuroc}{0{,}828} % prevalencia_real_ignicion.json:modelos_test/xgboost_parche_ajustado/auroc_real
+\newcommand{\cifCapXgbUno}{24\,\%} % prevalencia_real_ignicion.json:modelos_test/xgboost_parche_ajustado/captura_real/top_1pct
+\newcommand{\cifCapXgbUnoIC}{[18; 29]} % prevalencia_real_ignicion.json:ic95_por_dia_test/xgboost_parche_ajustado/top_1pct
+\newcommand{\cifCapXgbCinco}{42\,\%} % prevalencia_real_ignicion.json:modelos_test/xgboost_parche_ajustado/captura_real/top_5pct
+\newcommand{\cifCapXgbCincoIC}{[36; 47]} % prevalencia_real_ignicion.json:ic95_por_dia_test/xgboost_parche_ajustado/top_5pct
+\newcommand{\cifCapXgbDiez}{56\,\%} % prevalencia_real_ignicion.json:modelos_test/xgboost_parche_ajustado/captura_real/top_10pct
+\newcommand{\cifCapXgbDiezIC}{[51; 60]} % prevalencia_real_ignicion.json:ic95_por_dia_test/xgboost_parche_ajustado/top_10pct
+\newcommand{\cifCapXgbVeinte}{70\,\%} % prevalencia_real_ignicion.json:modelos_test/xgboost_parche_ajustado/captura_real/top_20pct
+\newcommand{\cifCapXgbVeinteIC}{[66; 73]} % prevalencia_real_ignicion.json:ic95_por_dia_test/xgboost_parche_ajustado/top_20pct
+\newcommand{\cifRealConvLSTMAuprc}{0{,}008} % prevalencia_real_ignicion.json:modelos_test/convlstm/auprc_real
+\newcommand{\cifRealConvLSTMAuprcIC}{[0{,}000; 0{,}061]} % prevalencia_real_ignicion.json:ic95_por_dia_test/convlstm/auprc_real
+\newcommand{\cifRealConvLSTMAuroc}{0{,}811} % prevalencia_real_ignicion.json:modelos_test/convlstm/auroc_real
+\newcommand{\cifCapConvLSTMUno}{26\,\%} % prevalencia_real_ignicion.json:modelos_test/convlstm/captura_real/top_1pct
+\newcommand{\cifCapConvLSTMUnoIC}{[20; 31]} % prevalencia_real_ignicion.json:ic95_por_dia_test/convlstm/top_1pct
+\newcommand{\cifCapConvLSTMCinco}{39\,\%} % prevalencia_real_ignicion.json:modelos_test/convlstm/captura_real/top_5pct
+\newcommand{\cifCapConvLSTMCincoIC}{[33; 44]} % prevalencia_real_ignicion.json:ic95_por_dia_test/convlstm/top_5pct
+\newcommand{\cifCapConvLSTMDiez}{51\,\%} % prevalencia_real_ignicion.json:modelos_test/convlstm/captura_real/top_10pct
+\newcommand{\cifCapConvLSTMDiezIC}{[46; 56]} % prevalencia_real_ignicion.json:ic95_por_dia_test/convlstm/top_10pct
+\newcommand{\cifCapConvLSTMVeinte}{66\,\%} % prevalencia_real_ignicion.json:modelos_test/convlstm/captura_real/top_20pct
+\newcommand{\cifCapConvLSTMVeinteIC}{[62; 70]} % prevalencia_real_ignicion.json:ic95_por_dia_test/convlstm/top_20pct
+\newcommand{\cifRealCNNAuprc}{0{,}018} % prevalencia_real_ignicion.json:modelos_test/cnn/auprc_real
+\newcommand{\cifRealCNNAuprcIC}{[0{,}008; 0{,}032]} % prevalencia_real_ignicion.json:ic95_por_dia_test/cnn/auprc_real
+\newcommand{\cifRealCNNAuroc}{0{,}797} % prevalencia_real_ignicion.json:modelos_test/cnn/auroc_real
+\newcommand{\cifCapCNNUno}{27\,\%} % prevalencia_real_ignicion.json:modelos_test/cnn/captura_real/top_1pct
+\newcommand{\cifCapCNNUnoIC}{[20; 33]} % prevalencia_real_ignicion.json:ic95_por_dia_test/cnn/top_1pct
+\newcommand{\cifCapCNNCinco}{39\,\%} % prevalencia_real_ignicion.json:modelos_test/cnn/captura_real/top_5pct
+\newcommand{\cifCapCNNCincoIC}{[33; 44]} % prevalencia_real_ignicion.json:ic95_por_dia_test/cnn/top_5pct
+\newcommand{\cifCapCNNDiez}{48\,\%} % prevalencia_real_ignicion.json:modelos_test/cnn/captura_real/top_10pct
+\newcommand{\cifCapCNNDiezIC}{[42; 53]} % prevalencia_real_ignicion.json:ic95_por_dia_test/cnn/top_10pct
+\newcommand{\cifCapCNNVeinte}{63\,\%} % prevalencia_real_ignicion.json:modelos_test/cnn/captura_real/top_20pct
+\newcommand{\cifCapCNNVeinteIC}{[58; 67]} % prevalencia_real_ignicion.json:ic95_por_dia_test/cnn/top_20pct
+\newcommand{\cifRealLogAuprc}{0{,}000} % prevalencia_real_ignicion.json:modelos_test/logistica/auprc_real
+\newcommand{\cifRealLogAuprcIC}{[0{,}000; 0{,}006]} % prevalencia_real_ignicion.json:ic95_por_dia_test/logistica/auprc_real
+\newcommand{\cifRealLogAuroc}{0{,}723} % prevalencia_real_ignicion.json:modelos_test/logistica/auroc_real
+\newcommand{\cifCapLogUno}{7\,\%} % prevalencia_real_ignicion.json:modelos_test/logistica/captura_real/top_1pct
+\newcommand{\cifCapLogUnoIC}{[5; 10]} % prevalencia_real_ignicion.json:ic95_por_dia_test/logistica/top_1pct
+\newcommand{\cifCapLogCinco}{20\,\%} % prevalencia_real_ignicion.json:modelos_test/logistica/captura_real/top_5pct
+\newcommand{\cifCapLogCincoIC}{[17; 24]} % prevalencia_real_ignicion.json:ic95_por_dia_test/logistica/top_5pct
+\newcommand{\cifCapLogDiez}{32\,\%} % prevalencia_real_ignicion.json:modelos_test/logistica/captura_real/top_10pct
+\newcommand{\cifCapLogDiezIC}{[28; 35]} % prevalencia_real_ignicion.json:ic95_por_dia_test/logistica/top_10pct
+\newcommand{\cifCapLogVeinte}{48\,\%} % prevalencia_real_ignicion.json:modelos_test/logistica/captura_real/top_20pct
+\newcommand{\cifCapLogVeinteIC}{[43; 52]} % prevalencia_real_ignicion.json:ic95_por_dia_test/logistica/top_20pct
+\newcommand{\cifRealFwiAuprc}{0{,}000} % prevalencia_real_ignicion.json:modelos_test/fwi_solo/auprc_real
+\newcommand{\cifRealFwiAuprcIC}{[0{,}000; 0{,}000]} % prevalencia_real_ignicion.json:ic95_por_dia_test/fwi_solo/auprc_real
+\newcommand{\cifRealFwiAuroc}{0{,}534} % prevalencia_real_ignicion.json:modelos_test/fwi_solo/auroc_real
+\newcommand{\cifCapFwiUno}{2\,\%} % prevalencia_real_ignicion.json:modelos_test/fwi_solo/captura_real/top_1pct
+\newcommand{\cifCapFwiUnoIC}{[0; 3]} % prevalencia_real_ignicion.json:ic95_por_dia_test/fwi_solo/top_1pct
+\newcommand{\cifCapFwiCinco}{6\,\%} % prevalencia_real_ignicion.json:modelos_test/fwi_solo/captura_real/top_5pct
+\newcommand{\cifCapFwiCincoIC}{[4; 10]} % prevalencia_real_ignicion.json:ic95_por_dia_test/fwi_solo/top_5pct
+\newcommand{\cifCapFwiDiez}{14\,\%} % prevalencia_real_ignicion.json:modelos_test/fwi_solo/captura_real/top_10pct
+\newcommand{\cifCapFwiDiezIC}{[11; 17]} % prevalencia_real_ignicion.json:ic95_por_dia_test/fwi_solo/top_10pct
+\newcommand{\cifCapFwiVeinte}{23\,\%} % prevalencia_real_ignicion.json:modelos_test/fwi_solo/captura_real/top_20pct
+\newcommand{\cifCapFwiVeinteIC}{[20; 28]} % prevalencia_real_ignicion.json:ic95_por_dia_test/fwi_solo/top_20pct
+\newcommand{\cifRealEnsPrecision}{$4{,}7\cdot10^{-5}$} % prevalencia_real_ignicion.json:modelos_test/ensamble_elegido/precision_real
+\newcommand{\cifRealEnsAlertas}{21\,000} % prevalencia_real_ignicion.json:.../alertas_por_acierto (redondeado al millar)
+\newcommand{\cifCalEceSinCorregir}{0{,}243} % prevalencia_real_ignicion.json:calibracion_ensamble_test/sin_corregir/ece
+\newcommand{\cifCalEceCorregida}{$1{,}1\cdot10^{-5}$} % prevalencia_real_ignicion.json:.../corregida_pi_val_global/ece
+\newcommand{\cifCalDecilAltoP}{0{,}90} % prevalencia_real_ignicion.json:.../sin_corregir/deciles[-1]/p_media
+\newcommand{\cifCalDecilAltoFrec}{$3{,}4\cdot10^{-4}$} % prevalencia_real_ignicion.json:.../sin_corregir/deciles[-1]/frecuencia_observada
+\newcommand{\cifCalCorregidaDecilAltoP}{$5{,}0\cdot10^{-4}$} % prevalencia_real_ignicion.json:.../corregida_pi_val_global/deciles[-1]/p_media
+\newcommand{\cifCalSobreMin}{1{,}5} % prevalencia_real_ignicion.json:.../corregida_pi_val_global/deciles[5:] p_media/frecuencia (min)
+\newcommand{\cifCalSobreMax}{2{,}2} % prevalencia_real_ignicion.json:... (max)
+\newcommand{\cifPropIncendiosTrain}{1\,216} % CONSTANTES (manifiesto de spread_firms_a3)
+\newcommand{\cifPropIncendiosVal}{458} % CONSTANTES (manifiesto de spread_firms_a3)
+\newcommand{\cifPropIncendiosTest}{327} % remuestreo_pareado.json:propagacion/incendio/bloques
+\newcommand{\cifPropCeldasTest}{309\,304} % remuestreo_pareado.json:propagacion/incendio/celdas
+\newcommand{\cifPropPosTest}{1\,527} % remuestreo_pareado.json:propagacion/incendio/positivas
+\newcommand{\cifPropPrevTest}{0{,}49\,\%} % baselines_spread_firms_a3.json:prevalencia/test
+\newcommand{\cifPropPrevTestDec}{0{,}0049} % baselines_spread_firms_a3.json:prevalencia/test
+\newcommand{\cifPropQuemarTest}{0{,}0049} % baselines_spread_firms_a3.json:quemar_lo_detectado/test
+\newcommand{\cifPropConvLSTMSemMedia}{0{,}277} % resultados_spread_firms_a3_convlstm_s*.json:auprc (media)
+\newcommand{\cifPropConvLSTMSemSd}{0{,}036} % ... (desviacion tipica, n-1)
+\newcommand{\cifPropCNNSemMedia}{0{,}213} % resultados_spread_firms_a3_cnn_s*.json:auprc (media)
+\newcommand{\cifPropCNNSemSd}{0{,}144} % ... (desviacion tipica, n-1)
+\newcommand{\cifPropLSTMSemMedia}{0{,}197} % resultados_spread_firms_a3_lstm_s*.json:auprc (media)
+\newcommand{\cifPropLSTMSemSd}{0{,}004} % ... (desviacion tipica, n-1)
+\newcommand{\cifPropCNNSemDos}{0{,}006} % resultados_spread_firms_a3_cnn_s2.json:auprc
+\newcommand{\cifPropCNNConvergenMedia}{0{,}282} % resultados_spread_firms_a3_cnn_s{42,1,3}.json:auprc (media)
+\newcommand{\cifPropCNNConvergenSd}{0{,}051} % ... (desviacion tipica, n-1)
+\newcommand{\cifPropCNNDosVal}{0{,}011} % ablacion_fuego_propagacion.json:modelos/cnn_s2/auprc_val_checkpoint
+\newcommand{\cifPropConvLSTMAuprc}{0{,}346} % remuestreo_pareado.json:propagacion/incendio/modelos/convlstm/auprc/valor
+\newcommand{\cifPropConvLSTMAuprcIC}{[0{,}316; 0{,}386]} % remuestreo_pareado.json:.../convlstm/auprc/ic95
+\newcommand{\cifPropCNNAuprc}{0{,}319} % remuestreo_pareado.json:propagacion/incendio/modelos/cnn/auprc/valor
+\newcommand{\cifPropCNNAuprcIC}{[0{,}288; 0{,}357]} % remuestreo_pareado.json:.../cnn/auprc/ic95
+\newcommand{\cifPropLSTMAuprc}{0{,}199} % remuestreo_pareado.json:propagacion/incendio/modelos/lstm/auprc/valor
+\newcommand{\cifPropLSTMAuprcIC}{[0{,}169; 0{,}236]} % remuestreo_pareado.json:.../lstm/auprc/ic95
+\newcommand{\cifPropDilAuprc}{0{,}107} % remuestreo_pareado.json:propagacion/incendio/modelos/dilatacion_calibrada/auprc/valor
+\newcommand{\cifPropDilAuprcIC}{[0{,}094; 0{,}123]} % remuestreo_pareado.json:.../dilatacion_calibrada/auprc/ic95
+\newcommand{\cifPropLogAuprc}{0{,}178} % remuestreo_pareado.json:propagacion/incendio/modelos/logistica_por_pixel/auprc/valor
+\newcommand{\cifPropLogAuprcIC}{[0{,}148; 0{,}214]} % remuestreo_pareado.json:.../logistica_por_pixel/auprc/ic95
+\newcommand{\cifPropXgbRicoAuprc}{0{,}193} % remuestreo_pareado.json:propagacion/incendio/modelos/xgboost_rico/auprc/valor
+\newcommand{\cifPropXgbRicoAuprcIC}{[0{,}162; 0{,}234]} % remuestreo_pareado.json:.../xgboost_rico/auprc/ic95
+\newcommand{\cifPropRfRico}{0{,}181} % baselines_spread_firms_a3.json:random_forest_rico/test/auprc
+\newcommand{\cifPropXgbDiez}{0{,}154} % baselines_spread_firms_a3.json:xgboost_10_rasgos/test/auprc
+\newcommand{\cifPropXgbRicoVars}{124} % baselines_spread_firms_a3.json:xgboost_rico/n_variables
+\newcommand{\cifPropXgbRicoTasaNeg}{20\,\%} % baselines_spread_firms_a3.json:xgboost_rico/tasa_negativos_train
+\newcommand{\cifPropConvLSTMSobreXgb}{1{,}80} % remuestreo_pareado.json:modelos/convlstm / modelos/xgboost_rico
+\newcommand{\cifPropCNNSobreXgb}{1{,}66} % remuestreo_pareado.json:modelos/cnn / modelos/xgboost_rico
+\newcommand{\cifIgnConvLSTMSobreXgb}{0{,}97} % remuestreo_pareado.json:ignicion/modelos/convlstm / xgboost_parche_ajustado
+\newcommand{\cifPropDifCNNLog}{$+$0{,}142} % remuestreo_pareado.json:propagacion/.../comparaciones/cnn-logistica_por_pixel
+\newcommand{\cifPropDifCNNLogIC}{[$+$0{,}114; $+$0{,}171]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifPropDifCNNLogP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifPropDifCNNXgb}{$+$0{,}127} % remuestreo_pareado.json:propagacion/.../comparaciones/cnn-xgboost_rico
+\newcommand{\cifPropDifCNNXgbIC}{[$+$0{,}093; $+$0{,}160]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifPropDifCNNXgbP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifPropDifConvLSTMXgb}{$+$0{,}153} % remuestreo_pareado.json:propagacion/.../comparaciones/convlstm-xgboost_rico
+\newcommand{\cifPropDifConvLSTMXgbIC}{[$+$0{,}117; $+$0{,}193]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifPropDifConvLSTMXgbP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifPropDifConvLSTMCNN}{$+$0{,}027} % remuestreo_pareado.json:propagacion/.../comparaciones/convlstm-cnn
+\newcommand{\cifPropDifConvLSTMCNNIC}{[$-$0{,}001; $+$0{,}057]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifPropDifConvLSTMCNNP}{0{,}077} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifPropDifConvLSTMLSTM}{$+$0{,}147} % remuestreo_pareado.json:propagacion/.../comparaciones/convlstm-lstm
+\newcommand{\cifPropDifConvLSTMLSTMIC}{[$+$0{,}112; $+$0{,}185]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifPropDifConvLSTMLSTMP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifPropDifLogDil}{$+$0{,}071} % remuestreo_pareado.json:propagacion/.../comparaciones/logistica_por_pixel-dilatacion_calibrada
+\newcommand{\cifPropDifLogDilIC}{[$+$0{,}047; $+$0{,}100]} % remuestreo_pareado.json:.../ic95
+\newcommand{\cifPropDifLogDilP}{0{,}003} % remuestreo_pareado.json:.../p_holm
+\newcommand{\cifPropEnsValRango}{0{,}025} % ensamble_semillas_spread_a3.json:candidatos/*/auprc_val (max - min)
+\newcommand{\cifPropCNNEnsVal}{0{,}290} % ensamble_semillas_spread_a3.json:candidatos/cnn/auprc_val
+\newcommand{\cifPropConvLSTMEnsVal}{0{,}264} % ensamble_semillas_spread_a3.json:candidatos/convlstm/auprc_val
+\newcommand{\cifPropCNNEnsIou}{0{,}239} % ensamble_semillas_spread_a3.json:candidatos/cnn/test/iou
+\newcommand{\cifPropCNNEnsPrecision}{0{,}309} % ensamble_semillas_spread_a3.json:candidatos/cnn/test/precision
+\newcommand{\cifPropCNNEnsRecall}{0{,}515} % ensamble_semillas_spread_a3.json:candidatos/cnn/test/recall
+\newcommand{\cifPropCNNSobreLog}{1{,}8} % ensamble_semillas_spread_a3.json:candidatos/cnn/test/auprc / baselines_spread_firms_a3.json:logistica_por_pixel/test
+\newcommand{\cifAblDesplazamiento}{6} % ablacion_fuego_propagacion.json:desplazamiento_celdas
+\newcommand{\cifAblCentroAuprc}{0{,}147} % ablacion_fuego_propagacion.json:linea_base_cercania_al_centro_auprc
+\newcommand{\cifAblCentroDist}{2{,}8} % ablacion_fuego_propagacion.json:fuego_respecto_al_centro/distancia_media_centroide_al_centro
+\newcommand{\cifAblUsanSinFuegoMin}{0{,}05} % ablacion_fuego_propagacion.json:modelos/(convlstm_s2, cnn_s42/1/3)/auprc_test/sin_fuego (min)
+\newcommand{\cifAblUsanSinFuegoMax}{0{,}07} % ablacion_fuego_propagacion.json:... (max)
+\newcommand{\cifAblNoUsanCaidaMin}{15\,\%} % ablacion_fuego_propagacion.json:modelos/(convlstm_s42/1/3) 1 - sin_fuego/original (min)
+\newcommand{\cifAblNoUsanCaidaMax}{22\,\%} % ablacion_fuego_propagacion.json:... (max)
+\newcommand{\cifNegPixelesAntes}{5\,507} % repeticion_negativos_v3.json:antes_5507_pixeles/pixeles_negativos_train
+\newcommand{\cifNegTestVistoAntes}{99{,}98\,\%} % repeticion_negativos_v3.json:antes_5507_pixeles/test_en_pixel_visto
+\newcommand{\cifNegTestVistoAhora}{9{,}0\,\%} % repeticion_negativos_v3.json:test/fraccion_negativos_en_pixel_visto_en_train
+\newcommand{\cifNegTrainAhora}{49\,858} % repeticion_negativos_v3.json:train/negativos
+\newcommand{\cifNegTrainPixelesAhora}{47\,521} % repeticion_negativos_v3.json:train/pixeles_negativos_distintos
+\newcommand{\cifNegSoloEstaticas}{0{,}944} % xgb_estaticas_vs_dinamicas.json:configuraciones/parche_solo_estaticas/auprc
+\newcommand{\cifNegTodas}{0{,}904} % xgb_estaticas_vs_dinamicas.json:configuraciones/parche_todas/auprc
+\newcommand{\cifFugaNDVIVispera}{43\,\%} % fuga_composites_vegetacion.json:anomalia_media/NDVI dia -1 / minimo desde el dia 0
+\newcommand{\cifFugaLAIVispera}{34\,\%} % fuga_composites_vegetacion.json:anomalia_media/LAI dia -1 / minimo desde el dia 0
+\newcommand{\cifFugaVegEventos}{48} % fuga_composites_vegetacion.json:eventos (longitud)
+\newcommand{\cifFugaClcBosqueMin}{3} % fuga_clc_postincendio_firms.json:por_anyo/2012-2017 delta_bosque_quemadas/resto (min)
+\newcommand{\cifFugaClcBosqueMax}{7} % fuga_clc_postincendio_firms.json:... (max)
+\newcommand{\cifFugaClcQuemadaMin}{12} % fuga_clc_postincendio_firms.json:por_anyo/2015-2017 zona_quemada_clc2018 quemadas/resto (min)
+\newcommand{\cifFugaClcQuemadaMax}{41} % fuga_clc_postincendio_firms.json:... (max)
+\newcommand{\cifFugaClcControlMax}{1{,}6} % fuga_clc_postincendio_firms.json:por_anyo/2019-2020 zona_quemada_clc2018 quemadas/resto (max)
+\newcommand{\cifFugaJuntoFuego}{24\,\%} % CONSTANTES (registro del plan, 03-12)
+\newcommand{\cifValArbolesCaidaMin}{0{,}15} % tab_validez_ignicion: caida de los cuatro arboles (min)
+\newcommand{\cifValArbolesCaidaMax}{0{,}18} % ... (max)
+\newcommand{\cifValRedesCaidaMin}{0{,}02} % tab_validez_ignicion: caida de las tres redes (min)
+\newcommand{\cifValRedesCaidaMax}{0{,}03} % ... (max)
+\newcommand{\cifValDistanciaAntes}{0{,}16} % baselines_ignicion_completo.json:xgboost_parche - ablaciones_ignicion.json:convlstm
+\newcommand{\cifValPropCambioMax}{0{,}014} % ablaciones_propagacion_firms.json, baselines_spread_firms.json frente a A3: max |cambio| de AUPRC
+\newcommand{\cifShapIgnResiduo}{0{,}18} % shap_ignicion_v3_m7_n200.json:aditividad/residuo_relativo
+\newcommand{\cifShapIgnExplicadas}{100} % shap_ignicion_v3_m7_n200.json:muestreo/explicadas
+\newcommand{\cifShapIgnFondo}{50} % shap_ignicion_v3_m7_n200.json:muestreo/fondo
+\newcommand{\cifShapIgnNsamples}{200} % shap_ignicion_v3_m7_n200.json:muestreo/nsamples
+\newcommand{\cifShapIgnTopConvLSTM}{densidad de población, distancia a carreteras, distancia a cauces, pendiente, proporción de matorral, Red Natura 2000} % shap_ignicion_v3_m7_n200.json:convlstm/por_canal (6 primeros)
+\newcommand{\cifShapIgnTopXgb}{distancia a cauces, densidad de población, elevación, proporción agrícola, proporción forestal, LST} % shap_ignicion_v3_m7_n200.json:xgboost_parche/por_canal (6 primeros)
+\newcommand{\cifShapIgnRho}{0{,}43} % shap_ignicion_v3_m7_n200.json:comparacion/rho
+\newcommand{\cifShapIgnRhoP}{0{,}008} % shap_ignicion_v3_m7_n200.json:comparacion/p_valor
+\newcommand{\cifShapIgnConcCentro}{54} % shap_ignicion_v3_m7_n200.json:convlstm/por_distancia_al_centro/concentracion_hasta_radio/0
+\newcommand{\cifShapIgnConcRadioCuatro}{21} % shap_ignicion_v3_m7_n200.json:.../concentracion_hasta_radio/4
+\newcommand{\cifShapIgnFracRadioCuatro}{41\,\%} % shap_ignicion_v3_m7_n200.json:.../fraccion_hasta_radio/4
+\newcommand{\cifShapIgnCeldasRadioCuatro}{2\,\%} % shap_ignicion_v3_m7_n200.json:.../fraccion_celdas_hasta_radio/4
+\newcommand{\cifShapIgnMasAlla}{38\,\%} % shap_ignicion_v3_m7_n200.json:.../fraccion_mas_alla
+\newcommand{\cifShapIgnMaxD}{12} % shap_ignicion_v3_m7_n200.json:.../max_d
+\newcommand{\cifShapIgnRhoTandas}{0{,}99} % shap_ignicion_v3_m7.json frente a _m8.json: Spearman de convlstm/por_canal
+\newcommand{\cifFamIgnConvLSTMEstaticas}{54\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/estaticas
+\newcommand{\cifFamIgnConvLSTMDinamicas}{46\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/dinamicas
+\newcommand{\cifFamIgnConvLSTMMeteo}{25\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/meteorologia
+\newcommand{\cifFamIgnConvLSTMHumana}{22\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/presencia_humana
+\newcommand{\cifFamIgnConvLSTMCobertura}{18\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/cobertura_y_combustible
+\newcommand{\cifFamIgnConvLSTMRelieve}{14\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/relieve_e_hidrografia
+\newcommand{\cifFamIgnConvLSTMVegetacion}{8\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/vegetacion
+\newcommand{\cifFamIgnConvLSTMCalendario}{8\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/calendario
+\newcommand{\cifFamIgnConvLSTMSuelo}{5\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/por_familia/humedad_del_suelo
+\newcommand{\cifFamIgnConvLSTMHumanaPorCanal}{5{,}4\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/media_por_canal/presencia_humana
+\newcommand{\cifFamIgnConvLSTMMeteoPorCanal}{1{,}7\,\%} % shap_por_familias.json:modelos/ignicion_convlstm/media_por_canal/meteorologia
+\newcommand{\cifFamIgnConvLSTMCanalesMeteo}{15} % shap_por_familias.json:modelos/ignicion_convlstm/canales/meteorologia
+\newcommand{\cifFamIgnConvLSTMCanalesHumana}{4} % shap_por_familias.json:modelos/ignicion_convlstm/canales/presencia_humana
+\newcommand{\cifFamIgnXgbEstaticas}{45\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/estaticas
+\newcommand{\cifFamIgnXgbDinamicas}{55\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/dinamicas
+\newcommand{\cifFamIgnXgbMeteo}{39\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/meteorologia
+\newcommand{\cifFamIgnXgbCobertura}{17\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/cobertura_y_combustible
+\newcommand{\cifFamIgnXgbRelieve}{16\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/relieve_e_hidrografia
+\newcommand{\cifFamIgnXgbHumana}{12\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/presencia_humana
+\newcommand{\cifFamIgnXgbSuelo}{6\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/humedad_del_suelo
+\newcommand{\cifFamIgnXgbVegetacion}{5\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/vegetacion
+\newcommand{\cifFamIgnXgbCalendario}{5\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/por_familia/calendario
+\newcommand{\cifFamIgnXgbHumanaPorCanal}{3{,}0\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/media_por_canal/presencia_humana
+\newcommand{\cifFamIgnXgbMeteoPorCanal}{2{,}6\,\%} % shap_por_familias.json:modelos/ignicion_xgboost_parche/media_por_canal/meteorologia
+\newcommand{\cifFamIgnXgbCanalesMeteo}{15} % shap_por_familias.json:modelos/ignicion_xgboost_parche/canales/meteorologia
+\newcommand{\cifFamIgnXgbCanalesHumana}{4} % shap_por_familias.json:modelos/ignicion_xgboost_parche/canales/presencia_humana
+\newcommand{\cifFamPropConvLSTMEstaticas}{56\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/estaticas
+\newcommand{\cifFamPropConvLSTMDinamicas}{44\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/dinamicas
+\newcommand{\cifFamPropConvLSTMRelieve}{41\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/relieve_e_hidrografia
+\newcommand{\cifFamPropConvLSTMMeteo}{30\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/meteorologia
+\newcommand{\cifFamPropConvLSTMCobertura}{13\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/cobertura_y_combustible
+\newcommand{\cifFamPropConvLSTMSuelo}{9\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/humedad_del_suelo
+\newcommand{\cifFamPropConvLSTMVegetacion}{4\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/vegetacion
+\newcommand{\cifFamPropConvLSTMHumana}{3\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/presencia_humana
+\newcommand{\cifFamPropConvLSTMFuego}{1\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/por_familia/fuego_de_hoy
+\newcommand{\cifFamPropConvLSTMHumanaPorCanal}{2{,}5\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/media_por_canal/presencia_humana
+\newcommand{\cifFamPropConvLSTMMeteoPorCanal}{3{,}3\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_media/media_por_canal/meteorologia
+\newcommand{\cifFamPropConvLSTMCanalesMeteo}{9} % shap_por_familias.json:modelos/propagacion_convlstm_media/canales/meteorologia
+\newcommand{\cifFamPropConvLSTMCanalesHumana}{1} % shap_por_familias.json:modelos/propagacion_convlstm_media/canales/presencia_humana
+\newcommand{\cifFamPropCNNEstaticas}{53\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/estaticas
+\newcommand{\cifFamPropCNNDinamicas}{47\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/dinamicas
+\newcommand{\cifFamPropCNNRelieve}{37\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/relieve_e_hidrografia
+\newcommand{\cifFamPropCNNMeteo}{31\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/meteorologia
+\newcommand{\cifFamPropCNNCobertura}{13\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/cobertura_y_combustible
+\newcommand{\cifFamPropCNNSuelo}{10\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/humedad_del_suelo
+\newcommand{\cifFamPropCNNVegetacion}{4\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/vegetacion
+\newcommand{\cifFamPropCNNHumana}{3\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/presencia_humana
+\newcommand{\cifFamPropCNNFuego}{2\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/por_familia/fuego_de_hoy
+\newcommand{\cifFamPropCNNHumanaPorCanal}{2{,}8\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/media_por_canal/presencia_humana
+\newcommand{\cifFamPropCNNMeteoPorCanal}{3{,}5\,\%} % shap_por_familias.json:modelos/propagacion_cnn_media/media_por_canal/meteorologia
+\newcommand{\cifFamPropCNNCanalesMeteo}{9} % shap_por_familias.json:modelos/propagacion_cnn_media/canales/meteorologia
+\newcommand{\cifFamPropCNNCanalesHumana}{1} % shap_por_familias.json:modelos/propagacion_cnn_media/canales/presencia_humana
+\newcommand{\cifFamPropConvLSTMContrasteEstaticas}{55\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/estaticas
+\newcommand{\cifFamPropConvLSTMContrasteDinamicas}{45\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/dinamicas
+\newcommand{\cifFamPropConvLSTMContrasteRelieve}{41\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/relieve_e_hidrografia
+\newcommand{\cifFamPropConvLSTMContrasteMeteo}{29\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/meteorologia
+\newcommand{\cifFamPropConvLSTMContrasteCobertura}{12\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/cobertura_y_combustible
+\newcommand{\cifFamPropConvLSTMContrasteSuelo}{10\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/humedad_del_suelo
+\newcommand{\cifFamPropConvLSTMContrasteVegetacion}{4\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/vegetacion
+\newcommand{\cifFamPropConvLSTMContrasteHumana}{2\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/presencia_humana
+\newcommand{\cifFamPropConvLSTMContrasteFuego}{1\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/por_familia/fuego_de_hoy
+\newcommand{\cifFamPropConvLSTMContrasteHumanaPorCanal}{2{,}5\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/media_por_canal/presencia_humana
+\newcommand{\cifFamPropConvLSTMContrasteMeteoPorCanal}{3{,}2\,\%} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/media_por_canal/meteorologia
+\newcommand{\cifFamPropConvLSTMContrasteCanalesMeteo}{9} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/canales/meteorologia
+\newcommand{\cifFamPropConvLSTMContrasteCanalesHumana}{1} % shap_por_familias.json:modelos/propagacion_convlstm_contraste/canales/presencia_humana
+\newcommand{\cifFamPropCNNContrasteEstaticas}{53\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/estaticas
+\newcommand{\cifFamPropCNNContrasteDinamicas}{47\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/dinamicas
+\newcommand{\cifFamPropCNNContrasteRelieve}{37\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/relieve_e_hidrografia
+\newcommand{\cifFamPropCNNContrasteMeteo}{29\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/meteorologia
+\newcommand{\cifFamPropCNNContrasteCobertura}{13\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/cobertura_y_combustible
+\newcommand{\cifFamPropCNNContrasteSuelo}{11\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/humedad_del_suelo
+\newcommand{\cifFamPropCNNContrasteVegetacion}{4\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/vegetacion
+\newcommand{\cifFamPropCNNContrasteFuego}{3\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/fuego_de_hoy
+\newcommand{\cifFamPropCNNContrasteHumana}{3\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/por_familia/presencia_humana
+\newcommand{\cifFamPropCNNContrasteHumanaPorCanal}{2{,}6\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/media_por_canal/presencia_humana
+\newcommand{\cifFamPropCNNContrasteMeteoPorCanal}{3{,}2\,\%} % shap_por_familias.json:modelos/propagacion_cnn_contraste/media_por_canal/meteorologia
+\newcommand{\cifFamPropCNNContrasteCanalesMeteo}{9} % shap_por_familias.json:modelos/propagacion_cnn_contraste/canales/meteorologia
+\newcommand{\cifFamPropCNNContrasteCanalesHumana}{1} % shap_por_familias.json:modelos/propagacion_cnn_contraste/canales/presencia_humana
+\newcommand{\cifShapPropResiduoMin}{0{,}10} % shap_propagacion_a3_*_s42_*.json:aditividad/residuo_relativo (min)
+\newcommand{\cifShapPropResiduoMax}{0{,}25} % ... (max)
+\newcommand{\cifShapPropRhoMin}{0{,}96} % shap_propagacion_a3_*_m7 frente a _m8: Spearman de red/por_canal (min)
+\newcommand{\cifShapPropTop}{SWI a 20 cm, FWI, SWI superficial, proporción agrícola, temperatura máxima} % shap_propagacion_a3_convlstm_s42_m7_contraste.json:red/por_canal (5 primeros)
+\newcommand{\cifShapPropXgbVecinos}{24\,\%} % baselines_spread_firms_a3.json:xgboost_rico/importancias_top15/vecinos_7x7
+\newcommand{\cifShapPropXgbDistancia}{14\,\%} % baselines_spread_firms_a3.json:xgboost_rico/importancias_top15/distancia
+\newcommand{\cifVpPrimerAnyo}{2016} % validacion_cruzada_temporal_v3.json:pliegues (primer anyo)
+\newcommand{\cifVpUltimoAnyo}{2022} % validacion_cruzada_temporal_v3.json:pliegues (ultimo anyo)
+\newcommand{\cifVpPliegues}{7} % validacion_cruzada_temporal_v3.json:pliegues (numero)
+\newcommand{\cifVpLogMedia}{0{,}531} % validacion_cruzada_temporal_v3.json:resumen_pliegues/logistica_central/media
+\newcommand{\cifVpLogDesv}{0{,}028} % validacion_cruzada_temporal_v3.json:resumen_pliegues/logistica_central/desv
+\newcommand{\cifVpLogMin}{0{,}497} % validacion_cruzada_temporal_v3.json:resumen_pliegues/logistica_central/min
+\newcommand{\cifVpLogMax}{0{,}574} % validacion_cruzada_temporal_v3.json:resumen_pliegues/logistica_central/max
+\newcommand{\cifVpRfMedia}{0{,}689} % validacion_cruzada_temporal_v3.json:resumen_pliegues/random_forest_central/media
+\newcommand{\cifVpRfDesv}{0{,}045} % validacion_cruzada_temporal_v3.json:resumen_pliegues/random_forest_central/desv
+\newcommand{\cifVpRfMin}{0{,}598} % validacion_cruzada_temporal_v3.json:resumen_pliegues/random_forest_central/min
+\newcommand{\cifVpRfMax}{0{,}733} % validacion_cruzada_temporal_v3.json:resumen_pliegues/random_forest_central/max
+\newcommand{\cifVpXgbMedia}{0{,}742} % validacion_cruzada_temporal_v3.json:resumen_pliegues/xgboost_parche/media
+\newcommand{\cifVpXgbDesv}{0{,}046} % validacion_cruzada_temporal_v3.json:resumen_pliegues/xgboost_parche/desv
+\newcommand{\cifVpXgbMin}{0{,}657} % validacion_cruzada_temporal_v3.json:resumen_pliegues/xgboost_parche/min
+\newcommand{\cifVpXgbMax}{0{,}785} % validacion_cruzada_temporal_v3.json:resumen_pliegues/xgboost_parche/max
+\newcommand{\cifVpXgbAnyoVeintiUno}{0{,}757} % validacion_cruzada_temporal_v3.json:particion_oficial_por_anyo/xgboost_parche/2021/auprc
+\newcommand{\cifVpXgbAnyoVeintiDos}{0{,}657} % validacion_cruzada_temporal_v3.json:particion_oficial_por_anyo/xgboost_parche/2022/auprc
+\newcommand{\cifVpXgbAnyoVeintiTres}{0{,}797} % validacion_cruzada_temporal_v3.json:particion_oficial_por_anyo/xgboost_parche/2023/auprc
+\newcommand{\cifVpXgbAnyoVeintiCuatro}{0{,}665} % validacion_cruzada_temporal_v3.json:particion_oficial_por_anyo/xgboost_parche/2024/auprc
+\newcommand{\cifGrupoTodas}{0{,}744} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/todas/test/auprc
+\newcommand{\cifGrupoTodasCols}{444} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/todas/columnas
+\newcommand{\cifGrupoEstaticas}{0{,}679} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/solo_estaticas/test/auprc
+\newcommand{\cifGrupoEstaticasCols}{168} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/solo_estaticas/columnas
+\newcommand{\cifGrupoDinamicas}{0{,}689} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/solo_dinamicas/test/auprc
+\newcommand{\cifGrupoDinamicasCols}{228} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/solo_dinamicas/columnas
+\newcommand{\cifGrupoCalendario}{0{,}367} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/solo_calendario/test/auprc
+\newcommand{\cifGrupoCalendarioCols}{48} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/solo_calendario/columnas
+\newcommand{\cifGrupoEstaticasCal}{0{,}731} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/estaticas_y_calendario/test/auprc
+\newcommand{\cifGrupoEstaticasCalCols}{216} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/estaticas_y_calendario/columnas
+\newcommand{\cifGrupoDinamicasCal}{0{,}695} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/dinamicas_y_calendario/test/auprc
+\newcommand{\cifGrupoDinamicasCalCols}{276} % validacion_cruzada_temporal_v3.json:xgboost_por_grupos/dinamicas_y_calendario/columnas
+\newcommand{\cifHayDireccion}{0} % existe outputs/direccion_avance_propagacion.json
