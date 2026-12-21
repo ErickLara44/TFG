@@ -209,6 +209,17 @@ async def predict_ignition(tensor_np: np.ndarray, features: dict) -> dict:
     }
 
 
+def cortes_servidos() -> dict:
+    """Los cortes del modelo servido; lo carga si aun no lo esta.
+
+    `RuntimeError` con su mensaje si el checkpoint no trae los cuantiles (ver
+    `cortes_de`). El cuadrado de alrededor lo pregunta ANTES de calcular, para
+    no gastar segundos de CPU en algo que no se va a poder servir.
+    """
+    get_ignition_model()
+    return cortes_de(_ignition_meta)
+
+
 def probabilidades_en_lote(parches: np.ndarray) -> np.ndarray:
     """`(N, T, C, 64, 64)` -> `(N,)` probabilidades del modelo servido.
 

@@ -111,6 +111,10 @@ async def responder_alrededor(lat: float, lon: float, fecha: str,
         fuente = df.fuente_para(ultimo)
         bloque, meta = await consulta._tensor_de(fuente, lat, lon, ultimo,
                                                  leer=df.get_ignition_bloque)
+        # Antes de calcular: sin cuantiles no hay escala que servir, y es mejor
+        # decirlo ya que tras 5-10 s de CPU (y con el aviso de la celda, no
+        # con el generico de fallo imprevisto).
+        cortes = inference.cortes_servidos()
         radio = df.RADIO_ALREDEDOR
         bucle = asyncio.get_running_loop()
         probs = await bucle.run_in_executor(
@@ -126,7 +130,6 @@ async def responder_alrededor(lat: float, lon: float, fecha: str,
     except (RuntimeError, OSError) as exc:
         return {"error": str(exc)}
 
-    inference.get_ignition_model()
     lado = 2 * radio + 1
     centro = meta["centro"]
     celdas = []
@@ -139,7 +142,7 @@ async def responder_alrededor(lat: float, lon: float, fecha: str,
         })
     return {
         "lado": lado,
-        "cortes": inference.cortes_de(inference._ignition_meta),
+        "cortes": cortes,
         "fecha_objetivo": objetivo.isoformat(),
         "ultimo_dia_ventana": ultimo.isoformat(),
         "ruta": meta["ruta"],

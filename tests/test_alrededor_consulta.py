@@ -153,6 +153,25 @@ def test_si_open_meteo_no_responde_se_dice(api, monkeypatch):
     assert _cuadrado("2020-06-16") == {"error": consulta.SIN_METEO}
 
 
+def test_sin_cuantiles_en_el_checkpoint_el_aviso_es_el_de_la_celda_y_no_se_calcula(
+        api, checkpoint, monkeypatch):
+    # Sin cuantiles no hay escala que servir: se dice antes de gastar 5-10 s
+    # de CPU en el cuadrado, y con el mismo aviso que la consulta de celda.
+    estado = torch.load(checkpoint)
+    del estado["cuantiles"]
+    torch.save(estado, checkpoint)
+    monkeypatch.setattr(inf, "_ignition_model", None)
+    monkeypatch.setattr(inf, "_ignition_meta", None)
+    calculos = []
+    monkeypatch.setattr(alrededor, "calcular", lambda *a, **k: calculos.append(1) or [])
+
+    r = _cuadrado("2020-06-16")
+    assert set(r) == {"error"}
+    assert "cuantiles" in r["error"]
+    assert r == _celda("2020-06-16")
+    assert calculos == []
+
+
 # --- La ruta en vivo ---
 
 def test_una_fecha_en_vivo_sale_del_recorte_local(api, monkeypatch):
