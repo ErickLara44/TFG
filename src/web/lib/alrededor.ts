@@ -1,9 +1,9 @@
-import type { Alrededor, Cortes, NombreNivel } from "./api";
+import type { Alrededor, NombreNivel } from "./api";
 import { centroDeIndice } from "./laea";
 
 /**
- * Lo que se cuenta del cuadrado de alrededor: rumbo, intensidad del color y
- * el resumen bajo el mapa. Sin React y sin Leaflet, para probarlo solo.
+ * Lo que se cuenta del cuadrado de alrededor: rumbo, opacidad de las celdas
+ * y el resumen bajo el mapa. Sin React y sin Leaflet, para probarlo solo.
  *
  * Spec: docs/superpowers/specs/2026-12-03-riesgo-alrededor-design.md
  */
@@ -30,26 +30,16 @@ export function rumbo(desde: [number, number], hasta: [number, number]): string 
     return RUMBOS[sector];
 }
 
-const OPACIDAD_MIN = 0.35;
-const OPACIDAD_MAX = 0.85;
-
 /**
- * Opacidad del relleno de una celda: de 0,35 al principio de la banda de su
- * nivel a 0,85 al final. El color dice el nivel; la intensidad, dónde cae
- * dentro de él. La banda de «bajo» empieza en 0 y la de «extremo» acaba en 1.
+ * Opacidad del relleno de las celdas del cuadrado: la misma en todas. El
+ * color dice el nivel y nada más; la cifra de cada celda está en su rótulo.
+ *
+ * Erick lo eligió el 21-12-2026 frente a la intensidad según dónde cae la
+ * probabilidad dentro de su nivel: con los cortes del modelo (moderado va de
+ * 0,325 a 0,924), una celda «alta» al principio de su banda salía más pálida
+ * que una «moderada» al final de la suya, y el mapa se leía al revés.
  */
-export function intensidad(prob: number, nivel: NombreNivel, cortes: Cortes): number {
-    const bandas: Record<NombreNivel, [number, number]> = {
-        bajo: [0, cortes.moderado],
-        moderado: [cortes.moderado, cortes.alto],
-        alto: [cortes.alto, cortes.extremo],
-        extremo: [cortes.extremo, 1],
-    };
-    const [desde, hasta] = bandas[nivel];
-    const t = hasta > desde ? (prob - desde) / (hasta - desde) : 1;
-    const acotado = Math.min(1, Math.max(0, t));
-    return OPACIDAD_MIN + acotado * (OPACIDAD_MAX - OPACIDAD_MIN);
-}
+export const OPACIDAD_CELDA = 0.58;
 
 export interface Resumen {
     /** Celdas con valor: las de España. */

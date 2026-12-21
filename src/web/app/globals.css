@@ -527,8 +527,9 @@ body {
 }
 
 /* El cuadrado de alrededor. El color dice el nivel y va por clase; la
-   intensidad la pone `fill-opacity` como atributo (lib/alrededor.ts), así que
-   aquí no se toca. Trazo fino de tinta: la rejilla se lee sin tapar el color. */
+   opacidad, la misma en todas, la pone `fill-opacity` como atributo
+   (OPACIDAD_CELDA en lib/alrededor.ts), así que aquí no se toca. Trazo fino
+   de tinta: la rejilla se lee sin tapar el color. */
 .alrededor-celda {
     stroke: var(--tinta);
 }

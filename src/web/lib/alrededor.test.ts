@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Alrededor, CeldaAlrededor, NombreNivel } from "./api";
-import { intensidad, resumir, rumbo } from "./alrededor";
+import { resumir, rumbo } from "./alrededor";
 
 const CORTES = { moderado: 0.1, alto: 0.3, extremo: 0.7 };
 
@@ -18,25 +18,6 @@ describe("rumbo", () => {
         expect(rumbo(DESDE, [39.95, -5.06])).toBe("suroeste");
         expect(rumbo(DESDE, [40, -5.1])).toBe("oeste");
         expect(rumbo(DESDE, [40.05, -5.06])).toBe("noroeste");
-    });
-});
-
-describe("intensidad", () => {
-    it("de 0,35 al principio de la banda de moderado a 0,85 al final", () => {
-        expect(intensidad(CORTES.moderado, "moderado", CORTES)).toBeCloseTo(0.35, 6);
-        expect(intensidad(CORTES.alto - 1e-9, "moderado", CORTES)).toBeCloseTo(0.85, 6);
-        expect(intensidad(0.2, "moderado", CORTES)).toBeCloseTo(0.6, 6);
-    });
-
-    it("bajo empieza en 0 y extremo acaba en 1", () => {
-        expect(intensidad(0, "bajo", CORTES)).toBeCloseTo(0.35, 6);
-        expect(intensidad(1, "extremo", CORTES)).toBeCloseTo(0.85, 6);
-        expect(intensidad(0.85, "extremo", CORTES)).toBeCloseTo(0.6, 6);
-    });
-
-    it("no se sale de 0,35 a 0,85 aunque la cifra y el nivel no casen", () => {
-        expect(intensidad(0.9, "moderado", CORTES)).toBeCloseTo(0.85, 6);
-        expect(intensidad(0.01, "alto", CORTES)).toBeCloseTo(0.35, 6);
     });
 });
 

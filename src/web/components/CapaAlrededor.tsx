@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Polygon, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import type { Alrededor } from "@/lib/api";
-import { intensidad } from "@/lib/alrededor";
+import { OPACIDAD_CELDA } from "@/lib/alrededor";
 import { numero } from "@/lib/formato";
 import { bordesDeIndice, centroDeIndice } from "@/lib/laea";
 
@@ -58,9 +58,9 @@ function EncuadreDelCuadrado({ borde }: { borde: [number, number][] }) {
  * Las 11 x 11 celdas de 1 km alrededor de la consultada, con la rejilla real.
  *
  * Color por nivel (clase CSS, porque Leaflet pinta con atributos SVG y ahí
- * `var(--x)` no se resuelve) e intensidad según dónde cae la probabilidad
- * dentro de su nivel (`fill-opacity`, que sí va como atributo). Las celdas
- * fuera de España no se pintan: no se evalúan.
+ * `var(--x)` no se resuelve), con la misma opacidad en todas
+ * (`OPACIDAD_CELDA`): el color dice el nivel y la cifra va en el rótulo. Las
+ * celdas fuera de España no se pintan: no se evalúan.
  *
  * Pinchar una celda es una consulta nueva en su centro, con el tiempo de su
  * propio punto; por eso el rótulo avisa de que la cifra del cuadrado lleva el
@@ -86,7 +86,7 @@ export default function CapaAlrededor({ alrededor, onPunto }: CapaAlrededorProps
                         clave: `${fil}-${col}`,
                         bordes: bordesDeIndice(fil, col),
                         clase: `alrededor-celda alrededor-${nivel}`,
-                        estilo: { weight: 0.4, fillOpacity: intensidad(probabilidad, nivel, alrededor.cortes) },
+                        estilo: { weight: 0.4, fillOpacity: OPACIDAD_CELDA },
                         rotulo: `${numero(probabilidad, 3)} · ${nivel}, con el tiempo del punto consultado`,
                         eventos: {
                             click: (evento: L.LeafletMouseEvent) => {

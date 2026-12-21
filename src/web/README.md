@@ -66,16 +66,19 @@ El cuadrado de alrededor
 
 Tras la cifra de la celda llega, unos segundos después, la de las 11 × 11
 celdas de 1 km que la rodean (`POST /predict/ignition/alrededor`). El mapa las
-pinta con la rejilla real, del color de su nivel y más o menos intensas según
-dónde cae la probabilidad dentro de él; el panel resume el reparto por nivel,
-la celda con más riesgo y la media. Las celdas fuera de España no se evalúan.
+pinta con la rejilla real y del color de su nivel, todas con la misma
+opacidad (la cifra de cada una sale al pasar el ratón); el panel resume el
+reparto por nivel, la celda con más riesgo y la media. Las celdas fuera de
+España no se evalúan.
 
 La meteorología es la misma en todo el cuadrado, la del punto consultado: lo
 que cambia de una celda a otra es el terreno, la vegetación, la humedad del
 suelo, la temperatura de superficie y el FWI. Por eso, al pinchar una celda
 del cuadrado, la consulta nueva (con el tiempo de su propio punto) puede dar
 otra cifra, y el rótulo del ratón lo avisa. El modelo va en CPU: unos cinco
-segundos por cuadrado. Si se pide otro antes de acabar, el anterior se deja.
+segundos por cuadrado con el ordenador libre (medido el 03-12-2026) y 10-12 s
+con otro entrenamiento ocupando la CPU (10-12-2026). Si la misma pestaña pide
+otro antes de acabar, el anterior se deja.
 El diseño está en `docs/superpowers/specs/2026-12-03-riesgo-alrededor-design.md`.
 
 Capas del mapa

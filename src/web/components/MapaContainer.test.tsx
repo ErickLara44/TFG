@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { consultarFocos, type Alrededor } from "@/lib/api";
 import { cargarIncendios } from "@/lib/incendios";
 import { centroDeIndice } from "@/lib/laea";
-import { CORTES_DE_PRUEBA, cuadradoDePrueba } from "./cuadradoDePrueba";
+import { cuadradoDePrueba } from "./cuadradoDePrueba";
 import MapaContainer from "./MapaContainer";
 
 // Las dos capas que salen a la red, sustituidas: en jsdom no hay red y lo que
@@ -35,7 +35,6 @@ function montar(
     );
 }
 
-const CORTES = CORTES_DE_PRUEBA;
 const cuadrado = () => cuadradoDePrueba();
 
 describe("MapaContainer", () => {
@@ -262,12 +261,18 @@ describe("MapaContainer", () => {
             expect(container.querySelectorAll("path.alrededor-borde")).toHaveLength(1);
         });
 
-        it("la intensidad del relleno va en el atributo, no en el CSS", () => {
+        // El color dice el nivel y nada más (Erick, 21-12-2026). Con la
+        // intensidad según la probabilidad dentro del nivel, una celda «alta»
+        // al principio de su banda salía más pálida que una «moderada» al
+        // final de la suya: el mapa se leía al revés.
+        it("todas las celdas llevan la misma opacidad: el color dice el nivel y nada más", () => {
             const { container } = montar(PUNTO, { alrededor: cuadrado() });
-            const primera = container.querySelector("path.alrededor-celda");
-            // La 0 es «bajo» con 0,1: a 0,31 de su banda, de 0 a 0,325.
-            const esperada = 0.35 + (0.1 / CORTES.moderado) * 0.5;
-            expect(Number(primera?.getAttribute("fill-opacity"))).toBeCloseTo(esperada, 5);
+            const opacidades = new Set(
+                Array.from(container.querySelectorAll("path.alrededor-celda")).map((t) =>
+                    t.getAttribute("fill-opacity"),
+                ),
+            );
+            expect(opacidades).toEqual(new Set(["0.58"]));
         });
 
         it("mientras se calcula se dice, y no se pinta nada", () => {
