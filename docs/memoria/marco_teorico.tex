@@ -38,14 +38,11 @@ variables topográficas.
 
 La Figura~\ref{fig:neurona_biologica} recoge el esquema de la neurona biológica que sirve de analogía.
 
-% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
-% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
-% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
-% salio, es mas seguro rehacerla que dejarla sin atribuir.
+% Figura propia (scripts/figuras/d5_esquemas_redes.py); sustituye a neuronab.png, de procedencia desconocida.
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.65\textwidth]{figuras/neuronab.png}
-    \caption{Neurona biológica.}
+    \includegraphics[width=0.9\textwidth]{figuras/d5_neurona_biologica.pdf}
+    \caption{Esquema de la neurona biológica. Las dendritas reciben las señales, el soma las integra y el axón transmite el impulso hasta los terminales sinápticos. Elaboración propia.}
     \label{fig:neurona_biologica}
 \end{figure}
 
@@ -69,14 +66,11 @@ $f(\cdot)$ la función de activación. Estas neuronas se organizan en capas, for
 
 La Figura~\ref{fig:neurona_matematica} presenta su formulación matemática, que es la que se emplea en lo sucesivo.
 
-% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
-% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
-% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
-% salio, es mas seguro rehacerla que dejarla sin atribuir.
+% Figura propia (scripts/figuras/d5_esquemas_redes.py); sustituye a neuronf.png, de procedencia desconocida.
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.65\textwidth]{figuras/neuronf.png}
-    \caption{Neurona artificial: formulación matemática.}
+    \includegraphics[width=0.85\textwidth]{figuras/d6_neurona_artificial.pdf}
+    \caption{Neurona artificial: formulación matemática. Las entradas se ponderan, se suman con el sesgo y pasan por la función de activación. Elaboración propia.}
     \label{fig:neurona_matematica}
 \end{figure}
 
@@ -353,14 +347,11 @@ típicos de estrés térmico o riesgo de ignición.
 
 La Figura~\ref{fig:convoluciones} ilustra la operación de convolución sobre una malla bidimensional, que es la base de las arquitecturas empleadas en este trabajo.
 
-% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
-% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
-% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
-% salio, es mas seguro rehacerla que dejarla sin atribuir.
+% Figura propia (scripts/figuras/d5_esquemas_redes.py); sustituye a CNN.png, de procedencia desconocida.
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.65\textwidth]{figuras/CNN.png}
-    \caption{Operación de convolución sobre una malla bidimensional.}
+    \includegraphics[width=0.9\textwidth]{figuras/d7_convolucion.pdf}
+    \caption{Operación de convolución sobre una malla bidimensional. Cada celda de la salida es la suma de los productos del núcleo por la ventana de la entrada que tiene debajo; la celda resaltada corresponde a la ventana recuadrada, y la ventana se desliza una celda cada vez. El núcleo es simétrico, de modo que coinciden la convolución de la ecuación y la correlación cruzada que calculan las bibliotecas. Elaboración propia.}
     \label{fig:convoluciones}
 \end{figure}
 
