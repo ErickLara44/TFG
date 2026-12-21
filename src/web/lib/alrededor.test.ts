@@ -87,6 +87,13 @@ describe("resumir", () => {
         expect(maxima?.probabilidad).toBe(0.99);
     });
 
+    it("en un empate con la central gana la central: es la consultada", () => {
+        // Cerca de 1 las probabilidades se saturan y dos celdas pueden dar
+        // la misma cifra; si una es la consultada, la frase lo dice.
+        const maxima = resumir(hecho({ 60: 0.95 })).maxima;
+        expect(maxima?.esLaConsultada).toBe(true);
+    });
+
     it("en un empate gana la primera en orden fila a fila", () => {
         // La 12 es (-4, -4); la 30, (-3, +3). Las dos a 0,95.
         const maxima = resumir(hecho({ 12: 0.95 })).maxima;

@@ -24,6 +24,13 @@ describe("ResumenAlrededor", () => {
         );
     });
 
+    it("con una sola celda evaluada, el título va en singular", () => {
+        const { container } = montar({ alrededor: cuadradoDePrueba(120) });
+        expect(container.querySelector("h2")?.textContent).toBe(
+            "Alrededor: 1 celda de 1\u00a0km (11\u00a0×\u00a011\u00a0km)",
+        );
+    });
+
     it("dice cuántas caen fuera de España, en plural", () => {
         montar();
         expect(screen.getByText("3 celdas caen fuera de España y no se evalúan.")).not.toBeNull();

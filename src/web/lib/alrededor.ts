@@ -59,7 +59,7 @@ export interface Resumen {
 /**
  * El resumen del cuadrado: cuántas celdas hay de cada nivel, la de más riesgo
  * y la media. Solo cuentan las celdas con valor. Si hay empate en la máxima,
- * gana la primera fila a fila.
+ * gana la central si es una de ellas y, si no, la primera fila a fila.
  */
 export function resumir(a: Alrededor): Resumen {
     const reparto: Record<NombreNivel, number> = { bajo: 0, moderado: 0, alto: 0, extremo: 0 };
@@ -72,12 +72,18 @@ export function resumir(a: Alrededor): Resumen {
         evaluadas += 1;
         suma += celda.probabilidad;
         reparto[celda.nivel] += 1;
-        if (mejor === null || celda.probabilidad > mejor.probabilidad) {
-            mejor = {
-                probabilidad: celda.probabilidad,
-                dfil: celda.fil - a.centro.fil,
-                dcol: celda.col - a.centro.col,
-            };
+        const dfil = celda.fil - a.centro.fil;
+        const dcol = celda.col - a.centro.col;
+        // En un empate con la central gana la central: cerca de 1 las
+        // probabilidades se saturan, y si la consultada es la de más riesgo
+        // la frase tiene que decirlo.
+        const esLaCentral = dfil === 0 && dcol === 0;
+        if (
+            mejor === null ||
+            celda.probabilidad > mejor.probabilidad ||
+            (esLaCentral && celda.probabilidad === mejor.probabilidad)
+        ) {
+            mejor = { probabilidad: celda.probabilidad, dfil, dcol };
         }
     }
 

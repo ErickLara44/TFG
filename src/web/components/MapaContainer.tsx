@@ -228,7 +228,16 @@ export default function MapaContainer({
                     llega el último, tapaba la celda consultada, los incendios
                     registrados y las anomalías. Así queda siempre debajo. */}
                 <Pane name="alrededor" style={{ zIndex: 390 }}>
-                    {alrededor && <CapaAlrededor alrededor={alrededor} onPunto={onPunto} />}
+                    {/* Un cuadrado nuevo, una capa nueva: Leaflet pone la clase
+                        del nivel solo al crear cada trazo, y reutilizar los
+                        polígonos dejaría el color del cuadrado anterior. */}
+                    {alrededor && (
+                        <CapaAlrededor
+                            key={`${alrededor.centro.fil}-${alrededor.centro.col}-${alrededor.fecha_objetivo}`}
+                            alrededor={alrededor}
+                            onPunto={onPunto}
+                        />
+                    )}
                 </Pane>
 
                 {/* `className` va como propiedad directa y no dentro de

@@ -352,6 +352,28 @@ describe("MapaContainer", () => {
             expect(panel?.classList.contains("leaflet-overlay-pane")).toBe(true);
         });
 
+        it("un cuadrado nuevo que llega sin pasar por vacío pinta los niveles nuevos", () => {
+            // Leaflet pone la clase de un trazo solo al crearlo: si la capa
+            // reutilizara los polígonos, una celda que pasa de «bajo» a
+            // «extremo» seguiría en verde.
+            const { container, rerender } = montar(PUNTO, { alrededor: cuadrado() });
+            const otro = cuadrado();
+            otro.fecha_objetivo = "2024-08-16";
+            otro.celdas[0] = { ...otro.celdas[0], probabilidad: 0.995, nivel: "extremo" };
+            rerender(
+                <MapaContainer
+                    punto={PUNTO}
+                    onPunto={vi.fn()}
+                    onIncendio={vi.fn()}
+                    alrededor={otro}
+                    calculandoAlrededor={false}
+                />,
+            );
+            const primera = container.querySelector("path.alrededor-celda");
+            expect(primera?.classList.contains("alrededor-extremo")).toBe(true);
+            expect(primera?.classList.contains("alrededor-bajo")).toBe(false);
+        });
+
         it("con el cuadrado hay leyenda, con los cortes de la respuesta", () => {
             const { container } = montar(PUNTO, { alrededor: cuadrado() });
             const leyenda = container.querySelector(".leyenda-alrededor");

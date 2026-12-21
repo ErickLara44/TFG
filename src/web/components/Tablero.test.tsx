@@ -199,6 +199,24 @@ describe("Tablero", () => {
             expect(cuadradoDelMapa()).toBe("centro 222");
         });
 
+        it("el cuadrado viejo tampoco se pinta si su celda ya había llegado", async () => {
+            // Lo normal: la celda llega en un segundo y el cuadrado tarda más;
+            // entretanto se pincha en otro sitio.
+            const primero = pendiente<Respuesta<Alrededor>>();
+            vi.mocked(consultarIgnicion).mockResolvedValue(respuesta(0.67));
+            vi.mocked(consultarAlrededor)
+                .mockImplementationOnce(() => primero.promesa)
+                .mockImplementationOnce(() => new Promise(() => {}));
+            const { container } = render(<Tablero />);
+            fireEvent.click(screen.getByRole("button", { name: "pinchar el mapa" }));
+            await waitFor(() => expect(container.querySelector(".lectura-cifra")?.textContent).toBe("0,670"));
+            fireEvent.click(screen.getByRole("button", { name: "pinchar un incendio" }));
+            await waitFor(() => expect(vi.mocked(consultarIgnicion).mock.calls.length).toBe(2));
+            primero.soltar(cuadrado(111));
+            await new Promise((r) => setTimeout(r, 20));
+            expect(cuadradoDelMapa()).toBe("ninguno");
+        });
+
         it("si la celda da aviso, no se pinta ningún cuadrado aunque llegue bien", async () => {
             vi.mocked(consultarIgnicion).mockResolvedValue({ ok: false, aviso: "Esa celda está fuera de España." });
             vi.mocked(consultarAlrededor).mockResolvedValue(cuadrado(456));

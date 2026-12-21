@@ -43,7 +43,7 @@ export default function ResumenAlrededor({ alrededor, calculando, aviso }: Resum
             {/* Espacios de no separación: el paréntesis no se parte en
                 «(11 ×» / «11 km)» al final de la línea. */}
             <h2 className="resumen-titulo">
-                {`Alrededor: ${numero(r.evaluadas, 0)} celdas de 1\u00a0km ` +
+                {`Alrededor: ${numero(r.evaluadas, 0)} ${r.evaluadas === 1 ? "celda" : "celdas"} de 1\u00a0km ` +
                     `(${alrededor.lado}\u00a0×\u00a0${alrededor.lado}\u00a0km)`}
             </h2>
             {r.fuera > 0 && (
