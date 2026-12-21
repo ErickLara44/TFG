@@ -499,6 +499,7 @@ La primera es la \textbf{indeterminación en el caso vacío}: si ni la predicci�
 La segunda es que el IoU se calcula sobre una máscara ya binarizada, de modo que \textbf{depende del umbral} elegido y no evalúa la calidad del ordenamiento de las probabilidades. Por ambas razones, en este trabajo la evaluación de propagación se realiza mediante AUPRC agregada sobre celdas y no mediante IoU a un umbral fijo.
 
 \subsection{Calibración}
+\label{sct:calibracion_teoria}
 
 Un modelo puede ordenar correctamente las muestras —y obtener una AUPRC alta— y sin embargo emitir valores que no son probabilidades literales. La distinción es relevante en operación: una salida de $0{,}7$ solo puede interpretarse como «un 70\,\% de probabilidad» si el modelo está \textbf{calibrado}.
 
@@ -509,6 +510,12 @@ BS = \frac{1}{N}\sum_{i=1}^{N}\left(\hat{p}_i - y_i\right)^2
 \]
 
 Cuando la curva se desvía de la diagonal, es posible corregirla \textit{a posteriori} sin reentrenar el modelo mediante \textbf{regresión isotónica}, un ajuste monótono estimado sobre el conjunto de validación que preserva el ordenamiento —y por tanto la AUPRC— mientras corrige la escala.
+
+Hay un caso particular de descalibración que tiene una corrección exacta. Cuando el conjunto de entrenamiento se construye submuestreando la clase negativa, la proporción de positivos con la que aprende el modelo, $\pi_s$, es mucho mayor que la del dominio real, $\pi$, y la salida sobrestima en consecuencia la probabilidad real. Si el submuestreo cambia solo la proporción de clases, y no la distribución de cada clase, basta con desplazar el \textit{logit} la diferencia entre las razones de probabilidades de las dos proporciones~\cite{saerens2002}:
+\[
+\operatorname{logit}\hat{p}_{\text{real}} = \operatorname{logit}\hat{p} + \log\frac{\pi}{1-\pi} - \log\frac{\pi_s}{1-\pi_s}.
+\]
+Esta \textbf{corrección a priori} tampoco altera el orden de las muestras. Requiere, eso sí, conocer $\pi$, que puede variar de un periodo a otro.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % MOVIDO desde tu capitulo de Desarrollo.
@@ -522,7 +529,7 @@ Cuando la curva se desvía de la diagonal, es posible corregirla \textit{a poste
 \section{Modelos físicos de propagación del fuego}
 \label{sct:modelos_fisicos}
 
-La formulación de cualquier modelo de propagación se apoya en los principios físicos y heurísticos desarrollados en la literatura clásica sobre dinámica del fuego, particularmente en los trabajos de \textbf{Rothermel} (1972) \cite{rothermel1972} y \textbf{Finney} (1998, 2002) \cite{finney1998}. Estos modelos describen la evolución del frente de llama como un proceso de transferencia de calor impulsado por la interacción entre el viento, la pendiente del terreno y las propiedades del combustible.
+La formulación de cualquier modelo de propagación se apoya en los principios físicos y heurísticos desarrollados en la literatura clásica sobre dinámica del fuego, particularmente en los trabajos de \textbf{Rothermel} (1972)~\cite{rothermel1972} y \textbf{Finney} (1998, 2002)~\cite{finney1998}. Estos modelos describen la evolución del frente de llama como un proceso de transferencia de calor impulsado por la interacción entre el viento, la pendiente del terreno y las propiedades del combustible.
 
 \subsection{El modelo de Rothermel}
 
@@ -558,7 +565,7 @@ donde $\beta$ representa la fracción volumétrica de combustible. De forma aná
 \phi_W = C \, U^{B}
 \]
 
-siendo $B$ un exponente ajustado experimentalmente en función del tipo de vegetación. Estos modelos han sido validados en laboratorio y en campo, y continúan siendo la referencia para calibrar los modelos empíricos o de aprendizaje automático \cite{sullivan2009}.
+siendo $B$ un exponente ajustado experimentalmente en función del tipo de vegetación. Estos modelos han sido validados en laboratorio y en campo, y continúan siendo la referencia para calibrar los modelos empíricos o de aprendizaje automático~\cite{sullivan2009}.
 
 % NOTA: tu propia anotacion tenia razon. El factor de pendiente phi_S se
 % atribuye habitualmente a Rothermel (1972), no a Albini (1985). Lo he dejado
@@ -587,6 +594,6 @@ Este enfoque, de naturaleza heurística, se aproxima a un modelo de \textbf{aut�
 P(F_{t+1}(x,y)=1) = \sigma\big(\alpha_0 + \alpha_1 T_t + \alpha_2 V_t + \alpha_3 S_t + \alpha_4 F_t^{(nb)}\big)
 \]
 
-donde $\sigma$ es la función sigmoide, $T_t$, $V_t$ y $S_t$ representan temperatura, viento y pendiente, y $F_t^{(nb)}$ es el estado medio de las celdas vecinas. Modelos recientes basados en aprendizaje profundo, como los de \cite{khennou2023, cnnbilstm2024, physalign2026}, aprenden de forma automática estos coeficientes $\alpha_i$ a partir de datos observacionales, sustituyendo la calibración manual por inferencia estadística.
+donde $\sigma$ es la función sigmoide, $T_t$, $V_t$ y $S_t$ representan temperatura, viento y pendiente, y $F_t^{(nb)}$ es el estado medio de las celdas vecinas. Modelos recientes basados en aprendizaje profundo, como los de~\cite{khennou2023, cnnbilstm2024, physalign2026}, aprenden de forma automática estos coeficientes $\alpha_i$ a partir de datos observacionales, sustituyendo la calibración manual por inferencia estadística.
 
 La formulación concreta que adopta este trabajo, coherente con estos principios pero de naturaleza \textit{data-driven}, se detalla en el capítulo de desarrollo.

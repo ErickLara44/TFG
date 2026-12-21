@@ -1,157 +1,68 @@
 % =====================================================================
-% BIBLIOGRAFIA COMPLETA -- PIRA -- generada el 29/09/2026
+% BIBLIOGRAFIA COMPLETA -- PIRA -- reordenada el 21/10/2026
 %
 % ESTE ES EL UNICO FICHERO .bib QUE NECESITAS EN OVERLEAF.
 % Sustituye con el TODO el contenido de tu .bib actual.
 %
-% Cubre las 48 claves citadas en los seis capitulos. Comprobado: ninguna clave
-% citada se queda sin entrada y no hay claves duplicadas.
+% ORDEN: las entradas van en el orden en que se citan por primera vez en
+% la memoria (introduccion, estado del arte, marco teorico, desarrollo,
+% resultados, anexos). El [n] de cada una es el numero que tendra en la
+% lista impresa. OJO: el orden de ESTE fichero no decide el de la lista
+% impresa; lo decide el estilo. En main.tex tiene que poner
+%   \bibliographystyle{IEEEtran}
+% (formato IEEE, numerado por orden de primera cita). Con plain, abbrv o
+% alpha la lista sale en orden alfabetico y fuera del formato IEEE.
+%
+% Convenciones IEEE de este fichero (revisado el 03-12-2026 contra Crossref,
+% arXiv y doi.org):
+%  - IEEEtran.bst no imprime el campo doi: el DOI va tambien en note.
+%  - Numero de articulo (revistas sin paginas): en note, "{A}rt. no.~N".
+%  - Preprints: tipo misc con howpublished = {arXiv:NNNN.NNNNN} y url.
+%  - Webs y datos: url + note "Accessed: Mon. D, YYYY" (meses IEEE: Jan.,
+%    Feb., Mar., Apr., May, Jun., Jul., Aug., Sept., Oct., Nov., Dec.).
+%  - Idioma: etiquetas y notas en ingles, como las imprime IEEEtran
+%    (decidido por Erick el 03-12-2026); los titulos, en su idioma original.
+%  - Siglas y nombres propios del titulo entre llaves: IEEEtran pasa el
+%    titulo a minusculas salvo la primera letra.
+%
+% Cubre las 60 claves citadas (03-12-2026; las [54]-[60] solo se citan desde
+% anexo_web.tex). Comprobado: ninguna clave citada se queda sin entrada y no
+% hay claves duplicadas. Al final van las 3 que no se citan: IEEEtran no las
+% imprime, salvo que main.tex tenga \nocite{*}.
+%
+% lizlopez2024spainonfire se ha ELIMINADO (03-12-2026): era la version
+% publicada de lizlopez2023, y lizlopez2023 lleva ahora esos datos.
+%
+% iberfire2025 se ha ELIMINADO: era el mismo trabajo que erzibengoa2025
+% (arXiv:2505.00837) y la lista habria salido con IberFire dos veces. Las
+% dos figuras que la citaban citan ahora erzibengoa2025. La grafia es la
+% de la lista de autores de arXiv, "Erzibengoa"; "Ercibengoa" solo
+% aparece alli como remitente del envio.
 %
 % TODOS los DOI se han resuelto contra la API de Crossref y ademas por
-% resolucion directa en doi.org. Las entradas sin DOI (informes tecnicos y
-% actas antiguas) lo declaran en el campo note.
+% resolucion directa en doi.org. Las entradas sin DOI (informes tecnicos,
+% actas antiguas, webs y software) no lo llevan; las que tienen url llevan
+% tambien la fecha de acceso.
 %
 % Si al compilar ves interrogantes, el orden correcto es:
 %   pdflatex -> bibtex -> pdflatex -> pdflatex
 % En Overleaf: pulsa Recompilar DOS veces seguidas.
 % =====================================================================
 
-% =====================================================================
-% BLOQUE 1: referencias originales, auditadas y corregidas
-% =====================================================================
-
-% --- Plantilla (ejemplo original) ------------------------------------
-@ARTICLE{Brunete:2013,
-  author      = {A. Brunete and M. Hernando and E. Gambao},
-  title       = {Offline GA-based optimisation for heterogeneous modular multi-configurable chained micro-robots},
-  journal     = {IEEE/ASME Transactions on Mechatronics},
-  year        = {2013},
-  volume      = {18},
-  number      = {2},
-  pages       = {578--585},
-  doi         = {10.1109/TMECH.2012.2220560},
-}
-
-% --- CORREGIDAS: el trabajo existe, el DOI estaba mal ----------------
-
+% [1] bowman2020 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
 @article{bowman2020,
-  author      = {Bowman, David M. J. S. and Balch, Jennifer and Artaxo, Paulo and Bond, William J. and Cochrane, Mark A. and D’Antonio, Carla M. and DeFries, Ruth and Johnston, Fay H. and Keeley, Jon E. and Krawchuk, Meg A. and Kull, Christian A. and Mack, Michelle and Moritz, Max A. and Pyne, Stephen and Roos, Christopher I. and Scott, Andrew C. and Sodhi, Navjot S. and Swetnam, Thomas W.},
-  title       = {The human dimension of fire regimes on Earth},
-  journal     = {Journal of Biogeography},
-  volume      = {38},
-  number      = {12},
-  pages       = {2223-2236},
-  year        = {2011},
-  doi         = {10.1111/j.1365-2699.2011.02595.x},
+  author  = {Bowman, David M. J. S. and Balch, Jennifer and Artaxo, Paulo and Bond, William J. and Cochrane, Mark A. and D’Antonio, Carla M. and DeFries, Ruth and Johnston, Fay H. and Keeley, Jon E. and Krawchuk, Meg A. and Kull, Christian A. and Mack, Michelle and Moritz, Max A. and Pyne, Stephen and Roos, Christopher I. and Scott, Andrew C. and Sodhi, Navjot S. and Swetnam, Thomas W.},
+  title   = {The human dimension of fire regimes on {Earth}},
+  journal = {Journal of Biogeography},
+  volume  = {38},
+  number  = {12},
+  pages   = {2223--2236},
+  year    = {2011},
+  doi     = {10.1111/j.1365-2699.2011.02595.x},
+  note    = {doi: 10.1111/j.1365-2699.2011.02595.x},
 }
 
-@article{oliveira2012,
-  author      = {Oliveira, Sandra and Pereira, José M.C. and San-Miguel-Ayanz, Jesús and Lourenço, Luciano},
-  title       = {Exploring the spatial patterns of fire density in Southern Europe using Geographically Weighted Regression},
-  journal     = {Applied Geography},
-  volume      = {51},
-  pages       = {143-157},
-  year        = {2014},
-  doi         = {10.1016/j.apgeog.2014.04.002},
-}
-
-@article{kondylatos2022,
-  author      = {Kondylatos, Spyros and Prapas, Ioannis and Ronco, Michele and Papoutsis, Ioannis and Camps‐Valls, Gustau and Piles, María and Fernández‐Torres, Miguel‐Ángel and Carvalhais, Nuno},
-  title       = {Wildfire Danger Prediction and Understanding With Deep Learning},
-  journal     = {Geophysical Research Letters},
-  volume      = {49},
-  number      = {17},
-  year        = {2022},
-  doi         = {10.1029/2022GL099368},
-}
-
-@article{khennou2023,
-  author      = {Khennou, Fadoua and Akhloufi, Moulay A.},
-  title       = {Improving wildland fire spread prediction using deep U-Nets},
-  journal     = {Science of Remote Sensing},
-  volume      = {8},
-  pages       = {100101},
-  year        = {2023},
-  doi         = {10.1016/j.srs.2023.100101},
-}
-
-@article{jain2022,
-  author      = {Jain, Piyush and Coogan, Sean C.P. and Subramanian, Sriram Ganapathi and Crowley, Mark and Taylor, Steve and Flannigan, Mike D.},
-  title       = {A review of machine learning applications in wildfire science and management},
-  journal     = {Environmental Reviews},
-  volume      = {28},
-  number      = {4},
-  pages       = {478-505},
-  year        = {2020},
-  doi         = {10.1139/er-2020-0019},
-}
-
-@article{abatzoglou2023,
-  author      = {Abatzoglou, John T. and Williams, A. Park and Barbero, Renaud},
-  title       = {Global Emergence of Anthropogenic Climate Change in Fire Weather Indices},
-  journal     = {Geophysical Research Letters},
-  volume      = {46},
-  number      = {1},
-  pages       = {326-336},
-  year        = {2019},
-  doi         = {10.1029/2018GL080959},
-}
-
-@article{kim2024,
-  author      = {Kim, Jaekyoung and Ahn, Junghyeon and Kang, Junsuk},
-  title       = {Adaptive wildfire spread prediction for complex terrain: modeling the effectiveness of sprinkler systems},
-  journal     = {Fire Ecology},
-  volume      = {20},
-  number      = {1},
-  year        = {2024},
-  doi         = {10.1186/s42408-024-00306-7},
-}
-
-@article{ji2024,
-  author      = {Ji, Yuheng and Wang, Dan and Li, Qingliang and Liu, Taihui and Bai, Yu},
-  title       = {Global Wildfire Danger Predictions Based on Deep Learning Taking into Account Static and Dynamic Variables},
-  journal     = {Forests},
-  volume      = {15},
-  number      = {1},
-  pages       = {216},
-  year        = {2024},
-  doi         = {10.3390/f15010216},
-}
-
-@article{alonso2002,
-  author      = {Alonso-Betanzos, Amparo and Fontenla-Romero, Oscar and Guijarro-Berdiñas, Bertha and Hernández-Pereira, Elena and Inmaculada Paz Andrade, Marı́a and Jiménez, Eulogio and Luis Legido Soto, Jose and Carballas, Tarsy},
-  title       = {An intelligent system for forest fire risk prediction and fire fighting management in Galicia},
-  journal     = {Expert Systems with Applications},
-  volume      = {25},
-  number      = {4},
-  pages       = {545-554},
-  year        = {2003},
-  doi         = {10.1016/S0957-4174(03)00095-2},
-  note        = {Publicado en Expert Systems with Applications (2003), no en LNCS (2002)},
-}
-
-@inproceedings{wengu2025,
-  author      = {Wen, Zehui and Gu, Feng},
-  title       = {Wildfire Detection Based on Satellite Images Using Deep Learning},
-  booktitle   = {2025 8th International Conference on Artificial Intelligence and Big Data (ICAIBD)},
-  year        = {2025},
-  publisher   = {IEEE},
-  doi         = {10.1109/ICAIBD64986.2025.11082067},
-}
-
-
-% --- Sin DOI por naturaleza: informes y actas antiguas ---------------
-@inproceedings{cortez2007,
-  author      = {Cortez, Paulo and Morais, An\'ibal},
-  title       = {A Data Mining Approach to Predict Forest Fires using Meteorological Data},
-  booktitle   = {Proceedings of the 13th Portuguese Conference on Artificial Intelligence (EPIA 2007)},
-  pages       = {512--523},
-  year        = {2007},
-  publisher   = {APPIA},
-  note        = {Sin DOI. Disponible en el repositorio de la Universidade do Minho},
-  url         = {https://repositorium.sdum.uminho.pt/handle/1822/8039},
-}
-
+% [2] jrc2022 -- sin DOI por naturaleza: informe o actas antiguas
 % ATENCION: el titulo anterior ("Wildfire Causes and Impacts in the European
 % Union") no corresponde a ninguna publicacion localizable del JRC. Se sustituye
 % por un informe que SI existe y cuyo identificador se ha comprobado (HTTP 200).
@@ -162,120 +73,167 @@
 % ademas un visor de datos. Elige la edicion y ponle su numero EUR.
 @techreport{jrc2022,
   author      = {{Joint Research Centre}},
-  title       = {Pan-European wildfire risk assessment},
+  title       = {{Pan-European} wildfire risk assessment},
   institution = {European Commission, Publications Office of the European Union},
   number      = {EUR 31160 EN},
   address     = {Luxembourg},
   year        = {2022},
   url         = {https://publications.jrc.ec.europa.eu/repository/handle/JRC130136},
+  note        = {Accessed: Dec. 3, 2026},
 }
 
-@techreport{sanmiguel2020,
-  author      = {San-Miguel-Ayanz, Jes\'us and Durrant, Tracy and Boca, Roberto and others},
-  title       = {Forest Fires in Europe, Middle East and North Africa 2020},
-  institution = {European Commission, Joint Research Centre},
-  year        = {2020},
+% [3] lizlopez2023 -- localizada en la revision PRISMA (Seccion 3.1)
+% OJO: este es el MISMO trabajo que tu bibliografia podia tener como
+% "lizlopez2024" y/o "Spain on Fire" y/o "WAM". Es un unico paper.
+@article{lizlopez2023,
+  author  = {Liz-López, Helena and Huertas-Tato, Javier and Pérez-Aracil, Jorge and Casanova-Mateo, Carlos and Sanz-Justo, Julia and Camacho, David},
+  title   = {{Spain} on fire: A novel wildfire risk assessment model based on image satellite processing and atmospheric information},
+  journal = {Knowledge-Based Systems},
+  year    = {2024},
+  doi     = {10.1016/j.knosys.2023.111198},
+  volume  = {283},
+  note    = {{A}rt. no.~111198, doi: 10.1016/j.knosys.2023.111198},
 }
 
-% --- Conjuntos de datos y fuentes (sin cambios) ----------------------
-@inproceedings{mesogeos2023,
-  author      = {Kondylatos, Spyros and Prapas, Ioannis and Ronco, Michele and Papoutsis, Ioannis and Camps-Valls, Gustau and Piles, Maria and Carvalhais, Nuno},
-  title       = {Mesogeos: A multi-purpose dataset for data-driven wildfire modeling in the {Mediterranean}},
-  booktitle   = {Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track},
-  year        = {2023},
-  doi         = {10.48550/arXiv.2306.05144},
-  url         = {https://arxiv.org/abs/2306.05144},
-}
-
-@misc{michail2024,
-  author       = {Michail, Dimitrios and Davalas, Charalampos and Panagiotou, Lefki-Ioanna and Prapas, Ioannis and Kondylatos, Spyros and Bountos, Nikolaos Ioannis and Papoutsis, Ioannis},
-  title        = {Seasonal Fire Prediction using Spatio-Temporal Deep Neural Networks},
-  howpublished = {arXiv preprint arXiv:2404.06437},
-  year         = {2024},
-  doi          = {10.48550/arXiv.2404.06437},
-  url          = {https://arxiv.org/abs/2404.06437},
-}
-
-@misc{era5land,
-  author       = {Mu\~noz-Sabater, Joaqu\'in and others},
-  title        = {{ERA5-Land} hourly data from 1950 to present},
-  howpublished = {Copernicus Climate Change Service (C3S) Climate Data Store (CDS)},
-  year         = {2019},
-  doi          = {10.24381/cds.e2161bac},
-  note         = {Articulo de referencia: Mu\~noz-Sabater et al., Earth System Science Data 13, 4349--4383 (2021), doi 10.5194/essd-13-4349-2021},
-}
-
-@misc{corine2018,
-  author       = {{Copernicus Land Monitoring Service}},
-  title        = {{CORINE} Land Cover (CLC) 2018, Version 2020\_20u1},
-  howpublished = {\url{https://land.copernicus.eu/pan-european/corine-land-cover/clc2018}},
-  year         = {2018},
-}
-
-@misc{eudem2021,
-  author       = {{Copernicus Land Monitoring Service}},
-  title        = {European Digital Elevation Model ({EU-DEM}) v1.1},
-  howpublished = {\url{https://land.copernicus.eu/imagery-in-situ/eu-dem/eu-dem-v1.1}},
-  year         = {2021},
-}
-
-@misc{osm2023,
-  author       = {{OpenStreetMap contributors}},
-  title        = {Planet dump of {OpenStreetMap} data},
-  howpublished = {\url{https://planet.openstreetmap.org/}},
-  year         = {2023},
-}
-
-% --- No citadas ahora mismo, pero reales y verificadas ---------------
-@article{lizlopez2024spainonfire,
-  author      = {Liz-L\'opez, Helena and Huertas-Tato, Javier and P\'erez-Aracil, Jorge and Casanova-Mateo, Carlos and Sanz-Justo, Julia and Camacho, David},
-  title       = {Spain on fire: A novel wildfire risk assessment model based on image satellite processing and atmospheric information},
-  journal     = {Knowledge-Based Systems},
-  volume      = {283},
-  pages       = {111198},
-  year        = {2024},
-  doi         = {10.1016/j.knosys.2023.111198},
-}
-
-@misc{iberfire2025,
-  author       = {Ercibengoa, Julen and G\'omez-Omella, Meritxell and Goienetxea, Izaro},
-  title        = {{IberFire}: A detailed creation of a spatio-temporal dataset for wildfire risk assessment in {Spain}},
-  howpublished = {arXiv preprint arXiv:2505.00837},
-  year         = {2025},
-  doi          = {10.48550/arXiv.2505.00837},
-  url          = {https://arxiv.org/abs/2505.00837},
-}
-
-
-% =====================================================================
-% BLOQUE 2: referencias localizadas en la revision PRISMA (Seccion 3.1)
-% =====================================================================
-
+% [4] miteco2025 -- localizada en la revision PRISMA (Seccion 3.1)
 @misc{miteco2025,
   author       = {{Ministerio para la Transición Ecológica y el Reto Demográfico}},
-  title        = {Avance Informativo de Incendios Forestales. Año 2025},
-  institution  = {Gobierno de España},
+  title        = {Avance informativo de incendios forestales. {Año} 2025},
+  organization = {Gobierno de España},
   year         = {2026},
-  note         = {Consultado el 25 de septiembre de 2026},
-  howpublished = {\url{https://www.miteco.gob.es/content/dam/miteco/es/biodiversidad/temas/incendios-forestales/Avance_IIFF_2025_.pdf}}
+  note         = {Accessed: Sept. 25, 2026},
+  url          = {https://www.miteco.gob.es/content/dam/miteco/es/biodiversidad/temas/incendios-forestales/Avance_IIFF_2025_.pdf},
 }
 
+% [5] nvidiadli2023 -- localizada en la revision PRISMA (Seccion 3.1)
 @misc{nvidiadli2023,
   author       = {{NVIDIA Deep Learning Institute}},
   title        = {Disaster Risk Monitoring Using Satellite Imagery},
-  note         = {Curso en línea, código DLI S-ES-01. Consultado el 25 de septiembre de 2026},
-  howpublished = {\url{https://learn.nvidia.com/courses/course-detail?course_id=course-v1:DLI+S-ES-01+V1}}
+  note         = {Accessed: Sept. 25, 2026},
+  url          = {https://learn.nvidia.com/courses/course-detail?course_id=course-v1:DLI+S-ES-01+V1},
+  howpublished = {online course (code DLI S-ES-01)},
 }
 
-@article{erzibengoa2025,
-  author  = {Erzibengoa, Julen and Gómez-Omella, Meritxell and Goienetxea, Izaro},
-  title   = {{IberFire} -- a detailed creation of a spatio-temporal dataset for wildfire risk assessment in {Spain}},
-  journal = {arXiv preprint arXiv:2505.00837},
-  year    = {2025},
-  doi     = {10.48550/arXiv.2505.00837},
-  url     = {https://arxiv.org/abs/2505.00837}
+% [6] khennou2023 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{khennou2023,
+  author  = {Khennou, Fadoua and Akhloufi, Moulay A.},
+  title   = {Improving wildland fire spread prediction using deep {U-Nets}},
+  journal = {Science of Remote Sensing},
+  volume  = {8},
+  year    = {2023},
+  doi     = {10.1016/j.srs.2023.100101},
+  note    = {{A}rt. no.~100101, doi: 10.1016/j.srs.2023.100101},
 }
 
+% [7] erzibengoa2025 -- localizada en la revision PRISMA (Seccion 3.1)
+@misc{erzibengoa2025,
+  author       = {Erzibengoa, Julen and Gómez-Omella, Meritxell and Goienetxea, Izaro},
+  title        = {{IberFire} -- a detailed creation of a spatio-temporal dataset for wildfire risk assessment in {Spain}},
+  year         = {2025},
+  doi          = {10.48550/arXiv.2505.00837},
+  url          = {https://arxiv.org/abs/2505.00837},
+  howpublished = {arXiv:2505.00837},
+}
+
+% [8] sanmiguel2020 -- sin DOI por naturaleza: informe o actas antiguas
+@techreport{sanmiguel2020,
+  author      = {San-Miguel-Ayanz, Jes\'us and Durrant, Tracy and Boca, Roberto and others},
+  title       = {Forest fires in {Europe, Middle East and North Africa} 2020},
+  institution = {European Commission, Joint Research Centre},
+  year        = {2021},
+  address     = {Luxembourg},
+  doi         = {10.2760/216446},
+  note        = {doi: 10.2760/216446},
+}
+
+% [9] richards2022 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{richards2022,
+  author  = {Richards, Jordan and Huser, Raphaël and Bevacqua, Emanuele and Zscheischler, Jakob},
+  title   = {Insights into the drivers and spatio-temporal trends of extreme {Mediterranean} wildfires with statistical deep-learning},
+  journal = {Artificial Intelligence for the Earth Systems},
+  volume  = {2},
+  year    = {2023},
+  doi     = {10.1175/aies-d-22-0095.1},
+  number  = {4},
+  note    = {doi: 10.1175/aies-d-22-0095.1},
+}
+
+% [10] kondylatos2022 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{kondylatos2022,
+  author  = {Kondylatos, Spyros and Prapas, Ioannis and Ronco, Michele and Papoutsis, Ioannis and Camps-Valls, Gustau and Piles, María and Fernández-Torres, Miguel-Ángel and Carvalhais, Nuno},
+  title   = {Wildfire Danger Prediction and Understanding With Deep Learning},
+  journal = {Geophysical Research Letters},
+  volume  = {49},
+  number  = {17},
+  year    = {2022},
+  doi     = {10.1029/2022GL099368},
+  note    = {{A}rt. no.~e2022GL099368, doi: 10.1029/2022GL099368},
+}
+
+% [11] kim2024 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{kim2024,
+  author  = {Kim, Jaekyoung and Ahn, Junghyeon and Kang, Junsuk},
+  title   = {Adaptive wildfire spread prediction for complex terrain: modeling the effectiveness of sprinkler systems},
+  journal = {Fire Ecology},
+  volume  = {20},
+  number  = {1},
+  year    = {2024},
+  doi     = {10.1186/s42408-024-00306-7},
+  note    = {{A}rt. no.~75, doi: 10.1186/s42408-024-00306-7},
+}
+
+% [12] jain2022 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{jain2022,
+  author  = {Jain, Piyush and Coogan, Sean C.P. and Subramanian, Sriram Ganapathi and Crowley, Mark and Taylor, Steve and Flannigan, Mike D.},
+  title   = {A review of machine learning applications in wildfire science and management},
+  journal = {Environmental Reviews},
+  volume  = {28},
+  number  = {4},
+  pages   = {478--505},
+  year    = {2020},
+  doi     = {10.1139/er-2020-0019},
+  note    = {doi: 10.1139/er-2020-0019},
+}
+
+% [13] abatzoglou2023 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{abatzoglou2023,
+  author  = {Abatzoglou, John T. and Williams, A. Park and Barbero, Renaud},
+  title   = {Global Emergence of Anthropogenic Climate Change in Fire Weather Indices},
+  journal = {Geophysical Research Letters},
+  volume  = {46},
+  number  = {1},
+  pages   = {326--336},
+  year    = {2019},
+  doi     = {10.1029/2018GL080959},
+  note    = {doi: 10.1029/2018GL080959},
+}
+
+% [14] becker2026 -- busqueda PRISMA fase 1 (29/09/2026); metadatos en outputs/prisma_revision.json
+@article{becker2026,
+  author  = {Becker, Pauline and Natel, Carolina and Nowack, Peer},
+  title   = {Assessing and explaining temporal deep learning models for wildfire danger prediction},
+  journal = {Machine Learning: Earth},
+  volume  = {2},
+  year    = {2026},
+  doi     = {10.1088/3049-4753/ae5aa0},
+  number  = {1},
+  note    = {{A}rt. no.~015014, doi: 10.1088/3049-4753/ae5aa0},
+}
+
+% [15] loan2022 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{loan2022,
+  author  = {Shams Eddin, Mohamad Hakam and Roscher, Ribana and Gall, Juergen},
+  title   = {Location-Aware Adaptive Normalization: A Deep Learning Approach for Wildfire Danger Forecasting},
+  journal = {IEEE Transactions on Geoscience and Remote Sensing},
+  volume  = {61},
+  pages   = {1--18},
+  year    = {2023},
+  doi     = {10.1109/tgrs.2023.3285401},
+  eprint  = {2212.08208},
+  note    = {doi: 10.1109/tgrs.2023.3285401},
+}
+
+% [16] vanwagner1987 -- localizada en la revision PRISMA (Seccion 3.1)
 @techreport{vanwagner1987,
   author      = {Van Wagner, C. E.},
   title       = {Development and Structure of the {Canadian} {Forest} {Fire} {Weather} {Index} {System}},
@@ -286,264 +244,320 @@
   year        = {1987}
 }
 
-% OJO: este es el MISMO trabajo que tu bibliografia podia tener como
-% "lizlopez2024" y/o "Spain on Fire" y/o "WAM". Es un unico paper.
-@article{lizlopez2023,
-  author  = {Liz-López, Helena and Huertas-Tato, Javier and Pérez-Aracil, Jorge
-             and Casanova-Mateo, Carlos and Sanz-Justo, Julia and Camacho, David},
-  title   = {Spain on Fire: A novel wildfire risk assessment model based on image
-             satellite processing and atmospheric information},
-  journal = {arXiv preprint arXiv:2306.05045},
+% [17] datadriven2023 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{datadriven2023,
+  author  = {Kanwal, Rida and Rafaqat, Warda and Iqbal, Mansoor and Weiguo, Song},
+  title   = {Data-Driven Approaches for Wildfire Mapping and Prediction Assessment Using a Convolutional Neural Network ({CNN})},
+  journal = {Remote Sensing},
+  volume  = {15},
   year    = {2023},
-  doi     = {10.48550/arXiv.2306.05045},
-  url     = {https://arxiv.org/abs/2306.05045}
+  doi     = {10.3390/rs15215099},
+  number  = {21},
+  note    = {{A}rt. no.~5099, doi: 10.3390/rs15215099},
 }
 
-@misc{vigia2025,
-  author       = {{Vigía}},
-  title        = {Vigía --- Avisos de incendios en España en tiempo real},
-  note         = {Consultado el 25 de septiembre de 2026},
-  howpublished = {\url{https://vigiaincendios.com/}}
+% [18] oliveira2012 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{oliveira2012,
+  author  = {Oliveira, Sandra and Pereira, José M.C. and San-Miguel-Ayanz, Jesús and Lourenço, Luciano},
+  title   = {Exploring the spatial patterns of fire density in {Southern Europe} using Geographically Weighted Regression},
+  journal = {Applied Geography},
+  volume  = {51},
+  pages   = {143--157},
+  year    = {2014},
+  doi     = {10.1016/j.apgeog.2014.04.002},
+  note    = {doi: 10.1016/j.apgeog.2014.04.002},
 }
 
-@misc{torrevigia2025,
-  author       = {{Torre Vigía}},
-  title        = {Torre Vigía --- Vigilancia de incendios en la Península},
-  note         = {Consultado el 25 de septiembre de 2026},
-  howpublished = {\url{https://www.torrevigia.xyz/}}
-}
-
-@misc{atalaya2025,
-  author       = {Fernández, Juanjo},
-  title        = {Atalaya --- Sala de mando multiagente para incendios forestales},
-  note         = {Repositorio de software. Consultado el 25 de septiembre de 2026},
-  howpublished = {\url{https://github.com/juanjfndz/fireOps}}
-}
-
-% ---------------------------------------------------------------------------
-% Trabajos donde se ha observado el mismo fenomeno: modelos tabulares
-% (arboles con refuerzo de gradiente) igualando o superando al aprendizaje
-% profundo. Anyadidas el 25/09/2026 para la Seccion de discusion.
-% ---------------------------------------------------------------------------
-
-@inproceedings{grinsztajn2022,
-  author    = {Grinsztajn, Léo and Oyallon, Edouard and Varoquaux, Gaël},
-  title     = {Why do tree-based models still outperform deep learning on typical tabular data?},
-  booktitle = {Advances in Neural Information Processing Systems},
-  volume    = {35},
-  pages     = {507--520},
-  publisher = {Curran Associates, Inc.},
-  year      = {2022},
-  note      = {Datasets and Benchmarks Track},
-  doi       = {10.48550/arXiv.2207.08815}
-}
-
-@article{shwartzziv2022,
-  author  = {Shwartz-Ziv, Ravid and Armon, Amitai},
-  title   = {Tabular data: Deep learning is not all you need},
-  journal = {Information Fusion},
-  volume  = {81},
-  pages   = {84--90},
+% [19] cilli2022 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{cilli2022,
+  author  = {Cilli, Roberto and Elia, Mario and D’Este, Marina and Giannico, Vincenzo and Amoroso, Nicola and Lombardi, Angela and Pantaleo, Ester and Monaco, Alfonso and Sanesi, Giovanni and Tangaro, Sabina and Bellotti, Roberto and Lafortezza, Raffaele},
+  title   = {Explainable artificial intelligence ({XAI}) detects wildfire occurrence in the {Mediterranean} countries of {Southern Europe}},
+  journal = {Scientific Reports},
+  volume  = {12},
   year    = {2022},
-  doi     = {10.1016/j.inffus.2021.11.011}
+  doi     = {10.1038/s41598-022-20347-9},
+  number  = {1},
+  note    = {{A}rt. no.~16349, doi: 10.1038/s41598-022-20347-9},
 }
 
-@inproceedings{zeng2023,
-  author    = {Zeng, Ailing and Chen, Muxi and Zhang, Lei and Xu, Qiang},
-  title     = {Are Transformers Effective for Time Series Forecasting?},
-  booktitle = {Proceedings of the {AAAI} Conference on Artificial Intelligence},
-  volume    = {37},
-  number    = {9},
-  pages     = {11121--11128},
-  year      = {2023},
-  doi       = {10.1609/aaai.v37i9.26317}
-}
-
-@inproceedings{prapas2021,
-  author    = {Prapas, Ioannis and Kondylatos, Spyros and Papoutsis, Ioannis and
-               Camps-Valls, Gustau and Ronco, Michele and Fernández-Torres, Miguel-Ángel and
-               Piles Guillem, Maria and Carvalhais, Nuno},
-  title     = {Deep Learning Methods for Daily Wildfire Danger Forecasting},
-  booktitle = {Workshop on Artificial Intelligence for Humanitarian Assistance and
-               Disaster Response, 35th Conference on Neural Information Processing Systems
-               ({NeurIPS})},
-  year      = {2021},
-  doi       = {10.48550/arXiv.2111.02736}
-}
-
-@article{huot2022,
-  author  = {Huot, Fantine and Hu, R. Lily and Goyal, Nita and Sankar, Tharun and
-             Ihme, Matthias and Chen, Yi-Fan},
-  title   = {Next Day Wildfire Spread: A Machine Learning Dataset to Predict Wildfire
-             Spreading from Remote-Sensing Data},
-  journal = {IEEE Transactions on Geoscience and Remote Sensing},
-  volume  = {60},
-  pages   = {1--13},
-  year    = {2022},
-  doi     = {10.1109/TGRS.2022.3192974}
-}
-
-% --- Anyadidas el 29/09/2026 tras la busqueda PRISMA (Fase 1). ---
-% Metadatos verificados contra Crossref/arXiv; ver outputs/prisma_revision.json.
-
-@article{becker2026,
-  author  = {Becker, Pauline and Natel, Carolina and Nowack, Peer},
-  title   = {Assessing and explaining temporal deep learning models for wildfire danger prediction},
-  journal = {Machine Learning: Earth},
-  volume  = {2},
-  pages   = {015014},
-  year    = {2026},
-  doi     = {10.1088/3049-4753/ae5aa0},
-}
-
-@misc{dayan2026,
-  author       = {Dayan, Baljinnyam},
-  title        = {Conformal Risk Control for Safety-Critical Wildfire Evacuation Mapping: A Comparative Study of Tabular, Spatial, and Graph-Based Models},
-  howpublished = {arXiv preprint arXiv:2603.22331},
-  year         = {2026},
-  doi          = {10.48550/arXiv.2603.22331},
-  eprint       = {2603.22331},
-}
-
+% [20] gnneuropa2024 -- busqueda PRISMA fase 1 (29/09/2026); metadatos en outputs/prisma_revision.json
 @article{gnneuropa2024,
   author  = {R\"osch, Moritz and Nolde, Michael and Ullmann, Tobias and Riedlinger, Torsten},
   title   = {Data-Driven Wildfire Spread Modeling of {European} Wildfires Using a Spatiotemporal Graph Neural Network},
   journal = {Fire},
   volume  = {7},
   number  = {6},
-  pages   = {207},
   year    = {2024},
   doi     = {10.3390/fire7060207},
+  note    = {{A}rt. no.~207, doi: 10.3390/fire7060207},
 }
 
-% === Sustitutos verificados para citas sin fuente (29/09/2026) ===
-% Todos con DOI resuelto en Crossref. Ver docs/memoria/auditoria-bibliografia.md
-
-@misc{causalgnn2024,
-  author  = {Shan Zhao and Ioannis Prapas and Ilektra Karasante and Zhitong Xiong and Ioannis Papoutsis and Gustau Camps-Valls and Xiao Xiang Zhu},
-  title   = {Causal Graph Neural Networks for Wildfire Danger Prediction},
-  howpublished = {arXiv preprint arXiv:2403.08414},
-  year    = {2024},
-  doi     = {10.48550/arXiv.2403.08414},
-  eprint  = {2403.08414},
+% [21] mesogeos2023 -- conjunto de datos o fuente, sin cambios
+@inproceedings{mesogeos2023,
+  author    = {Kondylatos, Spyros and Prapas, Ioannis and Camps-Valls, Gustau and Papoutsis, Ioannis},
+  title     = {Mesogeos: A multi-purpose dataset for data-driven wildfire modeling in the {Mediterranean}},
+  booktitle = {Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track},
+  year      = {2023},
+  doi       = {10.48550/arXiv.2306.05144},
+  url       = {https://arxiv.org/abs/2306.05144},
 }
 
-@article{chinaocc2022,
-  author  = {Pang, Yongqi and Li, Yudong and Feng, Zhongke and Feng, Zemin and Zhao, Ziyu and Chen, Shilin and Zhang, Hanyue},
-  title   = {Forest Fire Occurrence Prediction in {China} Based on Machine Learning Methods},
-  journal = {Remote Sensing},
-  volume  = {14},
-  pages   = {5546},
-  year    = {2022},
-  doi     = {10.3390/rs14215546},
+% [22] michail2024 -- conjunto de datos o fuente, sin cambios
+@misc{michail2024,
+  author       = {Michail, Dimitrios and Panagiotou, Lefki-Ioanna and Davalas, Charalampos and Prapas, Ioannis and Kondylatos, Spyros and Bountos, Nikolaos Ioannis and Papoutsis, Ioannis},
+  title        = {Seasonal Fire Prediction using Spatio-Temporal Deep Neural Networks},
+  howpublished = {arXiv:2404.06437},
+  year         = {2024},
+  doi          = {10.48550/arXiv.2404.06437},
+  url          = {https://arxiv.org/abs/2404.06437},
 }
 
-@article{cilli2022,
-  author  = {Cilli, Roberto and Elia, Mario and D’Este, Marina and Giannico, Vincenzo and Amoroso, Nicola and Lombardi, Angela and Pantaleo, Ester and Monaco, Alfonso and Sanesi, Giovanni and Tangaro, Sabina and Bellotti, Roberto and Lafortezza, Raffaele},
-  title   = {Explainable artificial intelligence (XAI) detects wildfire occurrence in the {Mediterranean} countries of Southern {Europe}},
-  journal = {Scientific Reports},
-  volume  = {12},
-  year    = {2022},
-  doi     = {10.1038/s41598-022-20347-9},
-}
-
-@article{cnnbilstm2024,
-  author  = {Marjani, Mohammad and Mahdianpari, Masoud and Mohammadimanesh, Fariba},
-  title   = {{CNN}-{BiLSTM}: A Novel Deep Learning Model for Near-Real-Time Daily Wildfire Spread Prediction},
-  journal = {Remote Sensing},
-  volume  = {16},
-  pages   = {1467},
-  year    = {2024},
-  doi     = {10.3390/rs16081467},
-}
-
-@article{datadriven2023,
-  author  = {Kanwal, Rida and Rafaqat, Warda and Iqbal, Mansoor and Weiguo, Song},
-  title   = {Data-Driven Approaches for Wildfire Mapping and Prediction Assessment Using a Convolutional Neural Network ({CNN})},
-  journal = {Remote Sensing},
-  volume  = {15},
-  pages   = {5099},
-  year    = {2023},
-  doi     = {10.3390/rs15215099},
-}
-
+% [23] kondylatos2025 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
 @article{kondylatos2025,
   author  = {Kondylatos, Spyros and Papadopoulos, Nikolas and Camps-Valls, Gustau and Papoutsis, Ioannis},
   title   = {Uncertainty-aware deep learning for wildfire danger forecasting},
   journal = {Machine Learning: Earth},
   volume  = {2},
-  pages   = {025008},
   year    = {2026},
   doi     = {10.1088/3049-4753/ae89b9},
   eprint  = {2509.25017},
+  number  = {2},
+  note    = {{A}rt. no.~025008, doi: 10.1088/3049-4753/ae89b9},
 }
 
-@article{loan2022,
-  author  = {Shams Eddin, Mohamad Hakam and Roscher, Ribana and Gall, Juergen},
-  title   = {Location-Aware Adaptive Normalization: A Deep Learning Approach for Wildfire Danger Forecasting},
+% [24] alonso2002 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{alonso2002,
+  author  = {Alonso-Betanzos, Amparo and Fontenla-Romero, Oscar and Guijarro-Berdiñas, Bertha and Hernández-Pereira, Elena and Paz Andrade, María Inmaculada and Jiménez, Eulogio and Legido Soto, Jose Luis and Carballas, Tarsy},
+  title   = {An intelligent system for forest fire risk prediction and fire fighting management in {Galicia}},
+  journal = {Expert Systems with Applications},
+  volume  = {25},
+  number  = {4},
+  pages   = {545--554},
+  year    = {2003},
+  doi     = {10.1016/S0957-4174(03)00095-2},
+  note    = {doi: 10.1016/S0957-4174(03)00095-2},
+}
+
+% [25] cortez2007 -- sin DOI por naturaleza: informe o actas antiguas
+@inproceedings{cortez2007,
+  author    = {Cortez, Paulo and Morais, An\'ibal},
+  title     = {A Data Mining Approach to Predict Forest Fires using Meteorological Data},
+  booktitle = {Proc. 13th Portuguese Conference on Artificial Intelligence (EPIA 2007)},
+  pages     = {512--523},
+  year      = {2007},
+  publisher = {APPIA},
+  url       = {https://repositorium.sdum.uminho.pt/handle/1822/8039},
+}
+
+% [26] cnnbilstm2024 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{cnnbilstm2024,
+  author  = {Marjani, Mohammad and Mahdianpari, Masoud and Mohammadimanesh, Fariba},
+  title   = {{CNN}-{BiLSTM}: A Novel Deep Learning Model for Near-Real-Time Daily Wildfire Spread Prediction},
+  journal = {Remote Sensing},
+  volume  = {16},
+  year    = {2024},
+  doi     = {10.3390/rs16081467},
+  number  = {8},
+  note    = {{A}rt. no.~1467, doi: 10.3390/rs16081467},
+}
+
+% [27] khan2020 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@inproceedings{khan2020,
+  author    = {Khan, Asim and Patil, Anuja and Ali Haider, Syed},
+  title     = {Application of Convolutional Neural Networks For Wild Fire Detection},
+  booktitle = {Proc. IEEE SoutheastCon},
+  year      = {2020},
+  publisher = {IEEE},
+  doi       = {10.1109/SoutheastCon44009.2020.9368283},
+  pages     = {1--5},
+  note      = {doi: 10.1109/SoutheastCon44009.2020.9368283},
+}
+
+% [28] wengu2025 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@inproceedings{wengu2025,
+  author    = {Wen, Zehui and Gu, Feng},
+  title     = {Wildfire Detection Based on Satellite Images Using Deep Learning},
+  booktitle = {Proc. 8th International Conference on Artificial Intelligence and Big Data (ICAIBD)},
+  year      = {2025},
+  publisher = {IEEE},
+  doi       = {10.1109/ICAIBD64986.2025.11082067},
+  pages     = {689--694},
+  note      = {doi: 10.1109/ICAIBD64986.2025.11082067},
+}
+
+% [29] huot2022 -- tabular frente a profundo, anyadida el 25/09/2026 para la discusion
+@article{huot2022,
+  author  = {Huot, Fantine and Hu, R. Lily and Goyal, Nita and Sankar, Tharun and Ihme, Matthias and Chen, Yi-Fan},
+  title   = {Next Day Wildfire Spread: A Machine Learning Dataset to Predict Wildfire Spreading from Remote-Sensing Data},
   journal = {IEEE Transactions on Geoscience and Remote Sensing},
-  volume  = {61},
-  pages   = {1--18},
-  year    = {2023},
-  doi     = {10.1109/tgrs.2023.3285401},
-  eprint  = {2212.08208},
+  volume  = {60},
+  pages   = {1--13},
+  year    = {2022},
+  doi     = {10.1109/TGRS.2022.3192974},
+  note    = {doi: 10.1109/TGRS.2022.3192974},
 }
 
-@article{physalign2026,
-  author  = {Chen, Bojie and Zeng, Anping and Xie, Yu and Wang, Xinjie and Zhu, Lihong and Xie, Qina and Long, Guoqing},
-  title   = {Physically aligned forest fire risk prediction: A deep learning framework coupling fuel and climate multivariate factors},
-  journal = {PLOS One},
-  volume  = {21},
-  pages   = {e0355829},
-  year    = {2026},
-  doi     = {10.1371/journal.pone.0355829},
+% [30] era5land -- conjunto de datos o fuente, sin cambios
+@misc{era5land,
+  author       = {Mu\~noz-Sabater, Joaqu\'in and others},
+  title        = {{ERA5-Land} hourly data from 1950 to present},
+  howpublished = {Copernicus Climate Change Service (C3S) Climate Data Store (CDS)},
+  year         = {2019},
+  doi          = {10.24381/cds.e2161bac},
+  note         = {doi: 10.24381/cds.e2161bac},
 }
 
-@article{richards2022,
-  author  = {Richards, Jordan and Huser, Raphaël and Bevacqua, Emanuele and Zscheischler, Jakob},
-  title   = {Insights into the drivers and spatio-temporal trends of extreme {Mediterranean} wildfires with statistical deep-learning},
-  journal = {Artificial Intelligence for the Earth Systems},
-  volume  = {2},
-  year    = {2023},
-  doi     = {10.1175/aies-d-22-0095.1},
-  eprint  = {2212.01796},
+% [31] chinaocc2022 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{chinaocc2022,
+  author  = {Pang, Yongqi and Li, Yudong and Feng, Zhongke and Feng, Zemin and Zhao, Ziyu and Chen, Shilin and Zhang, Hanyue},
+  title   = {Forest Fire Occurrence Prediction in {China} Based on Machine Learning Methods},
+  journal = {Remote Sensing},
+  volume  = {14},
+  year    = {2022},
+  doi     = {10.3390/rs14215546},
+  number  = {21},
+  note    = {{A}rt. no.~5546, doi: 10.3390/rs14215546},
 }
 
+% [32] corine2018 -- conjunto de datos o fuente, sin cambios
+@misc{corine2018,
+  author = {{European Environment Agency}},
+  title  = {{CORINE Land Cover} 2018 (raster 100 m), {Europe}, 6-yearly, version 2020\_20u1},
+  year   = {2020},
+  doi    = {10.2909/960998c1-1870-4e82-8051-6485205ebbac},
+  note   = {doi: 10.2909/960998c1-1870-4e82-8051-6485205ebbac},
+}
+
+% [33] eudem2021 -- conjunto de datos o fuente, sin cambios
+@misc{eudem2021,
+  author = {{Copernicus Land Monitoring Service}},
+  title  = {{European Digital Elevation Model} ({EU-DEM}) v1.1},
+  year   = {2021},
+  url    = {https://land.copernicus.eu/imagery-in-situ/eu-dem/eu-dem-v1.1},
+}
+
+% [34] osm2023 -- conjunto de datos o fuente, sin cambios
+@misc{osm2023,
+  author = {{OpenStreetMap contributors}},
+  title  = {Planet dump of {OpenStreetMap} data},
+  year   = {2023},
+  url    = {https://planet.openstreetmap.org/},
+  note   = {Accessed: Dec. 3, 2026},
+}
+
+% [35] centralspain2016 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
 @article{centralspain2016,
   author  = {Vilar, Lara and G\'omez, Israel and Mart\'inez-Vega, Javier and Echavarr\'ia, Pilar and Ria\~no, David and Mart\'in, M. Pilar},
   title   = {Multitemporal Modelling of Socio-Economic Wildfire Drivers in Central {Spain} between the 1980s and the 2000s: Comparing Generalized Linear Models to Machine Learning Algorithms},
   journal = {PLOS ONE},
   volume  = {11},
-  pages   = {e0161344},
   year    = {2016},
   doi     = {10.1371/journal.pone.0161344},
+  number  = {8},
+  note    = {{A}rt. no.~e0161344, doi: 10.1371/journal.pone.0161344},
 }
 
-@article{catalonia2019,
-  author  = {Rodrigues, Marcos and Alcasena, Ferm\'in and Vega-Garc\'ia, Cristina},
-  title   = {Modeling initial attack success of wildfire suppression in {Catalonia}, {Spain}},
-  journal = {Science of The Total Environment},
-  volume  = {666},
-  pages   = {915--927},
-  year    = {2019},
-  doi     = {10.1016/j.scitotenv.2019.02.323},
+% [36] causalgnn2024 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@misc{causalgnn2024,
+  author       = {Shan Zhao and Ioannis Prapas and Ilektra Karasante and Zhitong Xiong and Ioannis Papoutsis and Gustau Camps-Valls and Xiao Xiang Zhu},
+  title        = {Causal Graph Neural Networks for Wildfire Danger Prediction},
+  howpublished = {arXiv:2403.08414},
+  year         = {2024},
+  doi          = {10.48550/arXiv.2403.08414},
+  url          = {https://arxiv.org/abs/2403.08414},
 }
 
-@inproceedings{khan2020,
-  author    = {Khan, Asim and Patil, Anuja and Ali Haider, Syed},
-  title     = {Application of Convolutional Neural Networks For Wild Fire Detection},
-  booktitle = {2020 SoutheastCon},
-  year      = {2020},
-  publisher = {IEEE},
-  doi       = {10.1109/SoutheastCon44009.2020.9368283},
+% [37] physalign2026 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{physalign2026,
+  author  = {Chen, Bojie and Zeng, Anping and Xie, Yu and Wang, Xinjie and Zhu, Lihong and Xie, Qina and Long, Guoqing},
+  title   = {Physically aligned forest fire risk prediction: A deep learning framework coupling fuel and climate multivariate factors},
+  journal = {PLOS One},
+  volume  = {21},
+  year    = {2026},
+  doi     = {10.1371/journal.pone.0355829},
+  number  = {9},
+  note    = {{A}rt. no.~e0355829, doi: 10.1371/journal.pone.0355829},
 }
 
-% --- Clasicos de dinamica del fuego citados en marco_teorico.tex ---
-% NO estaban definidos en ningun .bib: habrian compilado como "?".
-% Rothermel y Finney son informes tecnicos del USDA Forest Service y no llevan
-% DOI; se citan por su numero de serie, que es como los cita el propio campo.
-% Sullivan 2009 SI tiene DOI, verificado en Crossref.
+% [38] wsts2025 -- enmienda PRISMA 24c (30/09/2026): recuperada al reejecutar C1 particionada por anyo
+@inproceedings{wsts2025,
+  author    = {Lahrichi, Saad and Bova, Jake and Johnson, Jesse and Malof, Jordan},
+  title     = {Improved Wildfire Spread Prediction with Time-Series Data and the {WSTS+} Benchmark},
+  booktitle = {Proc. IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
+  pages     = {2890--2900},
+  year      = {2026},
+  doi       = {10.1109/WACV61042.2026.00283},
+  note      = {doi: 10.1109/WACV61042.2026.00283},
+}
 
+% [39] modularaudit2026 -- enmienda PRISMA 24c (30/09/2026): recuperada al reejecutar C1 particionada por anyo
+@misc{modularaudit2026,
+  author       = {Esparza, Miguel and Ayanzadeh, Aydin and Mousavi, Ahmad and Mostafavi, Ali},
+  title        = {Modular Deep Learning Mechanisms for Auditable Next-Day Wildfire Spread Prediction},
+  year         = {2026},
+  howpublished = {arXiv:2609.17763},
+  url          = {https://arxiv.org/abs/2609.17763},
+}
+
+% [40] wildfirespreadbench2026 -- enmienda PRISMA 24c (30/09/2026): recuperada al reejecutar C1 particionada por anyo
+@misc{wildfirespreadbench2026,
+  author       = {Gopakumar, Arin and Pannozzo, Marco},
+  title        = {{WildfireSpreadBench}: The Metric Decides the Model in Wildfire Spread Prediction},
+  year         = {2026},
+  howpublished = {arXiv:2609.22191},
+  url          = {https://arxiv.org/abs/2609.22191},
+}
+
+% [41] firespreadmedeu2026 -- enmienda PRISMA 24c (30/09/2026): recuperada al reejecutar C1 particionada por anyo
+@article{firespreadmedeu2026,
+  author  = {M{\"u}ller, Simon and Hofmann-B{\"o}llinghaus, Anja and Chen, Zhiming and Vogel, Kai and Benner, Philipp},
+  title   = {A high-resolution spatiotemporal wildfire propagation dataset for the {Mediterranean} and {Europe}},
+  journal = {Scientific Data},
+  volume  = {13},
+  year    = {2026},
+  doi     = {10.1038/s41597-026-06965-2},
+  number  = {1},
+  note    = {{A}rt. no.~389, doi: 10.1038/s41597-026-06965-2},
+}
+
+% [42] wildfirecube2026 -- enmienda PRISMA 24c (30/09/2026): recuperada al reejecutar C1 particionada por anyo
+@article{wildfirecube2026,
+  author  = {Linardos, Vasilis and Drakaki, Maria and Tzionas, Panagiotis},
+  title   = {{WildfireCube}: A Dense Spatiotemporal Tensor to Support Multi-Regime Wildfire Spread Modeling at 30 m/3 h Resolution},
+  journal = {Remote Sensing},
+  year    = {2026},
+  doi     = {10.3390/rs18121960},
+  volume  = {18},
+  number  = {12},
+  note    = {{A}rt. no.~1960, doi: 10.3390/rs18121960},
+}
+
+% [43] vigia2025 -- localizada en la revision PRISMA (Seccion 3.1)
+@misc{vigia2025,
+  author = {{Vigía}},
+  title  = {Vigía --- Avisos de incendios en {España} en tiempo real},
+  note   = {Accessed: Sept. 25, 2026},
+  url    = {https://vigiaincendios.com/},
+}
+
+% [44] torrevigia2025 -- localizada en la revision PRISMA (Seccion 3.1)
+@misc{torrevigia2025,
+  author = {{Torre Vigía}},
+  title  = {{Torre Vigía} --- Vigilancia de incendios en la {Península}},
+  note   = {Accessed: Sept. 25, 2026},
+  url    = {https://www.torrevigia.xyz/},
+}
+
+% [45] atalaya2025 -- localizada en la revision PRISMA (Seccion 3.1)
+@misc{atalaya2025,
+  author       = {Fernández, Juanjo},
+  title        = {Atalaya --- Sala de mando multiagente para incendios forestales},
+  note         = {Accessed: Sept. 25, 2026},
+  url          = {https://github.com/juanjfndz/fireOps},
+  howpublished = {software repository},
+}
+
+% [46] rothermel1972 -- clasico de dinamica del fuego; informe del USDA Forest Service sin DOI, se cita por su numero de serie
 @techreport{rothermel1972,
   author      = {Rothermel, Richard C.},
   title       = {A mathematical model for predicting fire spread in wildland fuels},
@@ -553,6 +567,7 @@
   year        = {1972},
 }
 
+% [47] finney1998 -- clasico de dinamica del fuego; informe del USDA Forest Service sin DOI, se cita por su numero de serie
 @techreport{finney1998,
   author      = {Finney, Mark A.},
   title       = {{FARSITE}: Fire Area Simulator---model development and evaluation},
@@ -562,6 +577,7 @@
   year        = {1998},
 }
 
+% [48] sullivan2009 -- clasico de dinamica del fuego
 @article{sullivan2009,
   author  = {Sullivan, Andrew L.},
   title   = {Wildland surface fire spread modelling, 1990--2007. 2: Empirical and quasi-empirical models},
@@ -571,54 +587,186 @@
   pages   = {369--386},
   year    = {2009},
   doi     = {10.1071/WF06142},
+  note    = {doi: 10.1071/WF06142},
 }
 
-% --- Enmienda PRISMA 24c del 30/09/2026 -------------------------------------
-% Recuperados al reejecutar C1 particionada por anyo: la ejecucion del 28/09
-% tomo 1000 de 2771 ordenados por citas, lo que excluye la literatura reciente.
-
-@misc{wildfirespreadbench2026,
-  author      = {Gopakumar, Arin and Pannozzo, Marco},
-  title       = {WildfireSpreadBench: The Metric Decides the Model in Wildfire Spread Prediction},
-  year        = {2026},
-  eprint      = {2609.22191},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.LG},
+% [49] grinsztajn2022 -- tabular frente a profundo, anyadida el 25/09/2026 para la discusion
+@inproceedings{grinsztajn2022,
+  author    = {Grinsztajn, Léo and Oyallon, Edouard and Varoquaux, Gaël},
+  title     = {Why do tree-based models still outperform deep learning on typical tabular data?},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {35},
+  pages     = {507--520},
+  publisher = {Curran Associates, Inc.},
+  year      = {2022},
+  note      = {{D}atasets and Benchmarks Track},
+  doi       = {10.48550/arXiv.2207.08815},
 }
 
-@misc{modularaudit2026,
-  author      = {Esparza, Miguel and Ayanzadeh, Aydin and Mousavi, Ahmad and Mostafavi, Ali},
-  title       = {Modular Deep Learning Mechanisms for Auditable Next-Day Wildfire Spread Prediction},
-  year        = {2026},
-  eprint      = {2609.17763},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.LG},
+% [50] shwartzziv2022 -- tabular frente a profundo, anyadida el 25/09/2026 para la discusion
+@article{shwartzziv2022,
+  author  = {Shwartz-Ziv, Ravid and Armon, Amitai},
+  title   = {Tabular data: Deep learning is not all you need},
+  journal = {Information Fusion},
+  volume  = {81},
+  pages   = {84--90},
+  year    = {2022},
+  doi     = {10.1016/j.inffus.2021.11.011},
+  note    = {doi: 10.1016/j.inffus.2021.11.011},
 }
 
-@inproceedings{wsts2025,
-  author      = {Lahrichi, Saad and Bova, Jake and Johnson, Jesse and Malof, Jordan},
-  title       = {Improved Wildfire Spread Prediction with Time-Series Data and the {WSTS+} Benchmark},
-  booktitle   = {IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
-  pages       = {2890--2900},
-  year        = {2025},
-  doi         = {10.1109/WACV61042.2026.00283},
+% [51] zeng2023 -- tabular frente a profundo, anyadida el 25/09/2026 para la discusion
+@inproceedings{zeng2023,
+  author    = {Zeng, Ailing and Chen, Muxi and Zhang, Lei and Xu, Qiang},
+  title     = {Are Transformers Effective for Time Series Forecasting?},
+  booktitle = {Proc. {AAAI} Conference on Artificial Intelligence},
+  volume    = {37},
+  number    = {9},
+  pages     = {11121--11128},
+  year      = {2023},
+  doi       = {10.1609/aaai.v37i9.26317},
+  note      = {doi: 10.1609/aaai.v37i9.26317},
 }
 
-@article{firespreadmedeu2026,
-  author      = {M{\"u}ller, Simon and Hofmann-B{\"o}llinghaus, Anja and Chen, Zhiming and Vogel, Kai and Benner, Philipp},
-  title       = {A high-resolution spatiotemporal wildfire propagation dataset for the Mediterranean and Europe},
-  journal     = {Scientific Data},
-  volume      = {13},
-  year        = {2026},
-  doi         = {10.1038/s41597-026-06965-2},
+% [52] dayan2026 -- busqueda PRISMA fase 1 (29/09/2026); metadatos en outputs/prisma_revision.json
+@misc{dayan2026,
+  author       = {Dayan, Baljinnyam},
+  title        = {Conformal Risk Control for Safety-Critical Wildfire Evacuation Mapping: A Comparative Study of Tabular, Spatial, and Graph-Based Models},
+  howpublished = {arXiv:2603.22331},
+  year         = {2026},
+  doi          = {10.48550/arXiv.2603.22331},
+  url          = {https://arxiv.org/abs/2603.22331},
 }
 
-@article{wildfirecube2026,
-  author      = {Linardos, Vasilis and Drakaki, Maria and Tzionas, Panagiotis},
-  title       = {WildfireCube: A Dense Spatiotemporal Tensor to Support Multi-Regime Wildfire Spread Modeling at 30 m/3 h Resolution},
-  journal     = {Remote Sensing},
-  year        = {2026},
-  doi         = {10.3390/rs18121960},
+% [53] prapas2021 -- tabular frente a profundo, anyadida el 25/09/2026 para la discusion
+@inproceedings{prapas2021,
+  author    = {Prapas, Ioannis and Kondylatos, Spyros and Papoutsis, Ioannis and Camps-Valls, Gustau and Ronco, Michele and Fernández-Torres, Miguel-Ángel and Piles Guillem, Maria and Carvalhais, Nuno},
+  title     = {Deep Learning Methods for Daily Wildfire Danger Forecasting},
+  booktitle = {Workshop on Artificial Intelligence for Humanitarian Assistance and Disaster Response, 35th Conference on Neural Information Processing Systems ({NeurIPS})},
+  year      = {2021},
+  doi       = {10.48550/arXiv.2111.02736},
+  url       = {https://arxiv.org/abs/2111.02736},
+}
+
+% [54]-[60] anexo de la aplicacion web (anexo_web.tex), anyadidas el 03/12/2026.
+% Solo se citan desde ese anexo, en este orden. Cada url se comprobo ese dia.
+
+% [54] fastapi -- anexo web
+@misc{fastapi,
+  author       = {Ramírez, Sebastián},
+  title        = {{FastAPI}},
+  howpublished = {project documentation},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://fastapi.tiangolo.com/},
+}
+
+% [55] nextjs -- anexo web
+@misc{nextjs,
+  author       = {{Vercel}},
+  title        = {{Next.js}: The {React} Framework},
+  howpublished = {project documentation},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://nextjs.org/},
+}
+
+% [56] leaflet -- anexo web
+@misc{leaflet,
+  author       = {Agafonkin, Volodymyr},
+  title        = {{Leaflet}: A {JavaScript} library for interactive maps},
+  howpublished = {project documentation},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://leafletjs.com/},
+}
+
+% [57] proj4 -- anexo web
+@misc{proj4,
+  author       = {{Proj4js}},
+  title        = {{Proj4js}},
+  howpublished = {project documentation},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://proj4js.org/},
+}
+
+% [58] openmeteo -- anexo web
+@misc{openmeteo,
+  author       = {{Open-Meteo}},
+  title        = {{Open-Meteo}: Free Open-Source Weather {API}},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://open-meteo.com/},
+}
+
+% [59] nasafirms -- anexo web
+@misc{nasafirms,
+  author       = {{NASA}},
+  title        = {{Fire Information for Resource Management System} ({FIRMS})},
+  howpublished = {Land, Atmosphere Near real-time Capability for {EO} ({LANCE})},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://firms.modaps.eosdis.nasa.gov/},
+}
+
+% [60] ignbase -- anexo web; servicio WMTS, capa IGNBaseTodo, licencia CC BY 4.0
+@misc{ignbase,
+  author       = {{Instituto Geográfico Nacional}},
+  title        = {Mapa Base de {España} (servicio {WMTS})},
+  organization = {Infraestructura de Datos Espaciales de España},
+  note         = {Accessed: Dec. 3, 2026},
+  url          = {https://www.ign.es/wmts/ign-base?request=GetCapabilities&service=WMTS},
+}
+
+% =====================================================================
+% NO CITADAS EN LA MEMORIA. Se conservan por si vuelven; con IEEEtran no se
+% imprimen.
+% =====================================================================
+
+% Brunete:2013 -- plantilla (ejemplo original de la plantilla de la ETSIDI)
+@article{Brunete:2013,
+  author  = {A. Brunete and M. Hernando and E. Gambao},
+  title   = {Offline GA-based optimisation for heterogeneous modular multi-configurable chained micro-robots},
+  journal = {IEEE/ASME Transactions on Mechatronics},
+  year    = {2013},
+  volume  = {18},
+  number  = {2},
+  pages   = {578--585},
+  doi     = {10.1109/TMECH.2012.2220560},
+  note    = {doi: 10.1109/TMECH.2012.2220560},
+}
+
+% ji2024 -- auditada: el trabajo existe, el DOI estaba mal y se corrigio
+@article{ji2024,
+  author  = {Ji, Yuheng and Wang, Dan and Li, Qingliang and Liu, Taihui and Bai, Yu},
+  title   = {Global Wildfire Danger Predictions Based on Deep Learning Taking into Account Static and Dynamic Variables},
+  journal = {Forests},
+  volume  = {15},
+  number  = {1},
+  year    = {2024},
+  doi     = {10.3390/f15010216},
+  note    = {{A}rt. no.~216, doi: 10.3390/f15010216},
+}
+
+
+
+% catalonia2019 -- sustituto verificado de una cita sin fuente (29/09/2026); ver auditoria-bibliografia.md
+@article{catalonia2019,
+  author  = {Rodrigues, Marcos and Alcasena, Ferm\'in and Vega-Garc\'ia, Cristina},
+  title   = {Modeling initial attack success of wildfire suppression in {Catalonia}, {Spain}},
+  journal = {Science of The Total Environment},
+  volume  = {666},
+  pages   = {915--927},
+  year    = {2019},
+  doi     = {10.1016/j.scitotenv.2019.02.323},
+  note    = {doi: 10.1016/j.scitotenv.2019.02.323},
+}
+
+% saerens2002 -- correccion a priori de la probabilidad (marco_teorico.tex, Calibracion; 21/12/2026)
+@article{saerens2002,
+  author  = {Saerens, Marco and Latinne, Patrice and Decaestecker, Christine},
+  title   = {Adjusting the outputs of a classifier to new a priori probabilities: a simple procedure},
+  journal = {Neural Computation},
+  volume  = {14},
+  number  = {1},
+  pages   = {21--41},
+  year    = {2002},
+  doi     = {10.1162/089976602753284446},
 }
 
 % damour2022 -- subespecificacion entre semillas (resultados.tex, 15/12/2026)

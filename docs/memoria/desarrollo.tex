@@ -67,10 +67,11 @@ Todas las operaciones se implementan en \texttt{Python 3.13}, empleando \texttt{
 % queda fuera, asi que no puede afirmarse que el sistema la cubra.
 El sistema cubre el territorio comprendido por el datacubo de partida —España peninsular e Islas Baleares—, si bien se presta especial atención a las \textbf{regiones con mayor incidencia histórica de incendios forestales}, según los registros del \textit{European Forest Fire Information System} (EFFIS) y del \textit{Joint Research Centre} (JRC) de la Comisión Europea.
 
-Diversos estudios, % REVISAR (29/09/2026): se ha retirado rodriguez2024 (DOI apunta a un articulo sobre PM2.5 en
-% Sudamerica). Para impulsores territoriales en Espanya hay verificados centralspain2016 y
-% catalonia2019, pero ninguno cubre especificamente el noroeste peninsular.
-como el de \cite{lizlopez2023}, han identificado patrones geográficos persistentes en la ocurrencia de grandes incendios forestales (GIF, superficie $>500$~ha), concentrados principalmente en la mitad occidental y noroccidental de la península. Estas zonas comparten condiciones topográficas, meteorológicas y socioeconómicas que favorecen la ignición y propagación del fuego, tales como elevada continuidad forestal, pendientes pronunciadas, clima seco estival y despoblación rural.
+% Antes: "Diversos estudios, como el de lizlopez2023, han identificado..." lizlopez2023
+% es un modelo de riesgo, no un estudio de la distribucion geografica de los GIF, y
+% rodriguez2024 se retiro (DOI de otro articulo). La afirmacion se apoya ahora en los
+% propios registros de EFFIS, que son los de la figura.
+Los registros históricos de EFFIS~\cite{jrc2022} muestran un patrón geográfico persistente en la ocurrencia de grandes incendios forestales (GIF, superficie $>500$~ha), concentrados principalmente en la mitad occidental y noroccidental de la península (Figura~\ref{fig:risk_map_ccaa}). Estas zonas comparten condiciones topográficas, meteorológicas y socioeconómicas que favorecen la ignición y propagación del fuego, tales como elevada continuidad forestal, pendientes pronunciadas, clima seco estival y despoblación rural.
 
 Con base en estos criterios, las comunidades autónomas que presentan \textbf{mayor riesgo estructural y recurrencia de incendios} son:
 
@@ -91,7 +92,7 @@ La Figura~\ref{fig:risk_map_ccaa} muestra la distribución territorial del riesg
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.85\textwidth]{figuras/fuegos_effis.png}
-    \caption{Distribución de las zonas con mayor riesgo histórico de incendios forestales en España. Elaboración propia a partir de datos de EFFIS~\cite{jrc2022}.}
+    \caption[Distribución de las zonas con mayor riesgo histórico de incendios forestales en España.]{Distribución de las zonas con mayor riesgo histórico de incendios forestales en España. Elaboración propia a partir de datos de EFFIS~\cite{jrc2022}.}
     \label{fig:risk_map_ccaa}
 \end{figure}
 
@@ -104,11 +105,12 @@ La Figura~\ref{fig:risk_map_ccaa} muestra la distribución territorial del riesg
 \label{subsec:resumen_cubo}
 
 % CORREGIDO: unificada la clave de cita a erzibengoa2025 (antes iberfire2025).
-% OJO con la grafia del apellido: el articulo de arXiv escribe "Erzibengoa";
-% tu pyproject.toml escribe "Ercibengoa". Verifica cual es la correcta.
+% Grafia verificada el 21/10/2026: la lista de autores de arXiv:2505.00837
+% escribe "Erzibengoa"; "Ercibengoa" (la de tu pyproject.toml) solo aparece
+% alli como remitente del envio. Se cita como "Erzibengoa".
 % CORREGIDO: eliminada la frase "que adopta el mismo nombre que el cubo de datos
 % sobre el que se construye", que dejaba de tener sentido al renombrar a PIRA.
-Este trabajo se apoya en el cubo espacio--temporal \textbf{IberFire}, desarrollado por Erzibengoa et al. \cite{erzibengoa2025} y publicado como recurso abierto en \textit{arXiv} y \textit{Zenodo}. Conviene subrayarlo desde el principio: \textbf{el presente trabajo no genera el cubo}, sino que se centra en la selección de variables, el etiquetado de los eventos de incendio y la modelización predictiva a partir de él.
+Este trabajo se apoya en el cubo espacio--temporal \textbf{IberFire}, desarrollado por Erzibengoa et al.~\cite{erzibengoa2025} y publicado como recurso abierto en \textit{arXiv} y \textit{Zenodo}. Conviene subrayarlo desde el principio: \textbf{el presente trabajo no genera el cubo}, sino que se centra en la selección de variables, el etiquetado de los eventos de incendio y la modelización predictiva a partir de él.
 
 % CORREGIDO: "2008-2024" en todo el capitulo. El fichero IberFire.nc cubre
 % 2007-12-01 -> 2024-12-31 (6.241 pasos diarios) sobre una malla de 920x1188.
@@ -165,22 +167,23 @@ La \textbf{topografía} desempeña un papel crucial en la dinámica de los incen
 
 El aire calentado por la llama tiende naturalmente a ascender por convección, lo que provoca que el fuego se propague más rápidamente cuesta arriba al precalentar el combustible situado en las zonas elevadas. Además, en pendientes pronunciadas, las llamas permanecen más próximas a la superficie, incrementando el flujo radiativo de calor hacia el combustible y acelerando la ignición, mientras que cuesta abajo la distancia entre llama y suelo reduce significativamente la transmisión térmica.
 
-Esta relación entre pendiente, orientación y propagación del fuego ha sido ampliamente documentada. \cite{khennou2023} demostraron que la inclinación del terreno y la orientación son variables de alta significancia estadística en la predicción de la velocidad de propagación del fuego en regiones montañosas.
-% REVISAR (29/09/2026): retirada la frase de schag2021 (DOI 404, sin coincidencia por titulo).
-% La afirmacion de khennou2023 que la precede SI tiene fuente verificada. Estos resultados coinciden con los modelos empíricos descritos en la Sección~\ref{sct:modelos_fisicos}.
+Esta relación entre pendiente, orientación y propagación del fuego ha sido ampliamente documentada. Khennou y Akhloufi~\cite{khennou2023} demostraron que la inclinación del terreno y la orientación son variables de alta significancia estadística en la predicción de la velocidad de propagación del fuego en regiones montañosas.
+% Retirada la frase de schag2021 (DOI 404, sin coincidencia por titulo, 29/09/2026).
+% La afirmacion de khennou2023 que la precede si tiene fuente verificada.
+Estos resultados coinciden con los modelos físicos descritos en la Sección~\ref{sct:modelos_fisicos}, en los que la pendiente entra en la tasa de propagación a través de un término propio.
 
 La Figura~\ref{fig:elevacion_asturias} muestra un ejemplo de la variable de elevación ya remuestreada a la rejilla de trabajo.
 
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.85\textwidth]{figuras/elevacion_media_asturias.png}
-    \caption{Elevación media en Asturias. Elaboración propia a partir del datacubo IberFire~\cite{iberfire2025}.}
+    \caption[Elevación media en Asturias.]{Elevación media en Asturias. Elaboración propia a partir del datacubo IberFire~\cite{erzibengoa2025}.}
     \label{fig:elevacion_asturias}
 \end{figure}
 
 El \textbf{Corine Land Cover} (CLC) es un proyecto del programa europeo \textbf{Copernicus}, desarrollado por la EEA, que proporciona una cartografía homogénea del uso y la cobertura del suelo en toda Europa. El CLC clasifica el territorio en \textbf{44 categorías jerárquicas} distribuidas en cinco grandes grupos: superficies artificiales, áreas agrícolas, zonas forestales y seminaturales, humedales y masas de agua. Los datos se derivan de imágenes satelitales (principalmente Sentinel y Landsat), con una resolución espacial de \textbf{100 metros} y actualizaciones periódicas: tras los inventarios de 1990 y 2000, las versiones se publican cada seis años (2006, 2012 y 2018). Gracias a su coherencia espacial y temporal, el CLC constituye una de las fuentes de referencia en Europa para el análisis territorial y la modelización de riesgos.
 
-Del CLC se derivan proporciones de ocupación por celda en lugar de emplear las 44 clases originales. Esta decisión responde a la necesidad de reducir la dimensionalidad y evitar multicolinealidad entre clases muy correlacionadas (p.\,ej., distintos tipos de bosque o cultivo). Además, la literatura reciente \cite{cilli2022, richards2022, lizlopez2023} confirma que la continuidad del combustible vegetal y la intensidad de la ocupación humana son los dos factores con mayor influencia en la ignición y propagación de incendios en el contexto mediterráneo.
+Del CLC se derivan proporciones de ocupación por celda en lugar de emplear las 44 clases originales. Esta decisión responde a la necesidad de reducir la dimensionalidad y evitar multicolinealidad entre clases muy correlacionadas (p.\,ej., distintos tipos de bosque o cultivo). Además, la literatura reciente~\cite{cilli2022, richards2022, lizlopez2023} confirma que la continuidad del combustible vegetal y la intensidad de la ocupación humana son los dos factores con mayor influencia en la ignición y propagación de incendios en el contexto mediterráneo.
 
 % NOTA: aqui tenias un "figure" con dos "minipage", cada uno con su \caption.
 % Eso mete dos captions en un solo entorno figure y la numeracion puede salir
@@ -191,7 +194,7 @@ La Figura~\ref{fig:artificial_madrid} muestra la proporción de terreno artifici
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.6\textwidth]{figuras/artificial_madrid.png}
-    \caption{Proporción de terreno artificial en Madrid. Elaboración propia a partir de Corine Land Cover~\cite{corine2018}.}
+    \caption[Proporción de terreno artificial en Madrid.]{Proporción de terreno artificial en Madrid. Elaboración propia a partir de Corine Land Cover~\cite{corine2018}.}
     \label{fig:artificial_madrid}
 \end{figure}
 
@@ -200,7 +203,7 @@ La Figura~\ref{fig:agricultural_espana} muestra la proporción de terreno agríc
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.6\textwidth]{figuras/agricultural.png}
-    \caption{Proporción de terreno agrícola en España. Elaboración propia a partir de Corine Land Cover~\cite{corine2018}.}
+    \caption[Proporción de terreno agrícola en España.]{Proporción de terreno agrícola en España. Elaboración propia a partir de Corine Land Cover~\cite{corine2018}.}
     \label{fig:agricultural_espana}
 \end{figure}
 
@@ -270,27 +273,92 @@ Tres diferencias respecto al conjunto de ignición son deliberadas y conviene ju
 
 Finalmente, \texttt{is\_waterbody} sí forma parte de este conjunto: las masas de agua actúan como cortafuegos naturales y reducen la continuidad del combustible, un efecto que importa para la expansión pero no para la ignición.
 
+% Subseccion nueva (21/10/2026). Sustituye a la matriz de correlacion del
+% borrador, que estaba hecha sobre la lista de variables de octubre de 2025
+% (is_near_fire, SWI_010, popdens_2018, coordenadas) y solo con las variables
+% que se quedaron, de modo que no podia justificar ningun descarte.
+% Todas las cifras salen de outputs/correlacion_candidatas.json, que escribe
+% scripts/correlacion_candidatas.py; la de la etiqueta, de
+% outputs/correlacion_ignicion.json (scripts/correlacion_ignicion.py).
+\subsection{Redundancia entre las variables candidatas}
+\label{subsec:redundancia}
+
+Las dos listas anteriores son el resultado de una selección, y una selección solo se justifica si se muestran también las variables que quedaron fuera. El datacubo contiene 261 variables, pero la mayoría no son candidatas a entrada de un modelo. Se excluyen de partida las 132 clases de Corine Land Cover tomadas una a una (44 clases en tres ediciones), sustituidas por proporciones agregadas según se ha expuesto en la Sección~\ref{subsec:terreno}; las ediciones de 2006 y 2012 de esas proporciones y la densidad de población de 2009 a 2019, que repiten la misma variable en otro año; los identificadores y máscaras ---coordenadas, pertenencia a España o al mar y comunidad autónoma---, que localizan la celda en lugar de describirla y permitirían al modelo memorizar \emph{dónde} arde en lugar de aprender \emph{por qué}; y la etiqueta \texttt{is\_fire} junto con \texttt{is\_near\_fire}, que se deriva de ella (Sección~\ref{sec:fugas}). De las ediciones repetidas se conserva un único representante, la proporción de bosque de 2006 y la densidad de población de 2008, precisamente para medir cuánto se parecen entre años. Con las tres variables de calendario que no están en el cubo, el conjunto de candidatas queda en \textbf{77 columnas}.
+
+Para decidir cuáles aportan información distinta se ha calculado la correlación de Pearson entre todas ellas sobre \textbf{152\,000 celdas--día de tierra} tomadas al azar en los años de entrenamiento (2012--2020) y repartidas por las 76 teselas del cubo que contienen tierra (Figura~\ref{fig:corr_candidatas}). Las variables llevan ya las transformaciones con las que entran en el modelo ---logaritmo en distancias y población, seno y coseno en los ángulos---, y los valores de relleno de LST, que quedan fuera de su rango físico, se excluyen del cálculo. Se representa el valor absoluto $|r|$ porque la pregunta es si dos variables dicen lo mismo, y una correlación de $-0{,}95$ es tan redundante como una de $+0{,}95$.
+
+% Generada por scripts/figuras/d4_correlacion_candidatas.py.
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/d4_correlacion_candidatas.pdf}
+    \caption[Redundancia entre las 77 variables candidatas del datacubo.]{Valor absoluto de la correlación de Pearson entre las 77 variables candidatas, sobre 152\,000 celdas--día de tierra de 2012--2020. Los nombres en gris son candidatas descartadas; las marcas I y P señalan las variables que entran en el modelo de ignición y en el de propagación. Elaboración propia a partir del datacubo IberFire~\cite{erzibengoa2025}.}
+    \label{fig:corr_candidatas}
+\end{figure}
+
+La matriz muestra bloques casi saturados dentro de varias familias, y son ellos los que motivan la mayor parte de los descartes. \textbf{Catorce de las candidatas descartadas guardan una correlación de al menos $0{,}85$ con alguna de las conservadas} (Tabla~\ref{tab:descartes}): la presión mínima y máxima son indistinguibles de la media, la rugosidad lo es de la pendiente, las dos capas intermedias del índice de humedad del suelo quedan entre las dos extremas que se conservan, y FAPAR repite el NDVI con $r=0{,}947$. Incluirlas añadiría dimensiones al modelo sin añadir información.
+
+% Cifras: outputs/correlacion_candidatas.json -> "descartadas", filas con |pearson| >= 0,85.
+\begin{table}[tb]
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|p{5.4cm}|p{5.0cm}|r|}
+\hline
+\textbf{Candidata descartada} & \textbf{Conservada más parecida} & \textbf{$r$} \\ \hline
+Presión mínima & Presión media & $1{,}000$ \\ \hline
+Presión máxima & Presión media & $0{,}999$ \\ \hline
+Rugosidad media & Pendiente media & $0{,}997$ \\ \hline
+SWI 010 & SWI 020 & $0{,}977$ \\ \hline
+Bosque (CLC 2006) & Bosque (CLC 2018) & $0{,}976$ \\ \hline
+Temperatura mínima & Temperatura media & $0{,}964$ \\ \hline
+Forestal y seminatural (CLC) & Agrícola (CLC) & $-0{,}948$ \\ \hline
+FAPAR & NDVI & $0{,}947$ \\ \hline
+Humedad relativa media & Humedad relativa mínima & $0{,}939$ \\ \hline
+Densidad de población 2008 & Densidad de población 2020 & $0{,}935$ \\ \hline
+Desviación típica de la elevación & Pendiente media & $0{,}934$ \\ \hline
+SWI 005 & SWI 001 & $0{,}934$ \\ \hline
+Desviación típica de la rugosidad & Pendiente media & $0{,}867$ \\ \hline
+Desviación típica de la pendiente & Pendiente media & $0{,}859$ \\ \hline
+\end{tabular}
+\caption{Candidatas descartadas por redundancia: las catorce cuya correlación con alguna variable conservada alcanza $|r|\geq0{,}85$.}
+\label{tab:descartes}
+\end{table}
+
+Hay dos matices que la matriz no resuelve por sí sola, y conviene no atribuirle más de lo que muestra.
+
+\textbf{El primero es que la correlación se mide por pares.} No detecta una variable que sea combinación exacta de otras dos. \texttt{RH\_range} es exactamente \texttt{RH\_max} $-$ \texttt{RH\_min}, y aun así su correlación con cualquiera de ellas por separado no pasa de $-0{,}741$; lo mismo ocurre con \texttt{surface\_pressure\_range}, cuya correlación más alta con una conservada es $0{,}349$. Ambas se descartan por esa dependencia algebraica, comprobada sobre la misma muestra, y no por la matriz. La proporción forestal y seminatural es, del mismo modo, la suma exacta de bosque, matorral y espacios abiertos.
+
+\textbf{El segundo es que la matriz solo explica una parte de los descartes.} De las 36 candidatas que no entran en ningún modelo, catorce quedan fuera por redundancia y dos por dependencia algebraica. Las veinte restantes no alcanzan $|r|=0{,}85$ con ninguna conservada, y diecinueve de ellas ni siquiera $0{,}7$, de modo que la redundancia no explica su exclusión. Son las clases finas de cobertura ---tierra arable, cultivos permanentes, agricultura heterogénea, vegetación artificial, espacios abiertos, humedales y aguas---, cuya correlación con cualquier variable conservada no pasa de $0{,}63$ y que se excluyen por la reducción de dimensionalidad descrita en la Sección~\ref{subsec:terreno}, no por colinealidad; los cinco sectores de orientación ajenos al arco sureste--suroeste y el indicador de terreno sin orientación, cuya selección se ha justificado más arriba y cuya incorporación se ensaya en la Sección~\ref{subsec:res_ablacion}; y las desviaciones típicas de las tres distancias, que describen la variabilidad interna de la celda y no su posición respecto a la infraestructura. Estas últimas correlacionan poco con su media ($|r|\leq0{,}54$), de modo que su exclusión es una decisión de diseño y no una consecuencia de la redundancia.
+
+La matriz deja ver, por último, \textbf{redundancia que se ha conservado}, y que debe declararse para leer correctamente los resultados. La temperatura media y la máxima correlacionan con $r=0{,}978$; la velocidad media del viento y la de racha, con $0{,}933$; la temperatura superficial (LST) y la del aire, con $0{,}92$; y la presión media es, en esencia, la elevación ($-0{,}920$). El FWI correlaciona entre $0{,}72$ y $0{,}78$ en valor absoluto con la temperatura y la humedad del aire, lo que no es una coincidencia sino su definición, porque se calcula a partir de ellas~\cite{vanwagner1987}, y en el mismo orden con la LST, que sigue a la temperatura del aire. En cambio, \texttt{SWI\_001} y \texttt{SWI\_020} ($0{,}809$) y NDVI y LAI ($0{,}801$) son las parejas \emph{menos} redundantes de sus familias, que es precisamente el criterio con el que se eligieron: dos escalas de humedad del suelo que todavía se distinguen, y un índice de vegetación que añade algo al NDVI, cosa que FAPAR no hace.
+
+Un caso merece mención aparte porque contradice lo que sugieren los nombres. \textbf{En el datacubo, \texttt{is\_holiday} marca como festivo todo fin de semana}: la probabilidad de que un día de fin de semana figure como festivo es $1{,}000$, y las dos variables solo difieren en el $3{,}0\,\%$ de los días, los festivos que caen entre semana ($r=0{,}931$). \texttt{is\_weekend} no aporta por tanto un segundo indicador de actividad recreativa, sino únicamente la distinción entre un festivo entre semana y un fin de semana.
+
+La colinealidad entre entradas no reduce la capacidad predictiva de los modelos basados en árboles ni de una red convolucional, pero sí reparte la atribución entre las variables correlacionadas: la importancia de la temperatura media y la máxima, o de las dos velocidades del viento, debe leerse de forma conjunta y no por separado.
+
+Medida sobre 20\,000 parches del conjunto de entrenamiento de ignición, la correlación de cada canal con la etiqueta no supera $0{,}16$ en valor absoluto (la mayor es la de la pendiente, $0{,}155$). Es coherente con el muestreo de negativos de temporada que se describe en la Sección~\ref{sec:ignicion}: dentro de condiciones ya propicias para el fuego, ninguna variable aislada separa las clases.
+
 \subsection{Variables meteorológicas y biofísicas: fundamento}
 
-Las condiciones meteorológicas y biofísicas son los principales factores que determinan tanto la aparición como la propagación de los incendios. La temperatura, la humedad relativa, la velocidad del viento y la precipitación influyen directamente en la inflamabilidad del combustible vegetal, mientras que los índices de vegetación y humedad del suelo reflejan la cantidad y estado del material combustible disponible \cite{bowman2020, kondylatos2022, richards2022}.
+Las condiciones meteorológicas y biofísicas son los principales factores que determinan tanto la aparición como la propagación de los incendios. La temperatura, la humedad relativa, la velocidad del viento y la precipitación influyen directamente en la inflamabilidad del combustible vegetal, mientras que los índices de vegetación y humedad del suelo reflejan la cantidad y estado del material combustible disponible~\cite{bowman2020, kondylatos2022, richards2022}.
 
 \paragraph{Temperatura.}
-Influye directamente en la evaporación de la humedad del suelo y en el secado del combustible vegetal. Un incremento sostenido se asocia con mayor probabilidad de ignición y severidad \cite{bowman2020}. Se emplean la media, el máximo y el rango diario, este último como indicador de amplitud térmica.
+Influye directamente en la evaporación de la humedad del suelo y en el secado del combustible vegetal. Un incremento sostenido se asocia con mayor probabilidad de ignición y severidad~\cite{bowman2020}. Se emplean la media, el máximo y el rango diario, este último como indicador de amplitud térmica.
 
 \paragraph{Humedad relativa.}
-Variable crítica para estimar la sequedad del combustible. Se calcula a partir de la temperatura del aire y la temperatura del punto de rocío mediante la fórmula de Magnus. Valores bajos reducen drásticamente la capacidad de la vegetación para resistir la ignición \cite{kondylatos2022}.
+Variable crítica para estimar la sequedad del combustible. Se calcula a partir de la temperatura del aire y la temperatura del punto de rocío mediante la fórmula de Magnus. Valores bajos reducen drásticamente la capacidad de la vegetación para resistir la ignición~\cite{kondylatos2022}.
 
 \paragraph{Viento.}
-Factor determinante en la propagación y dirección del fuego. % REVISAR (29/09/2026): retirada la afirmacion «velocidades superiores a 6-8 m/s duplican la tasa
-% de avance», que se apoyaba en kim2024 y sun2023: el DOI de sun2023 era un relleno literal
-% y el contenido de kim2024 no se ha podido confirmar. Es una cifra cuantitativa concreta y
-% necesita una fuente de comportamiento del fuego, no de aprendizaje automatico. Las ráfagas alineadas con pendientes ascendentes o con vegetación continua favorecen un \textbf{aumento no lineal} de la tasa de propagación, mientras que los vientos cruzados generan comportamientos erráticos y fuegos secundarios.
+% Retirada (29/09/2026) la afirmacion «velocidades superiores a 6-8 m/s duplican la tasa
+% de avance»: se apoyaba en kim2024 y sun2023, el DOI de sun2023 era un relleno literal y
+% el contenido de kim2024 no se pudo confirmar. La frase sobre vientos cruzados y fuegos
+% secundarios, sin fuente, tambien se retira. La no linealidad se apoya ahora en Rothermel.
+Factor determinante en la propagación y dirección del fuego. En el modelo de Rothermel~\cite{rothermel1972}, el viento entra en la tasa de propagación a través del factor $\phi_W$, que crece como una potencia de su velocidad, de modo que su efecto es \textbf{no lineal} y se suma al de la pendiente cuando ambos empujan en la misma dirección (Sección~\ref{sct:modelos_fisicos}).
 
 \paragraph{Precipitación.}
-Representa el contenido hídrico reciente del entorno. Períodos prolongados sin lluvia aumentan la inflamabilidad y explican gran parte de la variabilidad interanual del riesgo \cite{abatzoglou2023}.
+Representa el contenido hídrico reciente del entorno. Períodos prolongados sin lluvia aumentan la inflamabilidad y explican gran parte de la variabilidad interanual del riesgo~\cite{abatzoglou2023}.
 
 \paragraph{Índices de vegetación.}
-El \textbf{NDVI} mide la fracción de vegetación verde activa, variando entre $-1$ y $1$: valores altos indican mayor biomasa y potencial de combustión, mientras que valores bajos señalan estrés hídrico o suelos desnudos \cite{lizlopez2023}. El \textbf{LAI} complementa esta información con la densidad de área foliar.
+El \textbf{NDVI} mide la fracción de vegetación verde activa, variando entre $-1$ y $1$: valores altos indican mayor biomasa y potencial de combustión, mientras que valores bajos señalan estrés hídrico o suelos desnudos~\cite{lizlopez2023}. El \textbf{LAI} complementa esta información con la densidad de área foliar.
 
 % CORREGIDO: tu borrador hablaba de SWI_010 y dedicaba un parrafo a explicar que
 % el sufijo 010 corresponde a un T-value de 10 dias. Esa variable NO se usa: el
@@ -298,23 +366,23 @@ El \textbf{NDVI} mide la fracción de vegetación verde activa, variando entre $
 % He reescrito el parrafo en consecuencia, porque la explicacion anterior
 % describia una variable inexistente.
 \paragraph{Humedad del suelo.}
-Estima el contenido de humedad del perfil del suelo a partir de la humedad superficial observada. El sufijo numérico indica el parámetro temporal del filtro exponencial (\textit{T-value}) empleado en su cálculo, que pondera las observaciones recientes otorgando mayor peso a las más próximas en el tiempo. Se emplean \textbf{dos escalas}: \texttt{SWI\_001}, muy sensible a la lluvia de los últimos días, y \texttt{SWI\_020}, que refleja el déficit hídrico acumulado a lo largo de semanas. Combinar ambas permite distinguir una sequía estructural de una tormenta aislada sobre terreno seco, situaciones con implicaciones muy distintas para la disponibilidad de combustible fino \cite{kondylatos2022}.
+Estima el contenido de humedad del perfil del suelo a partir de la humedad superficial observada. El sufijo numérico indica el parámetro temporal del filtro exponencial (\textit{T-value}) empleado en su cálculo, que pondera las observaciones recientes otorgando mayor peso a las más próximas en el tiempo. Se emplean \textbf{dos escalas}: \texttt{SWI\_001}, muy sensible a la lluvia de los últimos días, y \texttt{SWI\_020}, que refleja el déficit hídrico acumulado a lo largo de semanas. Combinar ambas permite distinguir una sequía estructural de una tormenta aislada sobre terreno seco, situaciones con implicaciones muy distintas para la disponibilidad de combustible fino~\cite{kondylatos2022}.
 
 \paragraph{Temperatura superficial terrestre (LST).}
 Representa la ``piel térmica'' del terreno. Temperaturas superficiales altas reflejan estrés térmico y menor contenido hídrico en la vegetación, condiciones favorables para la ignición.
 
 \paragraph{Fire Weather Index.}
-Índice meteorológico compuesto del Servicio Forestal Canadiense \cite{vanwagner1987}, implementado operativamente por EFFIS, que resume temperatura, viento, humedad y precipitación en una sola medida de peligro \cite{jain2022, kondylatos2022}. En este trabajo cumple una doble función: es una variable de entrada y, simultáneamente, la base de una de las líneas base contra las que se contrasta el modelo.
+Índice meteorológico compuesto del Servicio Forestal Canadiense~\cite{vanwagner1987}, implementado operativamente por EFFIS, que resume temperatura, viento, humedad y precipitación en una sola medida de peligro~\cite{jain2022, kondylatos2022}. En este trabajo cumple una doble función: es una variable de entrada y, simultáneamente, la base de una de las líneas base contra las que se contrasta el modelo.
 
 \paragraph{Variables antrópicas y contextuales.}
-Dado que la actividad humana es responsable de la mayoría de las igniciones en el contexto mediterráneo, se incorporan la \textbf{distancia a carreteras, ferrocarriles y cauces} derivadas de OpenStreetMap, la \textbf{densidad de población} de WorldPop, y la pertenencia a la \textbf{Red Natura 2000} como indicador de protección y régimen de gestión. A ellas se añaden \texttt{is\_holiday} e \texttt{is\_weekend}, indicadores de actividad recreativa intensificada, cuya inclusión responde a la correlación documentada entre picos de movilidad y aumento de igniciones accidentales \cite{sanmiguel2020, lizlopez2023}, y la codificación circular del día del año, que captura la estacionalidad sin imponer un corte artificial entre diciembre y enero.
+Dado que la actividad humana es responsable de la mayoría de las igniciones en el contexto mediterráneo, se incorporan la \textbf{distancia a carreteras, ferrocarriles y cauces} derivadas de OpenStreetMap, la \textbf{densidad de población} de WorldPop, y la pertenencia a la \textbf{Red Natura 2000} como indicador de protección y régimen de gestión. A ellas se añaden \texttt{is\_holiday} e \texttt{is\_weekend}, indicadores de actividad recreativa intensificada, cuya inclusión responde a la correlación documentada entre picos de movilidad y aumento de igniciones accidentales~\cite{sanmiguel2020, lizlopez2023}, y la codificación circular del día del año, que captura la estacionalidad sin imponer un corte artificial entre diciembre y enero.
 
 La Figura~\ref{fig:viento} muestra el campo de viento medio, cuya descomposición en seno y coseno se justifica más abajo.
 
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.85\textwidth]{figuras/wind.png}
-    \caption{Velocidad y dirección media del viento. Elaboración propia a partir de ERA5-Land~\cite{era5land}.}
+    \caption[Velocidad y dirección media del viento.]{Velocidad y dirección media del viento. Elaboración propia a partir de ERA5-Land~\cite{era5land}.}
     \label{fig:viento}
 \end{figure}
 
@@ -323,7 +391,7 @@ La Figura~\ref{fig:swi} muestra el índice de humedad del suelo, del que se empl
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.85\textwidth]{figuras/swi.png}
-    \caption{Índice de humedad del suelo (SWI). Elaboración propia a partir del datacubo IberFire~\cite{iberfire2025}.}
+    \caption[Índice de humedad del suelo (SWI).]{Índice de humedad del suelo (SWI). Elaboración propia a partir del datacubo IberFire~\cite{erzibengoa2025}.}
     \label{fig:swi}
 \end{figure}
 
@@ -332,11 +400,21 @@ La Figura~\ref{fig:swi} muestra el índice de humedad del suelo, del que se empl
 \section{Detección y corrección de fugas de datos}
 \label{sec:fugas}
 
-Durante el desarrollo se detectaron y corrigieron \textbf{dos fugas de información} entre
-la entrada y la etiqueta, una en cada tarea. Se documentan juntas y antes de describir
-las tareas porque tienen la misma forma ---la respuesta estaba contenida en la
-pregunta--- y porque explican por qué este trabajo insiste tanto en las líneas base: una
-métrica alta no significa nada si no se ha comprobado antes de dónde viene.
+Durante el desarrollo se detectaron y corrigieron \textbf{tres fugas de información} entre
+la entrada y la etiqueta, una en la tarea de ignición y dos en la de propagación. Se
+documentan juntas y antes de describir las tareas porque tienen la misma forma ---la
+respuesta estaba contenida en la pregunta--- y porque explican por qué este trabajo
+insiste tanto en las líneas base: una métrica alta no significa nada si no se ha
+comprobado antes de dónde viene.
+
+Además de estas tres fugas, se detectaron cinco defectos en la construcción de los datos
+que no ponían la etiqueta en la entrada, pero inflaban igualmente las métricas: los
+negativos de ignición repetidos en unos pocos miles de píxeles, el inventario de Corine
+Land Cover posterior a los incendios, los compuestos de vegetación con mirada al futuro,
+las igniciones junto a un fuego activo y el estado del fuego tomado del polígono final de
+EFFIS. Las secciones siguientes describen el protocolo ya corregido, y la
+Sección~\ref{subsec:res_validez} presenta cada defecto con la evidencia que lo delató y
+su efecto medido.
 
 \subsection{Fuga 1: \texttt{is\_near\_fire} en ignición}
 
@@ -436,37 +514,44 @@ las referencias \emph{antes} de entrenar el modelo.
 
 \subsection{Formulación y etiquetado}
 
-El problema se formula como una tarea de \textbf{clasificación binaria supervisada} sobre la celda--día:
+% Etiqueta v3. Fuente: src/firms.py y scripts/build_firms_label.py (cifras de
+% los filtros medidas alli); definicion de arranque en
+% src/data/data_ignition_improved.py (_generate_spatial_samples).
+El problema se formula como una tarea de \textbf{clasificación binaria supervisada} sobre la celda--día: a partir de las condiciones de los días $t-2$, $t-1$ y $t$ en el entorno de una celda, predecir si en ella \textbf{empieza} un incendio el día $t+1$.
+
+La etiqueta no se toma de la variable \texttt{is\_fire} del datacubo, porque esa variable cambia de fuente en 2015: la fracción de celdas con fuego que ya ardían el día anterior pasa de ser prácticamente nula entre 2009 y 2014 a situarse entre el 31 y el 71\,\% entre 2015 y 2024. Una etiqueta así no significa lo mismo en los primeros años del entrenamiento que en validación y prueba. Se reconstruye, en su lugar, a partir de las \textbf{anomalías térmicas de FIRMS}, uniendo las detecciones de los sensores MODIS y VIIRS (S-NPP) agregadas a la malla de 1~km del datacubo, con cuatro filtros:
 
 \begin{itemize}
-    \item \textbf{\texttt{is\_fire = 1}} si la celda se solapa espacial y temporalmente con un incendio cuya superficie quemada fue igual o superior a \textbf{30 hectáreas}.
-    \item \textbf{\texttt{is\_fire = 0}} en caso contrario.
+    \item Solo las detecciones clasificadas como \textbf{fuego de vegetación}. Las demás son fuentes fijas terrestres ---industria, antorchas de gas--- o mar, y suponen el 13,5\,\% de las de MODIS y el 30\,\% de las de VIIRS.
+    \item Un umbral de \textbf{confianza traducido por sensor}, porque MODIS la expresa en una escala numérica y VIIRS en tres categorías.
+    \item Se retiran las \textbf{instalaciones}: celdas con detecciones en ocho o más años distintos. Son 234 celdas, el 0,13\,\% del territorio, que acumulan el 4,8\,\% de las detecciones.
+    \item Se exige una \textbf{agrupación mínima de dos celdas--día}, contiguas o repetidas en pasadas sucesivas: una quema agrícola produce una detección aislada, y un incendio, varias. El umbral se calibró contra el registro de EFFIS de incendios de 30~ha o más ---el criterio habitual de \textit{incendio significativo} en la literatura~\cite{kondylatos2022, lizlopez2023, mesogeos2023}--- sobre 2012--2015, y se verificó sobre 2016--2019: conserva el 89,3 y el 84,4\,\% de los incendios catalogados y elimina el 74\,\% del resto de detecciones.
 \end{itemize}
 
-El modelo aprende la probabilidad de incendio en función de las condiciones ambientales y humanas de los días anteriores.
+El periodo se limita a 2012--2024, el intervalo en el que existen ambos sensores: VIIRS empieza el 20 de enero de 2012, y unir las dos fuentes sobre un periodo más largo introduciría un salto artificial en la serie, que es precisamente el defecto que se trata de evitar.
 
-La elección del umbral de \textbf{30~ha} no es arbitraria, sino que sigue la práctica común del estado del arte \cite{kondylatos2022, lizlopez2023, mesogeos2023}. Diversos autores consideran que a partir de dicha superficie el fuego pasa a clasificarse como \textit{incendio significativo} o \textit{Large Fire}, con efectos ecológicos, económicos y operativos claramente diferenciados de los incendios menores. Este umbral permite que el modelo aprenda las condiciones que preceden a los eventos de mayor relevancia, evitando el ruido asociado a igniciones pequeñas o efímeras.
+Sobre esa variable de presencia de fuego, una celda es \textbf{positiva} en $t+1$ si cumple tres condiciones: FIRMS detecta fuego en ella ese día, no lo detectaba en $t$, y en $t$ no había ningún fuego activo a dos celdas o menos. La segunda condición separa el arranque de la continuación de un fuego. La tercera excluye el incendio vecino que avanza, que es propagación y no ignición, y en la primera versión del conjunto suponía el \cifFugaJuntoFuego{} de los positivos (Tabla~\ref{tab:fugas}).
 
 \subsection{Generación de instancias y muestreo}
 
-% CORREGIDO: tu borrador decia "1.5:1 entre no-fuego y fuego" en entrenamiento y,
-% mas importante, afirmaba que "en test se mantiene la distribucion original,
-% reproduciendo las condiciones reales de operacion". Eso NO es lo que se hizo:
-% docs/resultados_v2.md dice que los parches se generaron con muestreo 2:1 y que
-% el conjunto de test tiene UN TERCIO de positivos (prevalencia 0,3333), muy
-% lejos de la prevalencia real. Mantener esa frase seria afirmar una buena
-% practica que el trabajo no aplica, y el capitulo de Resultados la desmiente.
-La prevalencia real del fenómeno es extraordinariamente baja: \textbf{55\,913 igniciones sobre 2\,003\,093\,540 celdas--día}, es decir, una prevalencia de $2{,}79\cdot10^{-5}$. Entrenar directamente sobre esa distribución produce un clasificador trivial.
+% Muestreo v3: src/data/data_ignition_improved.py (_generate_spatial_samples) y
+% scripts/precompute_data.py. Proporcion real: outputs/prevalencia_real_ignicion.json
+% (scripts/exploracion/prevalencia_real_ignicion.py), via generado/cifras.tex.
+La ignición es un suceso muy poco frecuente. Dentro del dominio del que se extraen las muestras ---las celdas de España que pasan el filtro físico descrito más abajo y no tienen ningún fuego activo a dos celdas o menos---, el periodo de prueba registra \textbf{una ignición por cada \cifRealTestUnoDe{} celdas--día}, y el de validación, una por cada \cifRealValUnoDe. Entrenar directamente sobre esa distribución produce un clasificador trivial, de modo que los conjuntos se construyen por muestreo, mes a mes:
 
-Para hacer el problema tratable, los parches de entrenamiento, validación y prueba se generaron mediante un \textbf{muestreo 2:1} de negativos por cada positivo, de modo que los tres conjuntos presentan una prevalencia próxima a $1/3$. Adicionalmente, la función de pérdida aplica un \texttt{pos\_weight} calculado sobre la proporción medida en los datos.
+\begin{itemize}
+    \item \textbf{Positivos:} todos los que cumplen la definición anterior y pasan el filtro físico, sin submuestreo.
+    \item \textbf{Negativos:} dos por cada positivo del mismo mes, sorteados de manera uniforme entre las celdas--día de ese mes que pertenecen al dominio y no arden en $t+1$. El generador aleatorio recibe una semilla distinta para cada mes, derivada de la fecha. La primera versión reiniciaba la misma semilla cada mes y concentraba todos los negativos en \cifNegPixelesAntes{} píxeles (Tabla~\ref{tab:fugas}).
+    \item \textbf{Filtro físico}, aplicado por igual a positivos y negativos en $t+1$: \texttt{FWI} $\geq 1{,}0$, \texttt{SWI\_001} $\leq 80$ y \texttt{RH\_min} $\leq 90$. Aplicarlo solo a los positivos dejaría la clase positiva dentro de la región del filtro y la negativa fuera de ella, y las haría trivialmente separables con las mismas variables de entrada.
+\end{itemize}
 
-Los negativos no se muestrean al azar sobre el dominio. Se exigen tres condiciones físicas —\texttt{FWI} $\geq 1{,}0$, \texttt{SWI\_001} $\leq 80$ y \texttt{RH\_min} $\leq 90$—, se toman en el mismo mes que los positivos y se rechazan si hay fuego en el píxel central. Son, por tanto, \textbf{negativos difíciles y de temporada}: el modelo no se entrena a distinguir agosto de enero, sino a distinguir, dentro de condiciones ya propicias, dónde se produce la ignición y dónde no.
+Resultan \cifIgnNTrain{} parches de entrenamiento, \cifIgnNVal{} de validación y \cifIgnNTest{} de prueba, con una prevalencia de $1/3$ en los tres conjuntos y también dentro de cada mes. Durante el entrenamiento, la función de pérdida aplica además un \texttt{pos\_weight} calculado sobre la proporción medida en los datos.
 
-Esta elección tiene una implicación que conviene enunciar con precisión, y que el propio código documenta: la tasa de falsos positivos medida sobre este conjunto es $P(\hat{y}=1 \mid y=0,\ \text{pasa el filtro físico, junto a un fuego})$, no la del dominio completo. Es por tanto una \textbf{cota superior} del falso positivo de despliegue, y las precisiones derivadas son una \textbf{cota inferior}. Afecta también a la lectura de la línea base sobre FWI: al exigirse \texttt{FWI} $\geq 1{,}0$ tanto a positivos como a negativos, el margen que le queda a ese umbral dentro del conjunto filtrado es estrecho por construcción.
+Esta construcción tiene dos consecuencias que deben declararse. La primera es que la fecha deja de distinguir las clases: un modelo que solo ve las variables de calendario puntúa al nivel del azar (Sección~\ref{subsec:res_validacion_progresiva}). Lo que se mide no es si el modelo sabe que agosto es más peligroso que enero, sino si distingue, \textbf{dentro de un mismo mes y de condiciones ya propicias}, qué celda arde y cuál no. La segunda es que \textbf{el conjunto de prueba no reproduce la proporción de despliegue}: la precisión y el AUPRC medidos sobre él no se trasladan al dominio real, porque dependen de la proporción de clases (Sección~\ref{sct:metricas_teoria}). La Sección~\ref{subsec:res_prevalencia} los recalcula a la proporción real, repesando los negativos mes a mes. Por el mismo motivo, el margen que le queda a la línea base del FWI es estrecho por construcción: el filtro físico ya exige \texttt{FWI} $\geq 1{,}0$ a todas las muestras.
 
-Cada instancia es un parche de $64\times64$ celdas con $3$ pasos temporales y $37$ canales, es decir, un tensor de dimensiones $(3, 37, 64, 64)$.
+Las entradas respetan además el orden temporal de sus fuentes. Las proporciones de Corine Land Cover se leen del \textbf{último inventario cuyas imágenes no ven los incendios del año de la muestra}: el de 2006 hasta 2013, el de 2012 entre 2014 y 2018, y el de 2018 desde 2019. Cada inventario se elabora con imágenes de los años que lo rodean, y de ahí el desfase. Se evita así usar el de 2018 para todos los años, que ya registra como quemadas las zonas que ardieron entre 2012 y 2017. El \textbf{NDVI y el LAI se leen con 20 días de retardo}, porque el datacubo asigna sus compuestos decenales a días anteriores a las imágenes que los forman. Las dos correcciones se aplican también a la tarea de propagación, y la Tabla~\ref{tab:fugas} recoge la evidencia que las motivó.
 
-Esta decisión tiene una consecuencia que debe declararse de forma explícita, y que se retoma en el capítulo de Resultados: \textbf{el conjunto de prueba no reproduce la prevalencia de despliegue}. Las métricas que dependen de la proporción de clases —en particular la precisión— no son trasladables directamente al dominio real, donde la prevalencia es cuatro órdenes de magnitud menor. Las métricas basadas en el ordenamiento, como el AUPRC, deben leerse siempre en relación con la prevalencia del conjunto sobre el que se calculan, según se ha expuesto en la Sección~\ref{sct:metricas_teoria}.
+Cada instancia es un parche de $64\times64$ celdas centrado en la celda etiquetada, con $3$ pasos temporales y $37$ canales, es decir, un tensor de dimensiones $(3, 37, 64, 64)$.
 
 \subsection{Interpretación probabilística del clasificador}
 
@@ -490,11 +575,9 @@ Para fines operativos o de validación, las probabilidades se convierten en etiq
 \end{cases}
 \]
 
-El valor del umbral se ajusta según el objetivo: umbrales bajos priorizan la \textbf{detección temprana}, aumentando la sensibilidad a costa de más falsas alarmas; umbrales altos priorizan la \textbf{precisión}, reduciendo los falsos positivos a costa de una menor tasa de detección. El umbral empleado se selecciona sobre el conjunto de validación y se aplica sin modificar al de prueba, de acuerdo con las recomendaciones de \cite{jain2022, becker2026}.
+El valor del umbral se ajusta según el objetivo: umbrales bajos priorizan la \textbf{detección temprana}, aumentando la sensibilidad a costa de más falsas alarmas; umbrales altos priorizan la \textbf{precisión}, reduciendo los falsos positivos a costa de una menor tasa de detección. El umbral empleado se selecciona sobre el conjunto de validación y se aplica sin modificar al de prueba, de acuerdo con las recomendaciones de~\cite{jain2022, becker2026}.
 
-% NOTA: conviene distinguir aqui entre ORDENAR bien y CALIBRAR. Un umbral
-% seleccionado en validacion no convierte la salida en una probabilidad literal.
-% Ver la Seccion de calibracion del Marco Teorico.
+Conviene distinguir, sin embargo, entre \textbf{ordenar} y \textbf{calibrar}. El modelo se entrena con un tercio de positivos, de modo que $\hat{p}$ es la probabilidad bajo esa proporción artificial y no la de ignición en el dominio real, donde es varios órdenes de magnitud menor. Un umbral elegido en validación no corrige esa diferencia. La salida ordena bien las celdas, y eso es lo que miden el AUPRC y la captura, pero su valor no se puede leer como una probabilidad literal. La Sección~\ref{subsec:res_prevalencia} mide su calibración y el efecto de la corrección a priori, que ajusta la salida a la proporción real (Sección~\ref{sct:calibracion_teoria}). Para el uso previsto ---priorizar dónde vigilar--- basta con el orden, y la salida se presenta como un nivel de riesgo relativo.
 
 \subsection{Arquitectura y entrenamiento}
 
@@ -503,25 +586,29 @@ El modelo principal es una \textbf{ConvLSTM multiescala con atención}, implemen
 \begin{itemize}
     \item un bloque \textbf{ConvLSTM multiescala} con dimensiones ocultas $[64, 128]$, que procesa la secuencia temporal de parches conservando su estructura espacial;
     \item módulos de \textbf{atención espacial y temporal}, que ponderan respectivamente las regiones y los instantes más informativos;
-    \item \textit{pooling} multiescala adaptativo y un extractor de características denso;
-    \item tres cabezas de salida: el \textit{logit} de ignición, una estimación de confianza y una distribución de riesgo en tres clases.
+    \item un \textit{pooling} \textbf{centrado en el píxel etiquetado}, que concatena tres resúmenes del mapa de características: el valor del píxel central, su vecindad de $8\times8$ celdas reducida a $2\times2$, y la media del parche completo;
+    \item un extractor de características denso y una única cabeza de salida, el \textit{logit} de ignición.
 \end{itemize}
+
+El \textit{pooling} centrado sustituye a una primera versión que promediaba el parche entero. Con un promedio global, el modelo no puede saber qué píxel se le pregunta, y un negativo con un incendio a treinta kilómetros del centro resulta indistinguible de un positivo. Se conserva el contexto regional porque la meteorología del fuego es regional. La primera versión tenía además otras dos cabezas, una de confianza y otra de riesgo en tres clases, que no recibían ninguna pérdida y se retiraron.
 
 % CORREGIDO: tu borrador decia "optimizador Adam". El codigo usa AdamW, que
 % desacopla el weight decay del gradiente adaptativo, y ahi esta precisamente
 % la regularizacion L2 que mencionabas.
-El entrenamiento emplea el optimizador \textbf{AdamW}, cuya principal diferencia respecto a Adam es que desacopla la penalización de los pesos (\textit{weight decay}) de la estimación adaptativa del gradiente, lo que en la práctica hace que la regularización actúe de forma más predecible. Se combina con planificación de la tasa de aprendizaje mediante \textit{cosine annealing} con reinicios, precisión mixta, recorte de gradiente, \textit{early stopping} y minería de ejemplos difíciles (\textit{Online Hard Example Mining}). La función de pérdida es la entropía cruzada binaria sobre \textit{logits} con \texttt{pos\_weight}.
+El entrenamiento emplea el optimizador \textbf{AdamW}, cuya principal diferencia respecto a Adam es que desacopla la penalización de los pesos (\textit{weight decay}) de la estimación adaptativa del gradiente, lo que en la práctica hace que la regularización actúe de forma más predecible. La tasa de aprendizaje parte de $10^{-3}$ y decrece en coseno a lo largo de las épocas previstas, con una penalización de $0{,}01$ y recorte de la norma del gradiente a $1$. La función de pérdida es la entropía cruzada binaria sobre \textit{logits} con \texttt{pos\_weight}, igual al cociente entre negativos y positivos medido en entrenamiento. Las tres arquitecturas se entrenan con lotes de 16 muestras, hasta 30 épocas, con parada temprana si cinco épocas seguidas no mejoran el mejor AUPRC de validación.
 
-La selección del modelo entregado se realiza por \textbf{AUPRC sobre validación}, y no por $F_1$ con umbral reajustado en cada época. El motivo es que el AUPRC no depende de la elección de umbral, de modo que la comparación entre épocas mide capacidad de ordenamiento y no el acierto al recolocar el punto de corte.
+El entrenamiento aplica además un \textbf{aumento de datos centrado}: volteos y rotaciones de $90^\circ$ del parche, con dos precauciones. La primera, que las direcciones del viento, codificadas en seno y coseno, giran con el parche; girar el terreno sin girar el viento produciría muestras físicamente imposibles. La segunda, que el parche tiene un número par de celdas, de modo que un volteo manda el píxel 32 al 31 y saca la etiqueta del píxel que lee el \textit{pooling}; tras cada transformación, el parche se desplaza una celda para devolverlo a su sitio. El conjunto de ignición no incluye variables de orientación del terreno, por lo que la objeción que lleva a descartar las rotaciones en propagación (Sección~\ref{sec:propagacion}) no se aplica aquí con la misma fuerza.
+
+La selección del modelo entregado se realiza por \textbf{AUPRC sobre validación}, y no por $F_1$ con umbral reajustado en cada época. El motivo es que el AUPRC no depende de la elección de umbral, de modo que la comparación entre épocas mide capacidad de ordenamiento y no el acierto al recolocar el punto de corte. Cada corrida de la ConvLSTM dura del orden de diez horas en el equipo disponible, de modo que el número de semillas es reducido: dos para la ConvLSTM, tres para la LSTM y una para la CNN. Las semillas de una arquitectura se combinan promediando sus probabilidades, y la combinación final entre arquitecturas y líneas base se elige en validación entre candidatos fijados de antemano (Sección~\ref{subsec:res_ignicion}).
 
 \subsubsection*{Dos ablaciones de la arquitectura}
 \label{subsec:ablaciones_arquitectura}
 
-Para aislar qué aporta cada componente de la ConvLSTM se entrenan dos variantes con el mismo protocolo: mismas variables, mismo conjunto de entrenamiento, misma función de pérdida y misma selección en validación. Hay una diferencia que debe declararse: la ConvLSTM se entrenó con lotes de 16 muestras y las dos ablaciones con lotes de 4, de modo que estas dan cuatro veces más pasos de optimización por época.
+Para aislar qué aporta cada componente de la ConvLSTM se entrenan dos variantes con el mismo protocolo: mismas variables, mismo conjunto de entrenamiento, misma función de pérdida, mismo tamaño de lote y misma selección en validación.
 
 \begin{itemize}
     \item La \textbf{CNN} (\texttt{IgnitionCNN}) sustituye las celdas ConvLSTM por bloques convolucionales y procesa solo el parche del último día. Conserva el contexto espacial y elimina la recurrencia. Desde la atención espacial en adelante es idéntica a la ConvLSTM; no tiene atención temporal porque no hay eje temporal.
-    \item La \textbf{LSTM} (\texttt{IgnitionLSTM}) equivale a una ConvLSTM con núcleo $1 \times 1$: recibe la serie del píxel central a lo largo de los tres días y la procesa con dos capas LSTM, seguidas de la atención temporal, el extractor y la cabeza de la ConvLSTM. Conserva la recurrencia y elimina el contexto espacial.
+    \item La \textbf{LSTM} (\texttt{IgnitionLSTM}) equivale a una ConvLSTM con núcleo $1 \times 1$: recibe la serie del píxel central a lo largo de los tres días y la procesa con dos capas LSTM, seguidas de la atención temporal, el extractor y la cabeza de la ConvLSTM. Conserva la recurrencia y elimina el contexto espacial. Como solo ve un píxel, no usa el aumento de datos.
 \end{itemize}
 
 Con las tres arquitecturas, la comparación separa los dos ingredientes de la ConvLSTM: la diferencia con la CNN mide la recurrencia, y la diferencia con la LSTM, el contexto espacial. En propagación se construyen las dos variantes análogas, \texttt{SpreadCNN} y \texttt{SpreadLSTM}; esta última es estrictamente por píxel y añade a cada píxel los rasgos de geometría del frente del último día.
@@ -567,6 +654,14 @@ Los tres modelos de refuerzo de gradiente comparten hiperparámetros idénticos 
 antemano y no ajustados por vista. La comparación entre peldaños mide, por tanto, el
 efecto del contexto y no el de una búsqueda de hiperparámetros desigual.
 
+Esa configuración fija pone, sin embargo, a XGBoost en desventaja frente a las redes,
+que sí eligen su mejor época en validación. Para igualar el trato, la vista de parche se
+ajustó además en validación, con una regla fijada antes de ejecutarla: una rejilla de 24
+combinaciones de profundidad (4, 6, 8), tasa de aprendizaje (0,03 y 0,1), peso mínimo por
+hoja (1 y 10) y fracción de columnas por árbol (0,5 y 0,8), con el número de árboles fijado
+por parada temprana sobre validación. Las dos versiones de XGBoost figuran por separado en
+el Capítulo~\ref{chp:resultados}.
+
 Conviene dejar constancia de una corrección metodológica. En una primera versión, la
 regresión logística se ajustó \textbf{sin normalizar} las variables y sin comprobar la
 convergencia. Con 37 variables en escalas dispares ---elevación en metros, NDVI en
@@ -574,15 +669,8 @@ $[-1,1]$, población por kilómetro cuadrado--- el ajuste no converge, y su AUPR
 consecuencia una cota inferior, lo que convertía la ventaja del modelo profundo en una
 cota superior. El procedimiento se rehízo normalizando las variables y \textbf{abortando
 la ejecución si no se alcanza la convergencia}, en lugar de reportar en silencio una
-cifra sesgada. La versión que aparece en el Capítulo~\ref{chp:resultados} converge en 63
-iteraciones y está normalizada.
-
-Análogamente, conviene anticipar que la corrida de entrenamiento del modelo de ignición
-\textbf{no se completó}: se interrumpió en la sexta de quince épocas previstas por una
-desconexión del almacenamiento externo descrito en la
-Sección~\ref{sct:intro:materiales}, y el modelo entregado corresponde a la época de
-mejor AUPRC de validación entre las completadas. Las implicaciones de este hecho se
-analizan en el Capítulo~\ref{chp:resultados}.
+cifra sesgada. La versión que aparece en el Capítulo~\ref{chp:resultados} está
+normalizada y converge.
 
 Los resultados de esta comparación se presentan en el Capítulo~\ref{chp:resultados}.
 
@@ -645,15 +733,15 @@ El reparto final es el de la Tabla~\ref{tab:generadas_spread}.
     \hline
     & \textbf{Entrenamiento} & \textbf{Validación} & \textbf{Prueba} \\
     \hline
-    Muestras generadas & 1\,216 & 458 & 327 \\
-    Prevalencia de celdas nuevas & 0,57\,\% & 0,97\,\% & 0,49\,\% \\
+    Muestras generadas & \cifPropIncendiosTrain & \cifPropIncendiosVal & \cifPropIncendiosTest \\
+    Prevalencia de celdas nuevas & 0,57\,\% & 0,97\,\% & \cifPropPrevTest \\
     \hline
     \end{tabular}
-    \caption{Muestras de propagación generadas con el estado tomado de FIRMS, según el manifiesto del conjunto (\texttt{manifiesto.json}, \textit{commit} \texttt{fe20d0a}).}
+    \caption{Muestras de propagación generadas con el estado tomado de FIRMS, según el manifiesto del conjunto. Cada muestra es un incendio; la prevalencia es la fracción de celdas evaluables que son nuevas.}
     \label{tab:generadas_spread}
 \end{table}
 
-Sobre el conjunto de prueba, las cifras exactas de evaluación son \textbf{309\,293 celdas evaluables} de las cuales \textbf{1\,527 son celdas nuevas positivas}, lo que arroja una \textbf{prevalencia del $0{,}494\,\%$}.
+Sobre el conjunto de prueba, las cifras exactas de evaluación son \textbf{\cifPropCeldasTest{} celdas evaluables}, de las cuales \textbf{\cifPropPosTest{} son celdas nuevas positivas}, lo que arroja una \textbf{prevalencia del \cifPropPrevTest}.
 
 Dos comprobaciones acompañan a esta generación. La primera es el \textbf{control de fuga}: ninguna celda positiva puede ser visible como fuego en la entrada, porque toda celda detectada en el contexto queda excluida por construcción, y se verifica que la línea base que copia el fuego detectado puntúa exactamente la prevalencia. La segunda es el tratamiento de valores ausentes: las celdas con dato faltante se rellenan con la media del canal, se excluyen de la máscara de evaluación, y cada muestra registra cuántas celdas se le rellenaron, de modo que el umbral de descarte funcione como detector de corrupción y no como filtro silencioso de calidad. Ninguna muestra se descartó por ese motivo.
 
@@ -707,13 +795,17 @@ contrasta con seis referencias explícitas, ordenadas de menor a mayor exigencia
       vecinos encendidos, alineación del viento--- antes de aceptar la comparación.
     \item \textbf{XGBoost sobre los mismos 10 descriptores:} aísla lo que aporta la
       familia de modelos manteniendo fija la información de entrada.
-    \item \textbf{XGBoost, vista rica} (100 descriptores): añade los 23 canales no
-      relativos al fuego en los tres instantes, los cinco descriptores geométricos y la
-      media $3\times3$ de cada canal en el instante actual. Es el equivalente en
-      propagación de la vista de parche de la ignición, y por la misma razón: entregar a
-      un modelo tabular la información espacio--temporal ya resumida.
-    \item \textbf{Bosque aleatorio, vista rica} (100 descriptores, 400 árboles): el mismo
-      rival que en ignición, para que el bosque aleatorio figure en las dos tareas.
+    \item \textbf{XGBoost, vista rica} (\cifPropXgbRicoVars{} descriptores): los 30
+      canales del propio píxel en los tres instantes, los cinco descriptores geométricos
+      del frente y la media $3\times3$ de los 29 canales no asociados al fuego en el
+      instante actual. Es el equivalente en propagación de la vista de parche de la
+      ignición, y por la misma razón: entregar a un modelo tabular la información
+      espacio--temporal ya resumida. Para que la matriz de entrenamiento quepa en memoria,
+      sus negativos de entrenamiento se submuestrean al \cifPropXgbRicoTasaNeg; validación
+      y prueba se evalúan siempre sobre todas las celdas evaluables.
+    \item \textbf{Bosque aleatorio, vista rica} (\cifPropXgbRicoVars{} descriptores, 400
+      árboles): el mismo rival que en ignición, para que el bosque aleatorio figure en las
+      dos tareas.
 \end{itemize}
 
 Los modelos de árboles emplean \textbf{los mismos hiperparámetros} que
@@ -725,11 +817,7 @@ Los valores obtenidos se presentan en el Capítulo~\ref{chp:resultados}.
 
 \subsection{Limitación pendiente: la calibración}
 
-Los modelos de propagación no incluyen calibración: el campo correspondiente del \textit{checkpoint} está vacío. Esto significa que su salida \textbf{ordena correctamente} el riesgo de que una celda arda —de ahí su AUPRC— pero su valor numérico \textbf{no es una probabilidad literal}. La regresión isotónica y la curva de fiabilidad correspondientes quedan como trabajo pendiente, y se recogen como tal en el capítulo de conclusiones.
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% SECCION PENDIENTE: no me has pasado texto sobre la parte de sistema.
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+Los modelos de propagación no incluyen calibración: el campo correspondiente del \textit{checkpoint} está vacío. Su salida \textbf{ordena} el riesgo de que una celda arda ---de ahí su AUPRC---, pero su valor numérico \textbf{no es una probabilidad literal}: el \texttt{pos\_weight} de la pérdida desplaza la escala en la misma dirección en que lo hace el submuestreo en ignición. La regresión isotónica sobre validación (Sección~\ref{sct:calibracion_teoria}) y la curva de fiabilidad correspondiente quedan como trabajo pendiente. La Sección~\ref{sec:discusion} discute qué significa esta limitación para el uso de los dos modelos.
 
 \section{Servicio de inferencia y visualización}
 \label{sec:sistema}
@@ -740,26 +828,27 @@ Los modelos descritos en las secciones anteriores se integran en un sistema web 
 
 El sistema se organiza en dos servicios independientes. El \textbf{backend} es una API construida con \texttt{FastAPI} y \texttt{Pydantic}, que expone la inferencia de los modelos y se encarga de reunir las variables de entrada. El \textbf{frontend} es una aplicación \texttt{Next.js} con \texttt{React} y \texttt{TypeScript} que presenta los resultados sobre un mapa interactivo mediante \texttt{Leaflet}, comunicándose con la API por HTTP.
 
-La API expone dos rutas de predicción, \texttt{POST /predict/ignition} y \texttt{POST /predict/spread}, ambas parametrizadas por latitud, longitud y fecha, más una ruta raíz de comprobación de servicio.
+La API expone tres rutas de servicio, además de una ruta raíz de comprobación. \texttt{POST /predict/ignition} sirve la predicción de ignición para una latitud, una longitud y una fecha. \texttt{GET /fires/active} devuelve las anomalías térmicas de las últimas 24 horas detectadas por satélite, que la interfaz muestra como capa de contexto. \texttt{POST /predict/spread}, con los mismos parámetros que la primera, está retirada por los motivos que se exponen más adelante.
 
-\subsection{Composición de la entrada en tiempo real}
+\subsection{Composición de la entrada}
 
-Un modelo entrenado sobre el datacubo histórico no puede aplicarse directamente a una consulta sobre el día de hoy, porque el datacubo termina en diciembre de 2024. La solución adoptada consiste en \textbf{combinar dos orígenes} para construir el tensor de entrada:
+Un modelo entrenado sobre el datacubo histórico no puede aplicarse directamente a una consulta posterior a diciembre de 2024, porque ahí termina el datacubo. El servicio construye por ello el tensor de entrada a partir de \textbf{tres orígenes}:
 
 \begin{itemize}
-    \item Las variables \textbf{estáticas o de variación lenta} —topografía, proporciones de cobertura del suelo, distancias a infraestructuras, densidad de población— se leen del datacubo, donde su validez no depende de la fecha consultada.
-    \item Las variables \textbf{meteorológicas} se obtienen en tiempo real de la API pública de \textit{Open-Meteo}, consultada de forma asíncrona mediante \texttt{httpx}, que ofrece tanto archivo histórico como previsión.
+    \item Las variables \textbf{estáticas} ---topografía, proporciones de cobertura del suelo, distancias a infraestructuras, densidad de población--- se leen del datacubo o, si no está disponible, de una copia de sus variables estáticas incluida en el repositorio.
+    \item Las variables \textbf{meteorológicas} se obtienen, para cualquier fecha, de la API pública de \textit{Open-Meteo}, consultada de forma asíncrona mediante \texttt{httpx}, que ofrece tanto archivo histórico como previsión.
+    \item Las variables de \textbf{satélite} (NDVI, LAI, SWI y LST) y el \textbf{FWI} se leen del datacubo si la ventana de entrada termina dentro de él, y en caso contrario de un recorte diario de los productos de Copernicus, del que se toma el último dato disponible no posterior a la ventana.
 \end{itemize}
 
-Esta composición permite servir predicciones para fechas posteriores al final del datacubo, a costa de introducir una diferencia entre la fuente meteorológica de entrenamiento (ERA5-Land) y la de inferencia (Open-Meteo). Es una limitación que debe declararse: los dos productos no son idénticos, y la transferencia del modelo entre ambos no se ha cuantificado en este trabajo.
+Esta composición permite servir predicciones para fechas posteriores al final del datacubo, a costa de introducir diferencias respecto a las condiciones de entrenamiento. La principal es la fuente meteorológica: ERA5-Land en entrenamiento y Open-Meteo en inferencia, también para las fechas cubiertas por el datacubo. Es una limitación que debe declararse: los dos productos no son idénticos, y la transferencia del modelo entre ambos no se ha cuantificado en este trabajo. Las dos rutas y el resto de diferencias se detallan en el Anexo~\ref{anx:web}.
 
-\subsection{Motor propio de Fire Weather Index}
+\subsection{El Fire Weather Index}
 
-El FWI es una de las variables de entrada, pero no puede obtenerse de Open-Meteo, que sirve variables atmosféricas y no índices de peligro. Por ello el sistema incorpora una \textbf{implementación propia} del sistema canadiense, siguiendo la formulación de Van Wagner \cite{vanwagner1987}.
+El FWI que recibe el modelo de ignición es el del Servicio de Gestión de Emergencias de Copernicus (CEMS), el mismo producto que contiene el datacubo: se lee del cubo o del recorte diario, según la fecha. El sistema incluye además una \textbf{implementación propia} del sistema canadiense, siguiendo la formulación de Van Wagner~\cite{vanwagner1987}, que empleaba la ruta de propagación hoy retirada.
 
 La implementación calcula los tres códigos de humedad del combustible —\textbf{FFMC} (\textit{Fine Fuel Moisture Code}), \textbf{DMC} (\textit{Duff Moisture Code}) y \textbf{DC} (\textit{Drought Code})— y, a partir de ellos, los índices derivados \textbf{ISI} (\textit{Initial Spread Index}), \textbf{BUI} (\textit{Build-Up Index}) y finalmente el FWI. Incluye los factores de corrección por duración del día tabulados por mes para DMC y DC, ajustados a las latitudes europeas.
 
-La característica que condiciona su uso es que estos códigos son \textbf{acumulativos}: el valor de hoy depende del de ayer, porque modelan el secado progresivo del combustible. Servir el FWI de una fecha concreta exige por tanto recuperar una ventana de días previos y propagar el cálculo hacia adelante, y no basta con las condiciones meteorológicas del día consultado.
+La característica que condiciona su uso es que estos códigos son \textbf{acumulativos}: el valor de hoy depende del de ayer, porque modelan el secado progresivo del combustible. Servir el FWI de una fecha concreta exige por tanto recuperar una ventana de días previos y propagar el cálculo hacia adelante, y no basta con las condiciones meteorológicas del día consultado. Este es también el motivo por el que no alimenta el modelo de ignición: con una ventana corta de meteorología, los códigos parten de sus valores iniciales por defecto, y en verano el DC calculado quedaría muy por debajo del que el modelo vio en entrenamiento.
 
 \subsection{Contrato del \textit{checkpoint}}
 
@@ -779,13 +868,12 @@ Conviene precisar cómo se implementó, porque la forma importa tanto como la de
 
 El mismo criterio se aplica en el borde de la API a los fallos del servicio meteorológico externo: cuando Open-Meteo no responde, el error no se absorbe en un registro verosímil, sino que se convierte en un mensaje legible para el usuario en el único punto donde eso tiene sentido, que es la frontera del servicio.
 
-La ruta volverá a habilitarse cuando el modelo descrito en la Sección~\ref{sec:propagacion} se integre en el servicio, por haber superado su línea base.
+Volver a habilitarla no depende solo de disponer de un modelo que supere su línea base, como el descrito en la Sección~\ref{sec:propagacion}. Ese modelo toma como estado inicial el fuego detectado por satélite recortado a la huella del incendio registrada por EFFIS, que se publica a posteriori y no existe en una consulta real. Servirlo exige por tanto otra decisión de modelado, y entretanto la ruta permanece retirada.
 
 \subsection{Validación de la entrada}
 
-Antes de construir el tensor, la API verifica que las coordenadas solicitadas caen dentro del dominio del modelo. Una consulta fuera de ese ámbito se rechaza con un mensaje explícito en lugar de producir una predicción sobre datos extrapolados.
+Antes de construir el tensor, la API verifica el formato y el rango de la fecha y que las coordenadas solicitadas caen dentro del dominio del modelo. Una consulta fuera de ese ámbito se rechaza con un mensaje explícito en lugar de producir una predicción sobre datos extrapolados.
 
-% PENDIENTE: si quieres, aqui pueden ir capturas del frontend. Lo que no he
-% escrito porque no lo he verificado: el detalle de la interfaz (que capas
-% muestra el mapa, que controles tiene). Pasame capturas o dime que hace y lo
-% describo.
+\subsection{La interfaz}
+
+La interfaz permite consultar el modelo de ignición sobre un mapa: el usuario elige una celda de la rejilla de 1~km y un día, y obtiene la probabilidad de ignición, su nivel de riesgo y las condiciones de la celda, con la procedencia y la antigüedad de cada dato. La probabilidad mostrada es la salida del modelo, que aprendió con un positivo de cada tres muestras: sirve para ordenar celdas y días, pero no es la probabilidad real de ignición, que en el dominio completo es del orden de una entre \cifRealTestUnoDe{} celdas--día (Sección~\ref{subsec:res_prevalencia}). Su funcionamiento, las tecnologías con las que está construida y por qué, su puesta en marcha y sus limitaciones se describen en el Anexo~\ref{anx:web}.
