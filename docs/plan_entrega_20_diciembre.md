@@ -474,3 +474,19 @@ El estado de cada tarea se anota en este mismo fichero, en una línea al final c
       - El calendario solo no informa: el muestreo pone 2 negativos por positivo en CADA mes, así que la fecha no separa clases. El 0,74 NO es «en verano hay más riesgo»: es discriminar dentro del mismo mes.
       - Combinado con el sitio, el calendario suma mucho (0,679 → 0,731): el modelo aprende qué sitios arden en qué época (quemas agrícolas, por ejemplo).
       - La meteorología añade el último tramo (0,731 → 0,744).
+
+- **21-12 — Entrega movida al 30-12. Desarrollo al día con v3 (commit c0afda1).**
+    - **desarrollo.tex:**
+      - etiqueta FIRMS v3, muestreo y tres fugas;
+      - entrenamiento de ignición tal como está en el código: lotes de 16 para las tres, aumento centrado, 30 épocas con paciencia 5, coseno sin reinicios, sin precisión mixta ni OHEM, una sola cabeza y pooling centrado;
+      - XGBoost ajustado en validación (rejilla de 24);
+      - cifras de propagación desde macros;
+      - las 4 notas REVISAR, resueltas.
+    - **Hallazgos al revisar:**
+      - el texto describía la red v2 (tres cabezas, reinicios del coseno, OHEM);
+      - la vista rica de propagación tiene 124 variables, no 100;
+      - dos frases no salían en el PDF porque estaban dentro de un comentario (la del viento y la de los modelos físicos).
+    - **marco_teorico.tex:** `sct:calibracion_teoria` y la corrección a priori (saerens2002).
+    - **Pendiente:**
+      - 4 figuras de terceros sin atribución (neuronab, neuronf, CNN, CNN2): rehacerlas o citar su fuente;
+      - B5, que espera al disco.
