@@ -729,7 +729,13 @@ def main() -> None:
     out = ["% GENERADO por scripts/memoria/cifras_resultados.py desde outputs/*.json.",
            "% No editar a mano: se regenera con",
            "%     .venv/bin/python scripts/memoria/cifras_resultados.py",
-           "% Cada macro lleva su fuente (fichero:clave) en el comentario de la derecha.", ""]
+           "% Cada macro lleva su fuente (fichero:clave) en el comentario de la derecha.",
+           "%",
+           "% Lo cargan varios capitulos (desarrollo, resultados, conclusiones) con",
+           "% \\input{generado/cifras}: la guarda hace que solo se lea la primera vez,",
+           "% y asi cada capitulo compila tambien por separado (\\includeonly).",
+           "\\ifdefined\\cifrasCargadas\\endinput\\fi",
+           "\\def\\cifrasCargadas{}", ""]
     for nombre, valor, fuente in macros:
         if nombre in vistos:
             raise SystemExit(f"macro repetida: {nombre}")

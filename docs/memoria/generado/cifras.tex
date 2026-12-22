@@ -2,6 +2,12 @@
 % No editar a mano: se regenera con
 %     .venv/bin/python scripts/memoria/cifras_resultados.py
 % Cada macro lleva su fuente (fichero:clave) en el comentario de la derecha.
+%
+% Lo cargan varios capitulos (desarrollo, resultados, conclusiones) con
+% \input{generado/cifras}: la guarda hace que solo se lea la primera vez,
+% y asi cada capitulo compila tambien por separado (\includeonly).
+\ifdefined\cifrasCargadas\endinput\fi
+\def\cifrasCargadas{}
 
 \newcommand{\cifIgnNTrain}{74\,787} % baselines_ignicion_v3.json:logistica_pixel_central/parches/train/usados
 \newcommand{\cifIgnNVal}{16\,728} % baselines_ignicion_v3.json:.../val/usados
