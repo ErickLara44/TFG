@@ -5,30 +5,33 @@
 % que encaje en los cuatro apartados que pide la plantilla:
 %     Motivacion del proyecto / Objetivos / Materiales utilizados / Estructura
 %
-% Las notas "% NOTA:" senyalan cosas a revisar. No he tocado el texto.
+% 22-12-2026: notas REVISAR resueltas con permiso de Erick. Las cifras de EFFIS
+% salen de la descarga de su base de datos (fe.json, 01-10-2025) y las del MITECO
+% del avance de 2025 tal como esta publicado hoy (anyo completo).
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\chapter{Introducción}
+% Las macros \cif... (cifras de v3) se generan en generado/cifras.tex, que lleva
+% una guarda y puede cargarse en varios capitulos.
+\input{generado/cifras}
+
+\chapter{Introducción} \label{chp:introduccion}
 
 Los incendios forestales tienen múltiples consecuencias ambientales, sociales y económicas.
-Por un lado, destruyen vastas áreas de bosque, provocan la pérdida de hábitats naturales y emiten grandes cantidades de dióxido de carbono a la atmósfera. Además, erosionan el terreno y la vegetación necesita años en volver a aparecer \cite{bowman2020}.
+Por un lado, destruyen vastas áreas de bosque, provocan la pérdida de hábitats naturales y emiten grandes cantidades de dióxido de carbono a la atmósfera. Además, erosionan el terreno y la vegetación necesita años en volver a aparecer~\cite{bowman2020}.
 Por otro lado, los incendios forestales pueden ser mortales tanto para montañeros como para bomberos y personal de emergencia, ya que la velocidad de avance del frente puede superar la capacidad de evacuación a pie.
-% REVISAR (29/09/2026): la cifra de «22 km/h» se apoyaba en mcfarland2025, cuyo DOI era un relleno
-% literal (10.1038/s41467-025-XXXXX). El trabajo real de McFarland mide ha/dia, no km/h,
-% y es del suroeste de EE. UU. Si quieres recuperar una cifra concreta, el candidato es
-% Coop et al., Science Advances 2026, 10.1126/sciadv.aeg5802, que si mide tasas lineales:
-% verifica ahi el numero antes de escribirlo.
+% Retirada (29/09/2026) la cifra de «22 km/h»: se apoyaba en mcfarland2025, cuyo DOI era
+% un relleno literal. La frase se queda sin cifra.
 Asimismo, provocan la pérdida de viviendas y medios de vida como terrenos agrícolas, lo que se traduce en pérdidas económicas significativas tanto para la población como para las administraciones públicas.
 
-Esta problemática es particularmente relevante en el caso de España, uno de los países más afectados por los incendios forestales en la Unión Europea \cite{jrc2022}. % REVISAR (29/09/2026): se ha retirado aqui la frase «cerca del 40 % de la superficie quemada de
-% Europa mediterranea entre 1980 y 2008 corresponde a Espanya», que se apoyaba en
-% pereira2021 (DOI 404). El dato es comprobable en los informes de EFFIS/JRC: si lo
-% recuperas, cita la edicion y la pagina concretas.
-De acuerdo con los datos del \textit{European Forest Fire Information System} (EFFIS) \cite{jrc2022}, desde 2008 se han registrado en España más de 7\,000 incendios, que han causado decenas de víctimas \cite{lizlopez2023} y han arrasado más de 1\,300\,000 hectáreas, una extensión comparable a la superficie de Montenegro o las Bahamas (véase la Figura~\ref{fig:effis_area}).
-Cada año se destinan alrededor de 1\,000 millones de euros a tareas de extinción y gestión forestal, y sólo en 2022 las pérdidas económicas superaron los 2\,000 millones de euros \cite{miteco2025}.
-% REVISAR (29/09/2026): las dos cifras economicas se atribuian a rodriguez2024, cuyo DOI apunta a
-% un articulo sobre PM2.5 en Sudamerica. Se remiten al avance informativo del MITECO,
-% que es la fuente oficial. COMPRUEBA los dos numeros en ese informe antes de la defensa.
+Esta problemática es particularmente relevante en el caso de España, uno de los países más afectados por los incendios forestales en la Unión Europea~\cite{jrc2022}.
+% Retirada (29/09/2026) la frase «cerca del 40 % de la superficie quemada de Europa
+% mediterranea entre 1980 y 2008», que se apoyaba en pereira2021 (DOI 404).
+% 22-12-2026: el texto decia «desde 2008, mas de 7.000 incendios y mas de 1.300.000 ha».
+% La descarga de EFFIS de la que sale ese 7.000 (fe.json) cubre 2017-01 a 2025-09, no
+% desde 2008, y suma 1.226.706 ha. Se corrige al periodo y la cifra reales.
+% Tambien se retiran las dos cifras economicas (1.000 M EUR/anyo y 2.000 M EUR en 2022):
+% el avance del MITECO al que se atribuian no las contiene.
+Según la base de datos de áreas quemadas del \textit{European Forest Fire Information System} (EFFIS)~\cite{effis2025}, entre enero de 2017 y septiembre de 2025 se cartografiaron en España 7\,095 incendios, que suman más de 1\,200\,000 hectáreas, una extensión mayor que la de todo el Principado de Asturias (véase la Figura~\ref{fig:effis_area}). EFFIS cartografía los incendios de unas 30~ha o más, de modo que la cifra no incluye los numerosos conatos e incendios pequeños. Los incendios forestales han causado, además, decenas de víctimas en España~\cite{lizlopez2023}.
 
 Ante esta situación, resulta imprescindible desarrollar herramientas predictivas que permitan anticipar la aparición y evolución de los incendios forestales, mejorando así las estrategias de prevención, vigilancia y respuesta.
 La combinación de grandes volúmenes de datos geoespaciales con el potencial del \textbf{aprendizaje automático} (\textit{Machine Learning}) y el \textbf{aprendizaje profundo} (\textit{Deep Learning}) ofrece una oportunidad única para avanzar en este ámbito.
@@ -37,7 +40,7 @@ La integración de información climática, topográfica, de vegetación y de ac
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.9\textwidth]{include/mapafuego.png}
-    \caption{Área de los incendios forestales en España coloreada según la cantidad de hectáreas quemadas, desde 2008 hasta 2024. Elaboración propia a partir de datos de EFFIS~\cite{jrc2022}.}
+    \caption[Incendios de más de 30~ha cartografiados por EFFIS en la España peninsular y Baleares, 2017--2025.]{Incendios de más de 30~ha cartografiados por EFFIS en la España peninsular y las Islas Baleares entre enero de 2017 y septiembre de 2025, coloreados según su superficie. Elaboración propia a partir de la base de datos de EFFIS~\cite{effis2025}.}
     \label{fig:effis_area}
 \end{figure}
 
@@ -50,23 +53,25 @@ La integración de información climática, topográfica, de vegetación y de ac
 
 \section{Motivación del proyecto} \label{sct:intro:motivacion_proyecto}
 
-El interés por este trabajo no nació del problema, sino de la herramienta. El análisis de datos y el aprendizaje automático fueron, durante el grado, el área que despertó en mí mayor curiosidad, y esa curiosidad me llevó a buscar formación complementaria fuera del plan de estudios. Entre los cursos que seguí, uno del \textit{NVIDIA Deep Learning Institute} —\textit{Disaster Risk Monitoring Using Satellite Imagery} \cite{nvidiadli2023}— planteaba un ejercicio muy concreto: entrenar una red \textbf{U-Net} con \textit{backbone} ResNet-18 para segmentar, píxel a píxel y sobre imagen radar de apertura sintética del satélite Sentinel-1, las áreas inundadas de un territorio.
+El interés por este trabajo no nació del problema, sino de la herramienta. El análisis de datos y el aprendizaje automático fueron, durante el grado, el área que despertó en mí mayor curiosidad, y esa curiosidad me llevó a buscar formación complementaria fuera del plan de estudios. Entre los cursos que seguí, uno del \textit{NVIDIA Deep Learning Institute} —\textit{Disaster Risk Monitoring Using Satellite Imagery}~\cite{nvidiadli2023}— planteaba un ejercicio muy concreto: entrenar una red \textbf{U-Net} con \textit{backbone} ResNet-18 para segmentar, píxel a píxel y sobre imagen radar de apertura sintética del satélite Sentinel-1, las áreas inundadas de un territorio.
 
-Aquel ejercicio dejó una idea que resultó ser el germen de este proyecto. El problema que la red resolvía no era, en realidad, «inundaciones»: era una \textbf{segmentación semántica binaria} sobre una malla de píxeles georreferenciada, en la que cada celda se etiquetaba como afectada o no afectada a partir de variables físicas observadas en ese mismo territorio. Sustituyendo las variables de entrada, el planteamiento sirve igualmente para el fuego. Y la arquitectura no resulta ajena al problema: la U-Net que allí se entrenaba para delimitar agua pertenece a la misma familia que Khennou et al. (2023) emplean para modelar la propagación de incendios forestales, tal y como se recoge en la Sección~\ref{sct:factores_propagacion} \cite{khennou2023}.
+Aquel ejercicio dejó una idea que resultó ser el germen de este proyecto. El problema que la red resolvía no era, en realidad, «inundaciones»: era una \textbf{segmentación semántica binaria} sobre una malla de píxeles georreferenciada, en la que cada celda se etiquetaba como afectada o no afectada a partir de variables físicas observadas en ese mismo territorio. Sustituyendo las variables de entrada, el planteamiento sirve igualmente para el fuego. Y la arquitectura no resulta ajena al problema: la U-Net que allí se entrenaba para delimitar agua pertenece a la misma familia que Khennou y Akhloufi~\cite{khennou2023} emplean para modelar la propagación de incendios forestales, tal y como se recoge en la Sección~\ref{sct:factores_propagacion}.
 
 De ahí surge el paso decisivo. Si una red aprende a delimitar la huella de un fenómeno extremo a partir de las condiciones del terreno, no tiene por qué limitarse a describir lo ya ocurrido: aprendiendo qué condiciones \emph{acompañan} a esa huella, puede estimarla antes de que se produzca. Detección y predicción comparten la misma forma matemática; lo único que cambia es el instante temporal en que se sitúa la etiqueta respecto a las variables de entrada. Ese desplazamiento de la etiqueta —de describir el presente a anticipar el día siguiente— es la idea sobre la que se construye todo este trabajo.
 
-La urgencia del caso español hizo el resto. El año 2025 cerró con \textbf{354\,793,50 hectáreas} quemadas en 8\,189 siniestros, según el avance informativo del Ministerio para la Transición Ecológica y el Reto Demográfico \cite{miteco2025}: 7,1 veces la superficie arrasada en 2024 y 3,3 veces la media de la última década, lo que convierte a 2025 en el peor registro de las tres últimas décadas, por encima del ya excepcional 2022. Lo que hasta entonces era un ejercicio de curiosidad técnica pasó a tener un destinatario evidente: un territorio que necesita anticiparse al fuego y una cantidad considerable de datos públicos —climáticos, topográficos, de vegetación y de actividad humana— repartidos entre servicios y formatos que no hablan entre sí. Unificarlos en una única estructura consultable es, por sí mismo, un requisito previo a cualquier modelo.
+% 22-12-2026: cifras actualizadas al avance de 2025 tal como esta publicado ahora (anyo
+% completo: 354.746,67 ha, 8.199 siniestros, +235,89 % sobre la media 2015-2024). Se
+% retiran «7,1 veces 2024» y «el peor registro de las tres ultimas decadas, por encima
+% de 2022», que el informe no recoge.
+La urgencia del caso español hizo el resto. El año 2025 cerró con \textbf{354\,746,67 hectáreas forestales} afectadas en 8\,199 siniestros, según el avance informativo del Ministerio para la Transición Ecológica y el Reto Demográfico~\cite{miteco2025}: 3,4 veces la media del decenio 2015--2024 y la mayor superficie de ese decenio. Cinco de los dieciséis incendios de más de 20\,000 hectáreas registrados en España desde 1968 se produjeron en el episodio de agosto de 2025. Lo que hasta entonces era un ejercicio de curiosidad técnica pasó a tener un destinatario evidente: un territorio que necesita anticiparse al fuego y una cantidad considerable de datos públicos —climáticos, topográficos, de vegetación y de actividad humana— repartidos entre servicios y formatos que no hablan entre sí. Unificarlos en una única estructura consultable es, por sí mismo, un requisito previo a cualquier modelo.
 
 En este contexto se enmarca \textbf{PIRA} (\textit{Predicción de Ignición y Riesgo de Avance}), el sistema desarrollado en este trabajo, cuyo propósito es estimar el riesgo de incendio forestal en España mediante técnicas avanzadas de inteligencia artificial: dónde puede iniciarse un fuego y, una vez iniciado, hacia qué celdas es previsible que se extienda.
 
-Este trabajo no construye su propio conjunto de datos. Se apoya en \textbf{IberFire} \cite{erzibengoa2025}, un \textit{datacube} espaciotemporal de acceso abierto publicado por Erzibengoa et al. que cubre la España peninsular y las Islas Baleares entre diciembre de 2007 y diciembre de 2024, estructurado en celdas de $1~\text{km} \times 1~\text{km} \times 1~\text{día}$ e integrando variables climáticas, topográficas, de vegetación, de cobertura del suelo, de historia de incendios y de actividad humana procedentes de fuentes como ERA5-Land, Copernicus DEM, Corine Land Cover e índices de vegetación MODIS. Partir de un conjunto de datos ya publicado, reproducible y de acceso abierto es una decisión deliberada: permite concentrar el esfuerzo de este Trabajo de Fin de Grado en la formulación del problema, el modelado y la validación, y hace que los resultados obtenidos sean comparables por terceros sobre los mismos datos.
-% NOTA IMPORTANTE: el articulo de IberFire declara 120 variables en 8 categorias.
-% Tu IberFire.nc tiene 261 data_vars. Comprueba si tu fichero es una version
-% ampliada del publicado o si el recuento del articulo agrupa de otra forma, y
-% ajusta la redaccion. NO afirmes un numero que no hayas verificado.
+Este trabajo no construye su propio conjunto de datos. Se apoya en \textbf{IberFire}~\cite{erzibengoa2025}, un \textit{datacube} espaciotemporal de acceso abierto publicado por Erzibengoa et al. que cubre la España peninsular y las Islas Baleares entre diciembre de 2007 y diciembre de 2024, estructurado en celdas de $1~\text{km} \times 1~\text{km} \times 1~\text{día}$ e integrando variables climáticas, topográficas, de vegetación, de cobertura del suelo, de historia de incendios y de actividad humana procedentes de fuentes como ERA5-Land, Copernicus DEM, Corine Land Cover e índices de vegetación MODIS. Partir de un conjunto de datos ya publicado, reproducible y de acceso abierto es una decisión deliberada: permite concentrar el esfuerzo de este Trabajo de Fin de Grado en la formulación del problema, el modelado y la validación, y hace que los resultados obtenidos sean comparables por terceros sobre los mismos datos.
+% El articulo de IberFire declara 120 variables y el fichero tiene 261 data_vars; por
+% eso el texto no da ningun recuento de variables.
 
-El objetivo de este Trabajo de Fin de Grado es diseñar e implementar un \textbf{pipeline de análisis espaciotemporal} que combine distintas metodologías de \textbf{Machine Learning} y \textbf{Deep Learning} para la detección y predicción de incendios forestales.
+El objetivo de este Trabajo de Fin de Grado es diseñar e implementar un \textbf{pipeline de análisis espaciotemporal} que combine distintas metodologías de \textbf{Machine Learning} y \textbf{Deep Learning} para la predicción de la ignición y de la propagación de incendios forestales.
 Dicho pipeline integrará las etapas de preprocesamiento de datos, definición del problema, entrenamiento, validación cruzada y visualización geoespacial de resultados, con el fin de construir un modelo predictivo eficiente, escalable y explicable, aplicable a la gestión preventiva del territorio español.
 
 %%%%
@@ -77,20 +82,21 @@ Dicho pipeline integrará las etapas de preprocesamiento de datos, definición d
 
 \subsection{Causas principales de incendios} \label{sct:intro:motivacion}
 
-La literatura científica reciente coincide en que la gran mayoría de los incendios forestales son originados por actividades humanas, tanto intencionadas como accidentales. Según un estudio de San-Miguel-Ayanz et al. (2020), más del 96\,\% de los incendios en el sur de Europa se deben a causas antrópicas, siendo España uno de los países con mayor proporción de incendios provocados por el ser humano \cite{sanmiguel2020}. De manera similar, se confirma en \cite{lizlopez2023} que alrededor del 90\,\% de los incendios registrados en la península ibérica durante la última década tienen un origen humano, asociado principalmente a prácticas agrícolas y ganaderas.
+La literatura científica reciente coincide en que la gran mayoría de los incendios forestales son originados por actividades humanas, tanto intencionadas como accidentales. Según el informe de San-Miguel-Ayanz et al.~\cite{sanmiguel2020}, más del 96\,\% de los incendios en el sur de Europa se deben a causas antrópicas, siendo España uno de los países con mayor proporción de incendios provocados por el ser humano. De manera similar, se confirma en~\cite{lizlopez2023} que alrededor del 90\,\% de los incendios registrados en la península ibérica durante la última década tienen un origen humano, asociado principalmente a prácticas agrícolas y ganaderas.
 
-Las quemas controladas para eliminar rastrojos, limpiar terrenos o regenerar pastos siguen siendo una de las principales causas de ignición. % REVISAR (29/09/2026): la atribucion a «Pereira et al. (2021)» se ha retirado: DOI 404.
-% La afirmacion se mantiene como descripcion general, sin respaldo bibliografico.
-Esta práctica, común en regiones rurales del norte de España y Portugal, continúa generando un elevado número de incendios fuera de control debido a condiciones meteorológicas adversas o a la falta de supervisión adecuada. Estas quemas, que pueden alcanzar superficies de hasta 5 hectáreas, suponen un riesgo elevado de propagación cuando coinciden con periodos de sequía prolongada.
+% Retirada (29/09/2026) la atribucion a «Pereira et al. (2021)»: DOI 404. 22-12-2026: fuera
+% tambien la cifra de «hasta 5 hectareas», que no tenia fuente.
+Las quemas para eliminar rastrojos, limpiar terrenos o regenerar pastos siguen siendo una de las principales causas de ignición. Es una práctica extendida en el medio rural que da lugar a incendios cuando escapa al control, por condiciones meteorológicas adversas o por falta de supervisión, y el riesgo de propagación es mayor cuando coincide con periodos de sequía prolongada.
 
-Las actividades recreativas también desempeñan un papel relevante. Estudios recientes del \textit{Joint Research Centre} (JRC) de la Comisión Europea evidencian que una fracción significativa de los incendios de verano está vinculada a comportamientos negligentes de excursionistas y cazadores, como el uso inadecuado de fogatas o la disposición incorrecta de colillas y cerillas \cite{jrc2022}. A esto se suman los incendios causados por maquinaria agrícola, líneas eléctricas o infraestructuras de transporte, que pueden generar chispas o sobrecalentamientos en contextos de alta inflamabilidad del combustible vegetal.
+% 22-12-2026: la frase atribuia al JRC (jrc2022) la vinculacion de los incendios de verano
+% con excursionistas y cazadores. jrc2022 es una evaluacion paneuropea del riesgo, no un
+% estudio de causas; se deja como descripcion general, sin atribucion.
+Las actividades recreativas también desempeñan un papel relevante, a través de comportamientos negligentes como las hogueras mal apagadas o el abandono de colillas y cerillas. A esto se suman los incendios causados por maquinaria agrícola, líneas eléctricas o infraestructuras de transporte, que pueden generar chispas o sobrecalentamientos en contextos de alta inflamabilidad del combustible vegetal.
 
-En cuanto a las causas naturales, estas representan un porcentaje significativamente menor en comparación con las causas humanas. Sin embargo, en determinadas regiones de España —como Aragón, Castilla-La Mancha o Cataluña— las tormentas secas constituyen un factor importante, ya que los rayos pueden originar focos simultáneos de incendio, especialmente en verano.
-% REVISAR (29/09/2026): la cita lopez2021 (rayos en Aragon, Castilla-La Mancha y Cataluna)
-% tenia DOI 404 y no se encontro el trabajo. Afirmacion sin respaldo: o se busca fuente
-% o se retira. % REVISAR (29/09/2026): retirada la frase atribuida a «Fernandez-Manso et al. (2022)» (DOI apunta
-% a un articulo sobre biodiversidad microbiana). Para impulsores territoriales en Espanya
-% hay dos trabajos verificados en bib-nuevas.bib: centralspain2016 y catalonia2019.
+% Retirada (29/09/2026) la cita lopez2021 (rayos en Aragon, Castilla-La Mancha y Cataluna):
+% DOI 404. 22-12-2026: sin fuente, la frase deja de nombrar regiones. Retirada tambien la
+% frase atribuida a «Fernandez-Manso et al. (2022)» (DOI de otro articulo).
+En cuanto a las causas naturales, estas representan un porcentaje significativamente menor en comparación con las causas humanas~\cite{sanmiguel2020}. Su peso no es, sin embargo, despreciable: las tormentas secas de verano pueden originar varios focos simultáneos, porque los rayos caen sin lluvia que humedezca el combustible.
 
 En conjunto, la evidencia científica pone de manifiesto que los incendios forestales son un fenómeno profundamente influenciado por la actividad humana. Por tanto, la modelización del riesgo de incendio debe incorporar no solo variables ambientales, sino también factores socioeconómicos y de uso del territorio, con el fin de reflejar adecuadamente la complejidad del problema en el contexto español.
 
@@ -107,36 +113,32 @@ Para comprender mejor la expansión de un incendio forestal, muchos expertos rec
 
 La temperatura influye directamente en el secado de la vegetación: cuanto más elevada sea, mayor será la inflamabilidad del combustible vegetal. De igual forma, la humedad relativa y las precipitaciones recientes actúan como freno: si ha llovido durante varios días o la humedad es alta, la propagación del fuego se reduce considerablemente.
 
-El viento es otro de los factores más determinantes, ya que acelera el transporte de calor y brasas, favoreciendo la expansión del frente de llama. Los eventos de propagación extrema queman con mayor severidad y están estrechamente asociados a climas más cálidos y secos \cite{richards2022}. El incremento de estos eventos se ha vinculado al cambio climático y a la mayor recurrencia de olas de calor en regiones mediterráneas.
+El viento es otro de los factores más determinantes, ya que acelera el transporte de calor y brasas, favoreciendo la expansión del frente de llama. Los eventos de propagación extrema queman con mayor severidad y están estrechamente asociados a climas más cálidos y secos~\cite{richards2022}. El incremento de estos eventos se ha vinculado al cambio climático y a la mayor recurrencia de olas de calor en regiones mediterráneas.
 
 \subsubsection{Oxígeno, altitud y pendiente}
 
 El oxígeno es esencial para la combustión, pero su concentración atmosférica suele ser estable. Sin embargo, la altitud afecta la densidad del aire y, con ello, la intensidad del fuego. Además, la \textbf{pendiente del terreno} juega un papel clave: un fuego en ascenso se propaga más rápido porque el calor incide directamente sobre el combustible situado cuesta arriba.
 
-Khennou et al. (2023) demostraron que la altitud y la pendiente son variables con alta significancia estadística en modelos de propagación del fuego en terrenos montañosos \cite{khennou2023}.
-% REVISAR (29/09/2026): retirada la frase de «Schag et al. (2021)» sobre pendiente direccional
-% frente a densidad de combustible: DOI 404 y sin coincidencia por titulo. La afirmacion
-% de Khennou que la precede SI tiene fuente verificada.
+Khennou y Akhloufi~\cite{khennou2023} demostraron que la altitud y la pendiente son variables con alta significancia estadística en modelos de propagación del fuego en terrenos montañosos.
+% Retirada (29/09/2026) la frase de «Schag et al. (2021)»: DOI 404.
 
 \subsubsection{Combustible: cantidad, continuidad y tipo}
 
 El combustible representa la energía que el fuego consume para avanzar. Su humedad, continuidad y estructura vertical determinan la velocidad y extensión del incendio. No basta con la presencia de vegetación; la continuidad horizontal y la disponibilidad de material seco son factores críticos.
 
 El comportamiento del fuego se explica convencionalmente mediante cuatro familias de factores: meteorológicos, de combustible, topográficos y humanos.
-% REVISAR (29/09/2026): la atribucion a «Sun et al. (2023)» se ha retirado: su DOI era un relleno
-% literal (10.1177/03091333231234567). La clasificacion en cuatro familias es conocimiento
-% establecido del campo; si quieres una referencia de revision, jain2022 (10.1139/er-2020-0019)
-% esta verificada y es una revision real de aprendizaje automatico en incendios. En ese marco, la estructura del combustible —tanto su densidad como su tipo (herbáceo, arbustivo o arbóreo)— se destaca como un elemento esencial.
+% Retirada (29/09/2026) la atribucion a «Sun et al. (2023)»: DOI de relleno. La clasificacion
+% en cuatro familias es conocimiento establecido del campo.
+En ese marco, la estructura del combustible —tanto su densidad como su tipo (herbáceo, arbustivo o arbóreo)— se destaca como un elemento esencial.
 
 La cobertura vegetal y la estructura escalonada del combustible —desde el sotobosque hasta el dosel arbóreo— son determinantes de la continuidad del fuego.
-% REVISAR (29/09/2026): retirada la atribucion a «Haas et al. (2024)»: DOI apunta a un articulo
-% sobre nichos estacionales. La afirmacion se mantiene como conocimiento del campo.
+% Retirada (29/09/2026) la atribucion a «Haas et al. (2024)»: DOI de otro articulo.
 
 \subsubsection{Interacciones y naturaleza multivariable}
 
 Un incendio de gran magnitud raramente responde a un solo factor. La propagación resulta de la combinación de múltiples variables: temperaturas elevadas que secan el combustible, vientos intensos que arrastran brasas, pendientes pronunciadas que aceleran el avance y vegetación seca que actúa como combustible continuo.
 
-Kondylatos et al. (2022) mostraron que la combinación de variables meteorológicas, de vegetación y humanas en modelos de \textit{Deep Learning} mejora significativamente la predicción del peligro de incendio \cite{kondylatos2022}. De forma análoga, Khennou et al. (2023) aplicaron arquitecturas de tipo U-Net para modelar la propagación, destacando la relevancia de integrar variables topográficas y meteorológicas de manera conjunta. Más recientemente, Kim et al. (2024) desarrollaron un marco adaptativo para terrenos complejos, demostrando que el viento domina el comportamiento del fuego en condiciones ventosas, mientras que la topografía es el factor principal en vientos débiles \cite{kim2024}.
+Kondylatos et al.~\cite{kondylatos2022} mostraron que la combinación de variables meteorológicas, de vegetación y humanas en modelos de \textit{Deep Learning} mejora significativamente la predicción del peligro de incendio. De forma análoga, Khennou y Akhloufi~\cite{khennou2023} aplicaron arquitecturas de tipo U-Net para modelar la propagación, destacando la relevancia de integrar variables topográficas y meteorológicas de manera conjunta. Más recientemente, Kim et al.~\cite{kim2024} desarrollaron un marco adaptativo para terrenos complejos, demostrando que el viento domina el comportamiento del fuego en condiciones ventosas, mientras que la topografía es el factor principal en vientos débiles.
 
 En conclusión, la propagación de un incendio forestal es un fenómeno multifactorial y dinámico, resultado de complejas interacciones entre el clima, la topografía y el combustible. Comprender estas relaciones es esencial para desarrollar modelos predictivos fiables que permitan anticipar la peligrosidad del fuego en distintos contextos territoriales.
 
@@ -149,18 +151,28 @@ En conclusión, la propagación de un incendio forestal es un fenómeno multifac
 Una vez identificados los factores que influyen en la aparición y propagación de los incendios forestales, es importante analizar la \textbf{dificultad inherente a su predicción}. El riesgo de incendio es el resultado de una combinación de variables meteorológicas, topográficas, de vegetación y humanas, muchas de las cuales presentan una naturaleza altamente estocástica e impredecible.
 
 La mayor parte de los incendios forestales son causados por actividades humanas —accidentales o intencionadas—, como el abandono de colillas, la quema de rastrojos o el uso indebido de maquinaria agrícola. Este tipo de causas son esencialmente impredecibles desde el punto de vista del modelado estadístico o físico. Incluso los modelos basados en productos satelitales como MODIS o VIIRS solo pueden estimar probabilidades de ignición en función de condiciones favorables, no predecir el evento en sí.
-% REVISAR (29/09/2026): retirada la atribucion a «Giglio et al. (2021)»: su DOI apunta a un
-% articulo sobre rendimiento de trigo de invierno. En consecuencia, ningún modelo puede anticipar con exactitud el momento o lugar donde se originará un incendio, sino únicamente estimar su \textbf{riesgo potencial}.
+% Retirada (29/09/2026) la atribucion a «Giglio et al. (2021)»: DOI de otro articulo.
+En consecuencia, ningún modelo puede anticipar con exactitud el momento o lugar donde se originará un incendio, sino únicamente estimar su \textbf{riesgo potencial}.
 
-Por otro lado, la ausencia de un incendio no implica necesariamente un bajo riesgo. Pueden darse condiciones meteorológicas y de combustible altamente favorables para el fuego, sin que este llegue a producirse. Esto introduce una ambigüedad importante en la clasificación de instancias \textit{fuego/no-fuego}, ya que muchas zonas con alto riesgo permanecerán sin incidentes. Jain et al. (2022) destacan que esta incertidumbre genera una elevada proporción de falsos negativos y falsos positivos en los modelos predictivos \cite{jain2022}.
+Por otro lado, la ausencia de un incendio no implica necesariamente un bajo riesgo. Pueden darse condiciones meteorológicas y de combustible altamente favorables para el fuego, sin que este llegue a producirse. Esto introduce una ambigüedad importante en la clasificación de instancias \textit{fuego/no-fuego}, ya que muchas zonas con alto riesgo permanecerán sin incidentes. Jain et al.~\cite{jain2022} destacan que esta incertidumbre genera una elevada proporción de falsos negativos y falsos positivos en los modelos predictivos.
 
-Además, los conjuntos de datos asociados a la predicción de incendios presentan un marcado \textbf{desbalanceo de clases}. En la mayoría de regiones, menos del $0{,}01$\,\% de los registros diarios corresponden a celdas donde efectivamente se produjo un incendio. Esto implica que el número de observaciones de \textit{no-fuego} supera en varios órdenes de magnitud a las de \textit{fuego}. En el conjunto construido para este trabajo la prevalencia medida sobre la rejilla completa es de $2{,}79\cdot10^{-5}$, es decir, aproximadamente \textbf{un evento de fuego por cada 35\,800 celdas-día sin fuego} (Sección~\ref{subsec:disc_prevalencia}). La cifra es propia y verificable, y se emplea en lugar de una estimación tomada de la literatura. Este desbalance obliga a aplicar estrategias de \textit{resampling} o ponderación de clases para evitar que el modelo se sesgue hacia la clase mayoritaria.
+% 22-12-2026: la cifra de 2,79e-5 (1 de cada 35.800) era la de la etiqueta anterior (v2).
+% La de v3 sale de generado/cifras.tex. Retirado tambien «menos del 0,01 % en la mayoria de
+% regiones», que no tenia fuente.
+Además, los conjuntos de datos asociados a la predicción de incendios presentan un marcado \textbf{desbalanceo de clases}: las observaciones de \textit{no-fuego} superan en varios órdenes de magnitud a las de \textit{fuego}. En los datos de este trabajo, durante el periodo de prueba se produce aproximadamente \textbf{una ignición por cada \cifRealTestUnoDe{} celdas-día} del dominio (Sección~\ref{subsec:res_prevalencia}). La cifra es propia y verificable, y se emplea en lugar de una estimación tomada de la literatura. Este desbalance obliga a aplicar estrategias de \textit{resampling} o ponderación de clases para evitar que el modelo se sesgue hacia la clase mayoritaria.
 
-Otro desafío importante es la presencia de \textbf{cambio de régimen o concept drift}. Los patrones de incendio varían en el tiempo debido a la evolución del clima, el aumento de la biomasa y el abandono del medio rural. En España, se ha observado un incremento en el número y tamaño de los Grandes Incendios Forestales (GIF), superando con frecuencia las 5\,000 o incluso 10\,000 hectáreas. Según Rodríguez y Chuvieco (2024), esta tendencia refleja una transición hacia un nuevo régimen de incendios caracterizado por mayor severidad y recurrencia \cite{richards2022}.
+Otro desafío importante es la presencia de \textbf{cambio de régimen o concept drift}. Los patrones de incendio varían en el tiempo debido a la evolución del clima, el aumento de la biomasa y el abandono del medio rural. En España, los Grandes Incendios Forestales (GIF, de más de 500 hectáreas) han ganado peso: en 2025 se registraron 63, frente a una media de 23 en el decenio anterior, y concentraron el 87\,\% de la superficie forestal afectada~\cite{miteco2025}.
+% 22-12-2026: antes «superando con frecuencia las 5.000 o incluso 10.000 ha», sin fuente.
+% Las cifras nuevas (63 GIF, media 23, 87,42 %) son del avance del MITECO de 2025.
+% 03-12-2026: frase de Richards reescrita con lo que dice su resumen (arXiv:2212.01796).
+Richards et al.~\cite{richards2022} cuantifican el papel del calentamiento en Europa y la cuenca mediterránea: al aplicar a agosto de 2001 la tendencia observada de la temperatura, la frecuencia esperada de incendios extremos aumenta un 17,1\,\% y su severidad, un 1,6\,\%.
 
-A esto se suma el efecto del \textbf{cambio climático}, que intensifica las condiciones propicias para la propagación del fuego. Los análisis de Bowman et al. (2020) y Abatzoglou et al. (2023) muestran que el aumento de las temperaturas medias, la reducción de la humedad del suelo y la mayor duración de las olas de calor han incrementado notablemente la frecuencia de días con ``peligro extremo'' en la cuenca mediterránea \cite{bowman2020, abatzoglou2023}.
+A esto se suma el efecto del \textbf{cambio climático}, que intensifica las condiciones propicias para la propagación del fuego. % 03-12-2026: antes «Bowman et al. (2020) y Abatzoglou et al. (2023)». Bowman es de 2011 y
+% trata de la dimension humana de los regimenes de fuego, no de olas de calor; Abatzoglou es
+% de 2019. La frase dice ahora lo que recoge el resumen de Abatzoglou et al.
+Abatzoglou et al.~\cite{abatzoglou2023} muestran que el cambio climático de origen humano ya ha aumentado de forma detectable el número de días con índice meteorológico de peligro de incendio extremo en el 22\,\% de la superficie combustible del planeta, incluida buena parte de la cuenca mediterránea.
 
-Por tanto, la tarea de predecir incendios forestales se enfrenta simultáneamente a tres retos principales: (1) la aleatoriedad de las causas humanas, (2) el fuerte desbalance de datos y (3) la deriva temporal de los patrones de incendio. Estas dificultades explican la diversidad metodológica observada en la literatura, donde conviven modelos físicos, estadísticos y de \textit{Machine Learning}. En este trabajo se opta por un enfoque de \textbf{aprendizaje supervisado espaciotemporal}, orientado a predecir el riesgo de incendio con un día de antelación bajo un escenario realista y desbalanceado, tal y como recomiendan los estudios recientes de Nguyen et al. (2023) y Krause et al. (2024) \cite{becker2026, loan2022}.
+Por tanto, la tarea de predecir incendios forestales se enfrenta simultáneamente a tres retos principales: (1) la aleatoriedad de las causas humanas, (2) el fuerte desbalance de datos y (3) la deriva temporal de los patrones de incendio. Estas dificultades explican la diversidad metodológica observada en la literatura, donde conviven modelos físicos, estadísticos y de \textit{Machine Learning}. En este trabajo se opta por un enfoque de \textbf{aprendizaje supervisado espaciotemporal}, orientado a predecir el riesgo de incendio con un día de antelación bajo un escenario realista y desbalanceado, en la línea de trabajos recientes de predicción diaria del peligro de incendio con aprendizaje profundo, como los de Becker et al.~\cite{becker2026} y Shams Eddin et al.~\cite{loan2022}.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % HUECO DE LA PLANTILLA: "Objetivos"
@@ -170,32 +182,34 @@ Por tanto, la tarea de predecir incendios forestales se enfrenta simultáneament
 
 \section{Objetivos} \label{sct:intro:objetivos}
 
-El objetivo principal de este Trabajo de Fin de Grado es el \textbf{diseño e implementación de un modelo predictivo eficiente, escalable y explicable para la detección y predicción de incendios forestales en España}, mediante la integración de distintas técnicas de \textbf{Machine Learning} y \textbf{Deep Learning} dentro de un único \textbf{pipeline espaciotemporal}.
+% 03-12-2026: los siete titulos son los de la propuesta del TFG y se conservan literales.
+% La descripcion de cada uno dice lo que el trabajo hace; lo que se cumpla solo en parte
+% se declara, objetivo por objetivo, en el capitulo de Conclusiones.
+El objetivo principal de este Trabajo de Fin de Grado es el \textbf{diseño e implementación de un sistema predictivo, reproducible y explicable de la ignición y la propagación de incendios forestales en España}, mediante la integración de distintas técnicas de \textbf{Machine Learning} y \textbf{Deep Learning} dentro de un único \textbf{pipeline espaciotemporal}.
 
-El proyecto se fundamenta en un \textit{datacube} previamente construido que abarca todo el territorio español con una resolución de $1~\text{km} \times 1~\text{km} \times 1~\text{día}$ durante el periodo 2016--2024, e integra información climática, topográfica, de vegetación y de origen antrópico. A partir de esta base de datos multifuente, el trabajo busca optimizar el flujo completo de modelado, evaluación y validación para generar un sistema predictivo robusto y aplicable en entornos operativos.
-% NOTA: "2016-2024" aqui y "2008-2024" en Motivacion. Hay que elegir una.
+El proyecto se fundamenta en un \textit{datacube} previamente construido, IberFire~\cite{erzibengoa2025}, que cubre la España peninsular y las Islas Baleares con una resolución de $1~\text{km} \times 1~\text{km} \times 1~\text{día}$ entre diciembre de 2007 y diciembre de 2024, e integra información climática, topográfica, de vegetación y de origen antrópico. Los modelos emplean los años 2012--2024, que son los que disponen en el \textit{datacube} de detecciones de satélite de FIRMS. A partir de esta base de datos multifuente, el trabajo construye y evalúa el flujo completo de modelado, desde la preparación de las muestras hasta un servicio de consulta.
 
 \subsection*{Objetivos específicos}
 
 Para alcanzar este objetivo general, se plantean los siguientes objetivos específicos:
 
 \begin{itemize}
-    \item[$\bullet$] \textbf{Diseñar un pipeline unificado de predicción:} Desarrollar un flujo de trabajo reproducible y automatizado que abarque todas las etapas del proceso de modelado —preprocesamiento, selección de variables, entrenamiento, validación y visualización— garantizando la trazabilidad y eficiencia computacional del sistema.
+    \item[$\bullet$] \textbf{Diseñar un pipeline unificado de predicción:} Desarrollar un flujo de trabajo reproducible que lleve del \textit{datacube} al modelo en servicio —preparación de las muestras, selección de variables, entrenamiento, evaluación y visualización— para las dos tareas del trabajo, la ignición y la propagación, de forma que cada conjunto de datos y cada modelo declaren las reglas con las que se generaron y no puedan combinarse por error.
 
-    \item[$\bullet$] \textbf{Aplicar técnicas avanzadas de aprendizaje supervisado:} Entrenar y comparar modelos \textbf{Random Forest}, \textbf{XGBoost}, \textbf{CNN}, \textbf{LSTM} y \textbf{ConvLSTM} para evaluar su capacidad de capturar patrones espaciales y temporales en la ocurrencia de incendios forestales.
+    \item[$\bullet$] \textbf{Aplicar técnicas avanzadas de aprendizaje supervisado:} Entrenar y comparar modelos \textbf{Random Forest}, \textbf{XGBoost}, \textbf{CNN}, \textbf{LSTM} y \textbf{ConvLSTM} en las dos tareas, con los mismos datos y el mismo protocolo, y contrastarlos con líneas base sencillas para medir qué aporta la estructura espacial y temporal.
 
-    \item[$\bullet$] \textbf{Optimizar el rendimiento predictivo:} Ajustar los hiperparámetros y evaluar el desempeño de cada modelo utilizando métricas robustas como la \textbf{sensibilidad}, la \textbf{especificidad}, el \textbf{AUROC} y los índices híbridos $r_{hybridk}$ y $s_{hybridk}$, con el fin de medir tanto la precisión como la estabilidad del sistema.
+    \item[$\bullet$] \textbf{Optimizar el rendimiento predictivo:} Medir el rendimiento real de cada modelo y mejorarlo sin contaminar el conjunto de prueba: selección de la época, de los hiperparámetros y del umbral en validación, comparaciones controladas entre arquitecturas y semillas con intervalos de confianza por remuestreo, y detección y corrección de fugas de información. La evaluación emplea como métrica principal el área bajo la curva de precisión--exhaustividad (AUPRC), junto con el \textbf{AUROC}, la \textbf{sensibilidad} y la \textbf{especificidad}, y en ignición se repite a la proporción real de igniciones del territorio.
 
-    \item[$\bullet$] \textbf{Integrar factores humanos y ambientales:} Incorporar y analizar variables antrópicas —densidad de población, uso del suelo, distancia a infraestructuras— junto con variables meteorológicas, topográficas y de vegetación, para comprender su influencia conjunta sobre la probabilidad de incendio.
+    \item[$\bullet$] \textbf{Integrar factores humanos y ambientales:} Incorporar y analizar variables antrópicas —densidad de población, uso del suelo, distancia a infraestructuras— junto con variables meteorológicas, topográficas y de vegetación, seleccionadas tras un análisis de redundancia, para comprender su influencia conjunta sobre la probabilidad de incendio.
 
-    \item[$\bullet$] \textbf{Implementar validación cruzada temporal:} Utilizar un esquema de validación progresiva de series temporales que asegure la independencia entre periodos de entrenamiento y prueba, permitiendo evaluar la capacidad de generalización del modelo ante condiciones cambiantes a lo largo del tiempo.
+    \item[$\bullet$] \textbf{Implementar validación cruzada temporal:} Evaluar todos los modelos con una partición estrictamente temporal —entrenamiento 2012--2020, validación 2021--2022 y prueba 2023--2024— y completarla, en los modelos tabulares, con una validación progresiva por años, de modo que se mida la capacidad de generalización ante condiciones cambiantes a lo largo del tiempo.
 
-    \item[$\bullet$] \textbf{Garantizar la interpretabilidad del modelo:} Emplear técnicas de interpretación como la \textit{feature importance}, los \textit{SHAP values} o los mapas de atención en redes neuronales, con el fin de identificar los factores más determinantes en la aparición de incendios.
+    \item[$\bullet$] \textbf{Garantizar la interpretabilidad del modelo:} Identificar los factores más determinantes en la aparición y la propagación de incendios mediante la importancia de variables y los valores SHAP, contrastar si una red neuronal y un modelo de árboles se apoyan en las mismas variables, y comprobar con pruebas de ablación si las redes de propagación usan de verdad la posición del fuego.
 
-    \item[$\bullet$] \textbf{Desarrollar herramientas de visualización geoespacial:} Generar mapas dinámicos de riesgo y probabilidad de incendio a nivel peninsular, integrando los resultados del modelo en un entorno visual que facilite la comprensión y el uso operativo por parte de organismos de gestión forestal y protección civil.
+    \item[$\bullet$] \textbf{Desarrollar herramientas de visualización geoespacial:} Construir una aplicación web que, sobre un mapa, ofrezca para una celda y un día la probabilidad de ignición y su nivel de riesgo, junto con las condiciones de la celda y la procedencia de cada dato.
 \end{itemize}
 
-El propósito final es construir un \textbf{sistema predictivo de referencia} que combine precisión, interpretabilidad y escalabilidad, contribuyendo al desarrollo de herramientas de prevención y apoyo a la toma de decisiones frente a los incendios forestales en España.
+El propósito final es un sistema predictivo que combine rigor en la evaluación, interpretabilidad y reproducibilidad, como apoyo a la prevención y a la toma de decisiones frente a los incendios forestales en España.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % HUECO DE LA PLANTILLA: "Materiales utilizados"
@@ -209,9 +223,9 @@ Esta sección enumera los recursos empleados, con el fin de que el lector tenga 
 
 \subsection*{Datos}
 
-El insumo principal es el \textit{datacube} \textbf{IberFire} \cite{erzibengoa2025}, descrito en la Sección~\ref{sct:intro:motivacion_proyecto}: malla de 1~km de lado y paso diario para la España peninsular y las Islas Baleares, entre diciembre de 2007 y diciembre de 2024, distribuido en formato NetCDF y proyectado en el sistema \textit{Lambert Azimuthal Equal Area} (EPSG:3035).
+El insumo principal es el \textit{datacube} \textbf{IberFire}~\cite{erzibengoa2025}, descrito en la Sección~\ref{sct:intro:motivacion_proyecto}: malla de 1~km de lado y paso diario para la España peninsular y las Islas Baleares, entre diciembre de 2007 y diciembre de 2024, distribuido en formato NetCDF y proyectado en el sistema \textit{Lambert Azimuthal Equal Area} (EPSG:3035).
 
-La verdad de referencia para la tarea de propagación procede del registro de eventos del \textit{European Forest Fire Information System} (EFFIS) \cite{jrc2022}, que aporta los perímetros e instantes de detección de los incendios empleados como muestras. Para el cálculo de condiciones meteorológicas en tiempo real, el sistema consume la API pública de \textit{Open-Meteo}.
+La verdad de referencia procede de dos registros de satélite. En ignición, de las detecciones de fuego activo de los sensores MODIS y VIIRS distribuidas por FIRMS~\cite{nasafirms}, filtradas como se describe en el Capítulo~\ref{chp:desarrollo}. En propagación, además, del registro de eventos del \textit{European Forest Fire Information System} (EFFIS)~\cite{effis2025}, que aporta los perímetros e instantes de detección de los incendios empleados como muestras. Para el cálculo de condiciones meteorológicas en tiempo real, el sistema consume la API pública de \textit{Open-Meteo}.
 
 \subsection*{Software}
 
@@ -243,11 +257,13 @@ El modelado se desarrolla en Python 3.13 y la interfaz de usuario en TypeScript.
     \hline
     Interfaz (frontend)     & Next.js                & 16.1.6    \\
                             & React                  & 19.2.3    \\
-                            & TypeScript             & 5         \\
+                            & TypeScript             & 5.9.3     \\
                             & Leaflet                & 1.9.4     \\
-                            & Tailwind CSS           & 4         \\
+                            & react-leaflet          & 5.0.0     \\
+                            & proj4                  & 2.22.0    \\
     \hline
     Calidad y trazabilidad  & pytest                 & 9.1.1     \\
+                            & Vitest                 & 3.2.7     \\
                             & loguru                 & 0.7.3     \\
                             & matplotlib             & 3.10.6    \\
     \hline
@@ -256,18 +272,14 @@ El modelado se desarrolla en Python 3.13 y la interfaz de usuario en TypeScript.
     \label{tab:software}
 \end{table}
 
-A estas librerías se añade una \textbf{implementación propia} del sistema canadiense de índices de peligro meteorológico \textit{Fire Weather Index} (FWI) \cite{vanwagner1987}, con el cálculo acumulativo de los subíndices FFMC, DMC y DC y de los derivados ISI, BUI y FWI.
+A estas librerías se añade una \textbf{implementación propia} del sistema canadiense de índices de peligro meteorológico \textit{Fire Weather Index} (FWI)~\cite{vanwagner1987}, con el cálculo acumulativo de los subíndices FFMC, DMC y DC y de los derivados ISI, BUI y FWI.
 
 El control de versiones se realiza con Git, y la presente memoria se ha redactado en \LaTeX{} sobre la plataforma Overleaf.
 
-% NOTA: el fichero pyproject.toml del repositorio declara como autor a Julen
-% Ercibengoa y describe el proyecto como "Repository to generate and validate the
-% IberFire datacube". Es decir: el codigo de generacion del datacubo procede de
-% los autores de IberFire. Conviene declararlo de forma explicita y delimitar que
-% es aportacion propia (modelos, pipeline de entrenamiento, API y web) y que es
-% heredado. Ajusta el parrafo siguiente a lo que sea cierto en tu caso.
+% pyproject.toml declara como autor a Julen Ercibengoa ("Repository to generate and
+% validate the IberFire datacube"): el codigo de generacion del datacubo es heredado.
 
-Conviene precisar el origen del código empleado. La generación y validación del \textit{datacube} parte del repositorio publicado por los autores de IberFire \cite{erzibengoa2025}; la aportación propia de este Trabajo de Fin de Grado comprende la formulación de las tareas de predicción, la construcción de los conjuntos de muestras, los modelos y su protocolo de entrenamiento y validación, las líneas base de comparación, el servicio de inferencia y la interfaz web.
+Conviene precisar el origen del código empleado. La generación y validación del \textit{datacube} parte del repositorio publicado por los autores de IberFire~\cite{erzibengoa2025}; la aportación propia de este Trabajo de Fin de Grado comprende la formulación de las tareas de predicción, la construcción de los conjuntos de muestras, los modelos y su protocolo de entrenamiento y validación, las líneas base de comparación, el servicio de inferencia y la interfaz web.
 
 \subsection*{Hardware}
 
@@ -285,13 +297,17 @@ Esta configuración impone dos restricciones que han condicionado el diseño del
 
 El presente documento se estructura en los siguientes capítulos:
 
-% NOTA: esta lista tiene 5 capitulos y la plantilla tiene 8. Tampoco coinciden
-% los numeros: aqui la Introduccion es el capitulo 1 y en la plantilla es el 2.
-% Cuando tengamos claros los capitulos finales, actualizamos esta lista.
+% 22-12-2026: la lista sigue los capitulos de la plantilla (el de "Como escribir en
+% Latex" lo ocupa Desarrollo) y los numeros salen de las etiquetas, no a mano.
+% chp:gestion y chp:conclusiones son las etiquetas de los dos capitulos que faltan.
 \begin{itemize}
-    \item \textbf{Capítulo 1 – Introducción:} Presenta la motivación, el contexto, los objetivos y la estructura general del trabajo.
-    \item \textbf{Capítulo 2 – Estado del Arte:} Analiza los principales enfoques, metodologías y modelos empleados en la detección y predicción de incendios forestales, identificando las limitaciones existentes.
-    \item \textbf{Capítulo 3 – Metodología:} Describe la preparación del conjunto de datos, la definición del problema, los modelos utilizados y el pipeline desarrollado.
-    \item \textbf{Capítulo 4 – Resultados:} Expone los experimentos realizados, las métricas de evaluación y la comparación de los distintos modelos.
-    \item \textbf{Capítulo 5 – Discusión y Conclusiones:} Resume los resultados, analiza las contribuciones principales y plantea líneas de trabajo futuro.
+    \item \textbf{Capítulo~\ref{chp:introduccion}, Introducción:} presenta la motivación, el contexto, los objetivos, los materiales empleados y la estructura del trabajo.
+    \item \textbf{Capítulo~\ref{chp:estado_arte}, Estado del arte:} revisa, mediante una búsqueda sistemática, los enfoques y modelos empleados en la predicción de la ignición y la propagación de incendios forestales, y sitúa este trabajo respecto a los sistemas más próximos.
+    \item \textbf{Capítulo~\ref{chp:marco_teorico}, Marco teórico:} expone los fundamentos de los modelos empleados, de las métricas de evaluación y de los modelos físicos de propagación.
+    \item \textbf{Capítulo~\ref{chp:desarrollo}, Desarrollo:} describe los datos, la selección de variables, la detección y corrección de fugas, la formulación de las dos tareas, los modelos y sus líneas base, y el servicio de inferencia.
+    \item \textbf{Capítulo~\ref{chp:resultados}, Resultados y discusión:} presenta los resultados de las dos tareas con sus intervalos de confianza, el análisis de interpretabilidad y la discusión de su validez y sus límites.
+    \item \textbf{Capítulo~\ref{chp:gestion}, Gestión del proyecto:} recoge la planificación, el desarrollo temporal y los recursos del proyecto.
+    \item \textbf{Capítulo~\ref{chp:conclusiones}, Conclusiones:} revisa el cumplimiento de cada objetivo y plantea las líneas de trabajo futuro.
 \end{itemize}
+
+Los anexos recogen la lista de comprobación de la revisión sistemática (Anexo~\ref{anx:prisma}), la auditoría de la primera formulación de la propagación (Anexo~\ref{anx:auditoria}) y la descripción de la aplicación web (Anexo~\ref{anx:web}).
