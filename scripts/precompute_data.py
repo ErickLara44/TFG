@@ -14,6 +14,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
 from src import config
+from src.cubo_cache import CuboPorVentanas
+from src.data.empaquetar_parches import empaquetar_mes, recuperar_estado
 from src.features import CALENDAR_FEATURES, IGNITION_FEATURES, RETARDO_VEGETACION
 from src.firms import abrir_con_etiqueta
 from src.paths import require_free_space
@@ -74,6 +76,16 @@ def main():
     parser.add_argument("--sobrescribir", action="store_true",
                         help="Borra el directorio de salida si ya existe. Sin esto (y sin "
                              "--resume) el guion se niega a arrancar sobre uno existente.")
+    parser.add_argument("--comprimir", action="store_true",
+                        help="Guarda los parches comprimidos sin perdida (~14 %% del tamanyo).")
+    parser.add_argument("--cache_cubo", type=str, default=None,
+                        help="Directorio local donde descomprimir el cubo por ventanas, para "
+                             "no descomprimir 521 dias cada mes. Hasta ~50 GB.")
+    parser.add_argument("--trabajadores", type=int, default=1,
+                        help="Procesos que descomprimen el cubo (solo con --cache_cubo).")
+    parser.add_argument("--tar_dir", type=str, default=None,
+                        help="Mueve cada mes terminado a un .tar de este directorio, con el "
+                             "estado.json para reanudar con --resume. Pensado para Drive.")
     args = parser.parse_args()
 
     print(f"🚀 Iniciando pre-computación de datos (CHUNKED MODE)...")
@@ -90,6 +102,13 @@ def main():
     if args.out_dir:
         output_dir_base = Path(args.out_dir)
     
+    if args.tar_dir:
+        if not args.resume and (Path(args.tar_dir) / "estado.json").exists():
+            sys.exit(f"❌ {args.tar_dir} ya tiene una generacion. Continuala con --resume "
+                     f"o usa un --tar_dir nuevo.")
+        if args.resume:
+            recuperar_estado(output_dir_base, args.tar_dir)
+
     # Un parche son 1,69 MB (36 canales x 3 pasos x 64x64 float32) y esto genera
     # decenas de miles. Comprobarlo AHORA y no a las diez horas: el disco interno
     # tiene 2,6 GB libres, asi que un IBERFIRE_PROCESSED_DIR mal puesto o un disco
@@ -108,7 +127,9 @@ def main():
         sys.exit(f"❌ {output_dir_base} se empezo con {contrato_de_parches(output_dir_base)} "
                  f"y el codigo de hoy genera {contrato_actual()}: no se reanuda "
                  f"encima. Usa un --out_dir nuevo.")
-    require_free_space(260 if not args.resume else 20, output_dir_base.parent)
+    # Comprimidos son ~25 GB, y con --tar_dir aqui solo esta el mes en curso.
+    gb = 5 if args.tar_dir else 35 if args.comprimir else 260
+    require_free_space(min(gb, 20) if args.resume else gb, output_dir_base.parent)
 
     # Estado para reanudar. Una generacion completa son ~145.000 parches y
     # varias horas; sin esto, cualquier corte (y ya hubo uno por memoria)
@@ -202,6 +223,10 @@ def main():
     
     import calendar
 
+    cubo = (CuboPorVentanas(config.DATACUBE_PATH, config.PROCESSED_DIR / 'is_fire_firms.nc',
+                            args.cache_cubo, args.trabajadores)
+            if args.cache_cubo else None)
+
     for year in years_to_process:
         print(f"\n⚡ Procesando Año: {year}...")
         
@@ -248,9 +273,13 @@ def main():
                 # Cargar chunk MENSUAL (+ buffer)
                 # -------------------------------------
                 print(f"   ⏳ Cargando chunk {slice_start} a {end_date} en memoria RAM...")
-                ds_chunk = (ds_full[variables_necesarias(ds_full)]
-                            .sel(time=slice(slice_start, end_date))
-                            .load())
+                necesarias = variables_necesarias(ds_full)
+                if cubo is not None:
+                    ds_chunk = cubo.trozo(necesarias, slice_start, end_date)
+                else:
+                    ds_chunk = (ds_full[necesarias]
+                                .sel(time=slice(slice_start, end_date))
+                                .load())
                 ds_full.close()
                 
                 if len(ds_chunk.time) == 0:
@@ -357,6 +386,7 @@ def main():
                          datasets_dict['test_deployment'].spatial_mask = s_split['test']
 
                 # Loop de guardado
+                rangos = {}
                 for split_name, dataset in datasets_dict.items():
                     split_dir = output_dir_base / split_name
                     split_dir.mkdir(parents=True, exist_ok=True)
@@ -364,17 +394,27 @@ def main():
                     start_idx = global_indices[split_name]
                     from src.data.data_ignition_improved import precompute_patches
                     
-                    res = precompute_patches(dataset, split_dir, start_index=start_idx)
+                    res = precompute_patches(dataset, split_dir, start_index=start_idx,
+                                             comprimir_x=args.comprimir)
                     # Se avanza por los indices CONSUMIDOS, no por los guardados:
                     # un fallo deja un hueco en la numeracion, y avanzar por
                     # `guardados` haria que el mes siguiente pisara ficheros que
                     # ya existen. [H9]
                     global_indices[split_name] += res["consumidos"]
+                    rangos[split_name] = (start_idx, global_indices[split_name])
                 
                 # Limpiar memoria del MES
+                # `dataset` es la variable del bucle de arriba: si no se suelta,
+                # el mes siguiente se carga con este todavia en memoria (16 GB
+                # de pico en vez de 9).
                 del ds_chunk
                 del datasets_dict
+                dataset = None
                 gc.collect()
+
+                # Antes de apuntar el mes: si el .tar falla, el mes se rehace.
+                if args.tar_dir:
+                    empaquetar_mes(output_dir_base, args.tar_dir, year, month, rangos)
 
                 meses_hechos.add((year, month))
                 output_dir_base.mkdir(parents=True, exist_ok=True)
@@ -382,6 +422,8 @@ def main():
                     json.dump({"meses_hechos": sorted(meses_hechos),
                                "indices": global_indices,
                                **contrato_actual()}, f)
+                if args.tar_dir:
+                    shutil.copyfile(estado_path, Path(args.tar_dir) / "estado.json")
                 
             except SoporteDegradado:
                 # No se captura: si el soporte se esta degradando, seguir

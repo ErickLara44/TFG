@@ -42,7 +42,8 @@ def main():
     ap.add_argument("--out", default=str(config.OUTPUTS_DIR / "test_results_v2.json"))
     args = ap.parse_args()
 
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    device = torch.device("cuda" if torch.cuda.is_available() else
+                          "mps" if torch.backends.mps.is_available() else "cpu")
     model, ck = cargar_checkpoint(args.model_path, device)
     umbral = float(ck["umbral"])
     print(f"📐 Umbral leido del checkpoint (elegido en validacion): {umbral:.4f}")

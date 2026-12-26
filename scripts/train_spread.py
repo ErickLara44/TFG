@@ -439,7 +439,8 @@ def main():
 
     torch.manual_seed(args.semilla)
     np.random.default_rng(args.semilla)
-    dispositivo = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    dispositivo = torch.device("cuda" if torch.cuda.is_available() else
+                               "mps" if torch.backends.mps.is_available() else "cpu")
     print(f"🚀 propagacion en {dispositivo} | hidden={args.hidden}")
 
     stats = json.loads((config.PROCESSED_DIR / "spread_stats.json").read_text())

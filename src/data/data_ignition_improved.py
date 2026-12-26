@@ -26,6 +26,7 @@ from src.features import (
     retardo_dias,
     variable_clc,
 )
+from src.data.parche_comprimido import comprimir, descomprimir
 from src.paths import esperar_soporte, processed_dir
 
 
@@ -956,7 +957,10 @@ class PrecomputedIgnitionDataset(Dataset):
         ultimo = None
         for espera in self.ESPERAS_REINTENTO:
             try:
-                return torch.load(ruta)
+                datos = torch.load(ruta)
+                if "x_zip" in datos:   # precompute_patches(comprimir_x=True)
+                    datos["x"] = descomprimir(datos.pop("x_zip"), datos.pop("x_forma"))
+                return datos
             except Exception as e:  # ver el comentario del try de abajo
                 ultimo = e
                 time.sleep(espera)
@@ -1079,7 +1083,7 @@ class PrecomputedIgnitionDataset(Dataset):
 
         return x, y
 
-def precompute_patches(dataset, output_dir, start_index=0):
+def precompute_patches(dataset, output_dir, start_index=0, comprimir_x=False):
     """
     Genera y guarda los parches en disco para entrenamiento rápido.
 
@@ -1092,6 +1096,8 @@ def precompute_patches(dataset, output_dir, start_index=0):
         dataset (IgnitionDataset): Dataset original (lento)
         output_dir (str): Directorio donde guardar los .pt
         start_index (int): Índice inicial para nombrar los archivos (utile para chunking)
+        comprimir_x (bool): guarda `x` comprimido sin perdida (x_zip y x_forma);
+            PrecomputedIgnitionDataset lo lee igual. Ver src/data/parche_comprimido.py
 
     Returns:
         dict: Con claves 'guardados' (parches guardados exitosamente),
@@ -1123,7 +1129,8 @@ def precompute_patches(dataset, output_dir, start_index=0):
             x, y = dataset[i]
             meta = dataset.samples[i]
             torch.save({
-                'x': x.clone(),
+                **({'x_zip': comprimir(x), 'x_forma': list(x.shape)} if comprimir_x
+                   else {'x': x.clone()}),
                 'y': y.clone(),
                 'time_index': int(meta['time_index']),
                 'cy': int(meta['y']),

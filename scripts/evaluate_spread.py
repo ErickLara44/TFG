@@ -121,7 +121,8 @@ def main():
                            rasgos_frente=rasgos_frente, canales_modelo=ck["canales"])
     cargador = DataLoader(datos, batch_size=16, shuffle=False)
 
-    disp = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    disp = torch.device("cuda" if torch.cuda.is_available() else
+                        "mps" if torch.backends.mps.is_available() else "cpu")
     modelo = construir_modelo_propagacion(ck.get("arquitectura", "convlstm"),
                                           input_channels=ck["n_channels"],
                                           hidden_dims=ck["hidden_dims"]).to(disp)
