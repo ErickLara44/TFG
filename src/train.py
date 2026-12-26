@@ -325,8 +325,15 @@ def construir_scheduler(optimizer, epocas: int, pasos_por_epoca: int,
     return optim.lr_scheduler.LambdaLR(optimizer, factor), True
 
 
+def precision_mixta(device, activa):
+    """Contexto de precision mixta. En CUDA, float16 (la T4 no tiene bfloat16)."""
+    return torch.autocast(device.type, enabled=activa,
+                          dtype=torch.float16 if device.type == "cuda" else torch.bfloat16)
+
+
 def entrenar_una_epoca(model, loader, criterion, optimizer, device, T,
-                       scheduler_por_paso=None):
+                       scheduler_por_paso=None, escalador=None):
+    """`escalador` es un torch.amp.GradScaler: con el, precision mixta."""
     model.train()
     total, n_batches = 0.0, 0
     pbar = tqdm(loader, desc="Train")
@@ -341,10 +348,18 @@ def entrenar_una_epoca(model, loader, criterion, optimizer, device, T,
                 "efectivo del dataset sin conocer."
             )
         optimizer.zero_grad()
-        loss = criterion(model(x)["ignition"], y.squeeze(1))
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        optimizer.step()
+        with precision_mixta(device, escalador is not None):
+            loss = criterion(model(x)["ignition"], y.squeeze(1))
+        if escalador is None:
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+        else:
+            escalador.scale(loss).backward()
+            escalador.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            escalador.step(optimizer)
+            escalador.update()
         if scheduler_por_paso is not None:
             scheduler_por_paso.step()
         total += loss.item()
@@ -353,7 +368,7 @@ def entrenar_una_epoca(model, loader, criterion, optimizer, device, T,
     return total / max(1, n_batches)
 
 
-def validar(model, loader, criterion, device, T):
+def validar(model, loader, criterion, device, T, amp=False):
     """Devuelve (loss, auprc, y_true, probs). NO elige umbral: ese es el punto."""
     model.eval()
     total, n_batches = 0.0, 0
@@ -363,7 +378,9 @@ def validar(model, loader, criterion, device, T):
             x, y = x.to(device), y.to(device)
             if T is not None:
                 x = x[:, -T:]
-            logits = model(x)["ignition"]
+            with precision_mixta(device, amp):
+                logits = model(x)["ignition"]
+            logits = logits.float()
             total += criterion(logits, y.squeeze(1)).item()
             n_batches += 1
             ys.append(y.squeeze(1).cpu().numpy())
@@ -446,6 +463,10 @@ def main():
     ap.add_argument("--aumento-centrado", action="store_true",
                     help="Flip y rotacion que conservan el pixel etiquetado en "
                          "(32,32). Ver augment_patch.")
+    ap.add_argument("--dropout", type=float, default=0.2)
+    ap.add_argument("--amp", action="store_true",
+                    help="Precision mixta. Solo con CUDA. El umbral y el AUPRC finales "
+                         "se calculan siempre en precision completa.")
     args = ap.parse_args()
     hidden = leer_hidden(args.hidden)
     lr = args.lr or config.TRAINING_CONFIG["learning_rate"]
@@ -467,6 +488,9 @@ def main():
     sembrar(args.semilla)
     DEVICE = torch.device("cuda" if torch.cuda.is_available() else
                           "mps" if torch.backends.mps.is_available() else "cpu")
+    if args.amp and DEVICE.type != "cuda":
+        raise SystemExit("--amp solo funciona con una GPU de NVIDIA.")
+    escalador = torch.amp.GradScaler("cuda") if args.amp else None
     print(f"🚀 Device: {DEVICE}")
 
     PATCHES_DIR = Path(args.patches)
@@ -529,7 +553,7 @@ def main():
         raise SystemExit(f"Se piden {T} dias y el parche trae {t_real}.")
 
     model = construir_modelo_ignicion(args.arquitectura, c_real, T,
-                                      hidden).to(DEVICE)
+                                      hidden, dropout=args.dropout).to(DEVICE)
 
     if args.series:
         # La cache ya tiene todas las etiquetas en memoria: se mide sobre el
@@ -559,7 +583,7 @@ def main():
     scheduler, por_paso = construir_scheduler(optimizer, epochs, len(train_loader),
                                               args.calentamiento)
     hiper = {"lr": lr, "weight_decay": wd, "hidden": hidden, "batch_size": bs,
-             "calentamiento": args.calentamiento,
+             "calentamiento": args.calentamiento, "dropout": args.dropout, "amp": args.amp,
              "aumento_centrado": args.aumento_centrado, "semilla": args.semilla}
     print(f"⚙️  {hiper}")
     criterion = nn.BCEWithLogitsLoss(
@@ -601,8 +625,10 @@ def main():
     for epoch in range(epochs):
         print(f"\nEpoch {epoch + 1}/{epochs}")
         tr = entrenar_una_epoca(model, train_loader, criterion, optimizer, DEVICE, T,
-                                scheduler_por_paso=scheduler if por_paso else None)
-        vl, auprc, y_true, probs = validar(model, val_loader, criterion, DEVICE, T)
+                                scheduler_por_paso=scheduler if por_paso else None,
+                                escalador=escalador)
+        vl, auprc, y_true, probs = validar(model, val_loader, criterion, DEVICE, T,
+                                           amp=args.amp)
         if not por_paso:
             scheduler.step()
         lr = optimizer.param_groups[0]["lr"]
