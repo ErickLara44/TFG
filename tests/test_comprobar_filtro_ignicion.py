@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
+import xgboost as xgb
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "scripts"))
@@ -104,6 +105,54 @@ def test_los_modelos_dan_las_notas_de_la_memoria():
         assert np.allclose(notas[k], pub[k].to_numpy()[idx], atol=2e-3), k
 
 
+def _control(mes="2023-03"):
+    """Los 40 primeros parches del mes: entradas y notas con las que se hizo la memoria."""
+    pub = cf.predicciones_publicadas()
+    pub = pub[pub["mes"] == mes].reset_index(drop=True)
+    arboles = xgb.Booster(model_file=str(cf.DATOS / "xgboost_parche_ajustado_v3.ubj"))
+    X = cf.entradas_publicadas()[mes]
+    return X, {k: pub[k].to_numpy()[:len(X)].copy() for k in cf.MIEMBROS}, pub, arboles
+
+
+def test_las_entradas_de_control_dan_las_notas_publicadas():
+    assert set(cf.entradas_publicadas()) == set(cf.MESES)
+    for mes in ("2023-03", "2024-08"):
+        X, notas, _, arboles = _control(mes)
+        assert X.shape == (cf.N_CONTROL, 12 * cf.N_CANALES)
+        assert np.abs(arboles.predict(xgb.DMatrix(X)) - notas["xgboost"]).max() < 1e-6
+
+
+def test_un_redondeo_que_cambia_de_rama_a_xgboost_no_para(capsys):
+    """Marzo de 2023: el ultimo decimal de una media mueve 0,0287 una nota."""
+    ref, notas, pub, arboles = _control()
+    X = ref.copy()
+    j = [cf.nombre_columna(k) for k in range(X.shape[1])].index("media de day_of_year_sin, dia 0")
+    X[8, j] = np.nextafter(X[8, j], np.float32(-np.inf))
+    notas["xgboost"] = arboles.predict(xgb.DMatrix(X))
+    assert np.abs(notas["xgboost"] - pub["xgboost"][:len(X)]).max() > 0.02
+    cf.comprobar_control("2023-03", X, notas, pub, ref, arboles)
+    assert "XGBoost cambia de rama en 1" in capsys.readouterr().out
+
+
+def test_un_dato_distinto_si_para_y_dice_cual():
+    ref, notas, pub, arboles = _control()
+    X = ref.copy()
+    j = [cf.nombre_columna(k) for k in range(X.shape[1])].index("centro de FWI, dia 0")
+    X[5, j] += 0.01
+    with pytest.raises(SystemExit, match=r"parche 5.*centro de FWI, dia 0"):
+        cf.comprobar_control("2023-03", X, notas, pub, ref, arboles)
+    X[5, j] = np.nan
+    with pytest.raises(SystemExit, match="centro de FWI, dia 0"):
+        cf.comprobar_control("2023-03", X, notas, pub, ref, arboles)
+
+
+def test_una_red_que_no_da_su_nota_para():
+    ref, notas, pub, arboles = _control()
+    notas["cnn"][3] += 0.01
+    with pytest.raises(SystemExit, match="cnn"):
+        cf.comprobar_control("2023-03", ref, notas, pub, ref, arboles)
+
+
 def _escribir(cubo, ruta):
     ds = cubo.drop_vars("is_fire_firms")
     ds.to_netcdf(ruta, encoding={v: {"zlib": True, "chunksizes": (20, 40, 40)}
@@ -143,6 +192,30 @@ def test_para_si_el_mes_no_reproduce_el_conjunto_publicado(cubo, tmp_path):
     with pytest.raises(SystemExit, match="no reproduce"):
         cf.procesar_mes("2020-07", lector, _Falsos(), 20, tmp_path / "m.npz", publicado=malo)
     assert not (tmp_path / "m.npz").exists()
+
+
+def test_el_mes_pasa_al_control_sus_primeros_parches_en_orden(cubo, tmp_path, monkeypatch):
+    """Los 40 van en dos lotes, el segundo mezclado con los de fuera del filtro."""
+    nc, eti = tmp_path / "cubo.nc", tmp_path / "is_fire_firms.nc"
+    _escribir(cubo, nc)
+    cubo[["is_fire_firms"]].to_netcdf(eti)
+    lector = cf.CuboPorVentanas(nc, eti, tmp_path / "cache")
+    visto = {}
+
+    class Espia(IgnitionDataset):
+        def __init__(self, ds, *a, **k):
+            super().__init__(ds, *a, **k)
+            fechas = [pd.Timestamp(ds.time.values[s["time_index"]]).toordinal() for s in self.samples]
+            visto["pub"] = pd.DataFrame({"y": [int(s["label"]) for s in self.samples],
+                                         "fecha_t": fechas})
+            visto["X"] = np.stack([cf.vector_completo(self[i][0]) for i in range(cf.N_CONTROL)])
+
+    monkeypatch.setattr(cf, "IgnitionDataset", Espia)
+    monkeypatch.setattr(_Falsos, "arboles", None, raising=False)
+    cf.procesar_mes("2020-07", lector, _Falsos(), 20, tmp_path / "a.npz", publicado=None)
+    monkeypatch.setattr(cf, "comprobar_control", lambda mes, X, *resto: visto.update(control=X))
+    cf.procesar_mes("2020-07", lector, _Falsos(), 20, tmp_path / "b.npz", publicado=visto["pub"])
+    assert cf.LOTE < cf.N_CONTROL and np.array_equal(visto["control"], visto["X"])
 
 
 def test_resumen_a_mano():

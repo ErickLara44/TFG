@@ -23,7 +23,7 @@ Reglas fijadas antes de mirar ningun resultado:
   - Se cuenta lo que salga.
 
 Cada mes se comprueba contra lo publicado (igniciones, tamanyo del dominio y
-notas de los primeros parches) y se guarda en --salida; si se corta, el mismo
+entradas y notas de los primeros parches) y se guarda en --salida; si se corta, el mismo
 comando sigue por donde iba.
 
     python scripts/comprobar_filtro_ignicion.py --salida DIR --cache_cubo DIR
@@ -49,7 +49,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / "scripts"))
 
-from baselines_ignicion import VISTAS, vector_completo  # noqa: E402
+from baselines_ignicion import N_CANALES, VISTAS, vector_completo  # noqa: E402
 from precompute_data import BUFFER_DIAS, variables_necesarias  # noqa: E402
 from src import config  # noqa: E402
 from src.cubo_cache import CuboPorVentanas  # noqa: E402
@@ -72,6 +72,8 @@ MIEMBROS = ("xgboost", *PESOS)
 MODELOS = ("ensamble", "xgboost", "convlstm", "cnn")
 CONTROL, IGNICION, NEGATIVO = 0, 1, 2
 N_CONTROL, TOLERANCIA = 40, 5e-3
+# Redondeo admitido en las entradas: el mismo que en comprobar_parches.py.
+TOLERANCIA_ENTRADAS = 1e-5
 LOTE = 32
 REMUESTRAS, SEMILLA = 1000, 0
 
@@ -181,8 +183,58 @@ def predicciones_publicadas():
     return d
 
 
+def entradas_publicadas():
+    """{mes: (40, 444)}: lo que vio XGBoost en los primeros parches de cada mes."""
+    with np.load(DATOS / "entradas_control_v3.npz") as z:
+        X, fila = z["X"], z["fila"]
+    mes = predicciones_publicadas()["mes"].to_numpy()[fila]
+    return {m: X[mes == m] for m in MESES}
+
+
+def nombre_columna(j):
+    """Nombre de una columna de `vector_completo`."""
+    que, resto = divmod(int(j), 3 * N_CANALES)
+    t, c = divmod(resto, N_CANALES)
+    return f"{('centro', 'media', 'maximo', 'desviacion')[que]} de {IGNITION_CHANNELS[c]}, dia {t - 2}"
+
+
+def comprobar_control(mes, X, notas, publicado, ref, arboles):
+    """Los primeros parches del mes tienen que ser los de la memoria.
+
+    Se exige a las entradas y a las redes, no a la nota de XGBoost: va a
+    escalones, y el ultimo decimal de una media, que cambia con el procesador,
+    puede moverla varias centesimas. Para XGBoost basta con que las entradas
+    sean las mismas y que el modelo de la nota publicada con las de la memoria.
+    """
+    n = len(X)
+    pub = {k: publicado[k].to_numpy()[:n] for k in MIEMBROS}
+    # Relativa al valor, con suelo 1, como en comprobar_parches.py.
+    dif = np.abs(X.astype(np.float64) - ref[:n]) / np.maximum(np.abs(ref[:n]), 1)
+    malas = ~(dif <= TOLERANCIA_ENTRADAS)            # tambien si es NaN
+    if malas.any():
+        orden = np.argsort(-np.where(np.isnan(dif), np.inf, dif), axis=None)[:min(8, malas.sum())]
+        lista = "; ".join(f"parche {i}, {nombre_columna(j)}: {X[i, j]:.7g} y en la memoria "
+                          f"{ref[i, j]:.7g}" for i, j in zip(*np.unravel_index(orden, dif.shape)))
+        raise SystemExit(f"{mes}: hay datos distintos de los de la memoria en "
+                         f"{malas.any(axis=1).sum()} de {n} parches. {lista}")
+    redes = {k: float(np.abs(notas[k][:n] - pub[k]).max()) for k in PESOS}
+    k = max(redes, key=redes.get)
+    if not redes[k] <= TOLERANCIA:
+        raise SystemExit(f"{mes}: {k} no reproduce las notas de la memoria ({redes[k]:.4f}).")
+    modelo = float(np.abs(arboles.predict(xgb.DMatrix(ref[:n])) - pub["xgboost"]).max())
+    if not modelo <= 1e-5:
+        raise SystemExit(f"{mes}: XGBoost no da las notas de la memoria con sus mismas "
+                         f"entradas ({modelo:.4f}).")
+    salto = np.abs(notas["xgboost"][:n] - pub["xgboost"])
+    i, j = np.unravel_index(dif.argmax(), dif.shape)
+    print(f"   control: {n} parches iguales salvo redondeo (hasta {dif[i, j]:.0e}, "
+          f"{nombre_columna(j)}). Redes: {redes[k]:.0e}. XGBoost cambia de rama en "
+          f"{(salto > 1e-4).sum()} (hasta {salto.max():.4f}).")
+
+
 # --- 3. un mes -----------------------------------------------------------------
-def procesar_mes(mes, lector, modelos, n_negativos, salida, publicado, dominio_publicado=None):
+def procesar_mes(mes, lector, modelos, n_negativos, salida, publicado, dominio_publicado=None,
+                 entradas=None):
     anyo, m = map(int, mes.split("-"))
     ini = pd.Timestamp(anyo, m, 1)
     fin = pd.Timestamp(anyo, m, calendar.monthrange(anyo, m)[1])
@@ -212,19 +264,16 @@ def procesar_mes(mes, lector, modelos, n_negativos, salida, publicado, dominio_p
     d.samples = d.samples[:N_CONTROL] + [
         {"time_index": f.t, "y": f.y, "x": f.x, "label": float(f.label)}
         for f in fuera.itertuples()]
-    notas = {k: [] for k in MIEMBROS}
+    n_control = len(d) - len(fuera)
+    notas, control = {k: [] for k in MIEMBROS}, []
     for i in range(0, len(d), LOTE):
         x = torch.stack([d[j][0] for j in range(i, min(i + LOTE, len(d)))])
+        control += [vector_completo(p)[VISTAS["parche"]] for p in x[:max(0, n_control - i)]]
         for k, v in modelos.puntuar(x).items():
             notas[k].append(v)
     notas = {k: np.concatenate(v) for k, v in notas.items()}
-    n_control = len(d) - len(fuera)
     if publicado is not None:
-        peor = max(np.abs(notas[k][:n_control] - publicado[k].to_numpy()[:n_control]).max()
-                   for k in MIEMBROS)
-        print(f"   control: {n_control} parches, diferencia maxima con la memoria {peor:.1e}")
-        if peor > TOLERANCIA:
-            raise SystemExit(f"{mes}: las notas no reproducen las de la memoria ({peor:.4f}).")
+        comprobar_control(mes, np.stack(control), notas, publicado, entradas, modelos.arboles)
     t = np.array([s["time_index"] for s in d.samples])
     tmp = Path(f"{salida}.tmp.npz")
     np.savez_compressed(
@@ -410,7 +459,7 @@ def main():
     if faltan and not args.solo_resumen:
         dev = "cuda" if torch.cuda.is_available() else "cpu"
         print(f"Faltan {len(faltan)} de {len(MESES)} meses. Modelos en {dev}.", flush=True)
-        modelos, pub = Modelos(dev), predicciones_publicadas()
+        modelos, pub, entradas = Modelos(dev), predicciones_publicadas(), entradas_publicadas()
         dominio = json.loads((RAIZ / "outputs/prevalencia_real_ignicion.json").read_text()
                              )["por_mes"]["test"]
         lector = CuboPorVentanas(config.DATACUBE_PATH, config.PROCESSED_DIR / "is_fire_firms.nc",
@@ -420,7 +469,7 @@ def main():
             print(f"\n=== {mes}", flush=True)
             r = procesar_mes(mes, lector, modelos, args.negativos, carpeta / f"{mes}.npz",
                              pub[pub["mes"] == mes].reset_index(drop=True),
-                             dominio[mes]["dominio"])
+                             dominio[mes]["dominio"], entradas[mes])
             print(f"   {mes}: {r['igniciones'].sum()} igniciones, {r['igniciones'][1:].sum()} fuera "
                   f"del filtro. {(time.time() - t0) / 60:.1f} min", flush=True)
     res = resumir(carpeta)
