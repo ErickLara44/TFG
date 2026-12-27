@@ -257,8 +257,31 @@ def _con_reintentos(hacer_peticion, dormir, que=""):
         f"{INTENTOS_MAXIMOS} intentos{f' contra {que}' if que else ''}")
 
 
+def ultimas_versiones(items: list[dict]) -> list[dict]:
+    """Un solo item por fecha: el de RT mas alto.
+
+    LAI se publica varias veces por decena (RT0 casi en tiempo real, RT1, RT2 y
+    RT6, la definitiva). Desde 2025 el catalogo las tiene todas: 164 items para
+    61 decenas. Con dos items de la misma fecha `decadal_a_diario` se para por
+    indices repetidos. En los meses de control de 2024 solo estaba RT6.
+    """
+    import re
+
+    def version(item):
+        m = re.search(r"-RT(\d+)_", item["id"] or "")
+        return int(m.group(1)) if m else -1
+
+    if not any(version(i) >= 0 for i in items):
+        return items                # NDVI, SWI y LST no llevan version (LST: 24 por dia)
+    mejores: dict = {}
+    for i in items:
+        if i["fecha"] not in mejores or version(i) > version(mejores[i["fecha"]]):
+            mejores[i["fecha"]] = i
+    return [mejores[f] for f in sorted(mejores)]
+
+
 def buscar_items(coleccion: str, inicio, fin, bbox=None, sesion=None,
-                 orden=None, limite=None, dormir=None) -> list[dict]:
+                 orden=None, limite=None, dormir=None, normalizar=None) -> list[dict]:
     """Items REALES de la coleccion en la ventana, agotando la paginacion.
 
     Quedarse con la primera pagina da un mes incompleto, y el fallo aparece
@@ -270,6 +293,9 @@ def buscar_items(coleccion: str, inicio, fin, bbox=None, sesion=None,
         sesion = requests.Session()
     if dormir is None:
         dormir = time.sleep
+    if normalizar is None:
+        def normalizar(item):
+            return _normalizar(item, coleccion)
 
     cuerpo = {"collections": [coleccion],
               "bbox": list(bbox if bbox is not None else BBOX_IBERIA),
@@ -294,8 +320,7 @@ def buscar_items(coleccion: str, inicio, fin, bbox=None, sesion=None,
             dormir, f"{STAC}/search")
         r.raise_for_status()
         pagina = r.json()
-        salida.extend(x for x in (_normalizar(i, coleccion)
-                                  for i in pagina.get("features", []))
+        salida.extend(x for x in (normalizar(i) for i in pagina.get("features", []))
                       if inicio <= x["fecha"] <= fin)
         if limite and len(salida) >= limite:
             return salida[:limite]

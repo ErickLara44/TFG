@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 import xarray as xr
 
-from src.ingesta.cdse import BBOX_IBERIA
+from src.ingesta.cdse import BBOX_IBERIA, ultimas_versiones
 
 # Colecciones de LST
 COLECCION_LST_PRODUCCION = "clms_lst_global_3km_hourly_v3_nc"
@@ -375,7 +375,7 @@ def proveer_mes(anyo: int, mes: int, estaticas,
         vaciar el area de paso al cerrarlo.
         """
         recogido = []
-        for item in _buscar(coleccion, inicio, fin):
+        for item in ultimas_versiones(_buscar(coleccion, inicio, fin)):
             ruta = area_de_paso / f"{item['id']}.nc"
             try:
                 servido = _ya_servible(ruta, extraer)

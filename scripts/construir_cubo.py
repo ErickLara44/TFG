@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Construye el cubo 2025-2026 mes a mes, reanudable.
 
-ESTE CLI TODAVIA NO PUEDE CORRER. Le falta `proveer_mes` en los tres modulos de
-ingesta -- src/ingesta/era5.py, src/ingesta/fwi_ewds.py y src/ingesta/clms.py --
-que es la pieza que descarga, remalla y devuelve {nombre: DataArray(time, y, x)}
-para un mes. Esta sin escribir a proposito: necesita una cuenta de CDSE y una
-via de descarga de CLMS que todavia no estan resueltas (spec 2026-09-25,
-seccion 3.1 y Task 0 del plan). Hasta entonces, la linea de uso de abajo se
-para nada mas empezar, con un NotImplementedError que nombra la pieza que
-falta. Lo que si funciona hoy es --solo-listar, que no toca ninguna fuente.
+    ./.venv/bin/python scripts/construir_cubo.py --desde 2025-01 --hasta 2026-08
 
-    ./.venv/bin/python scripts/construir_cubo.py --desde 2025-01 --hasta 2026-09
+--via elige como se lee CLMS: "netcdf" baja los ficheros globales (~25 GB por
+mes) y "cog" lee solo la ventana de Iberia por S3 (src/ingesta/cog.py). La
+segunda es la que usa colab/cubo_2025_2026.ipynb.
+
+--copia DIR guarda ademas cada mes terminado en DIR (en Colab, Drive) y da por
+hechos los que ya esten alli.
 
 Un fichero por mes en <PROCESSED_DIR>/cubo_nuevo/. Reanudable: salta los meses
 que ya existen, igual que scripts/download_firms.py.
@@ -189,6 +187,17 @@ def liberar_area_de_paso(area, minimo_libre_gb=80.0, libres_gb=None,
     return borrados
 
 
+def copiar_atomico(ruta, directorio) -> Path:
+    """Copia con temporal y renombrado: un corte no deja un mes a medias en Drive."""
+    import shutil
+
+    directorio = Path(directorio)
+    directorio.mkdir(parents=True, exist_ok=True)
+    tmp = directorio / f"{Path(ruta).name}.parcial"
+    shutil.copyfile(ruta, tmp)
+    return tmp.replace(directorio / Path(ruta).name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--desde", required=True, help="AAAA-MM")
@@ -206,7 +215,13 @@ def main():
                     "sino al cerrar el mes. Cuesta ~25 GB de disco mientras "
                     "dura el mes y a cambio un corte duro -- SIGKILL, el disco "
                     "desmontandose -- no obliga a volver a bajarlo todo.")
+    ap.add_argument("--via", choices=["netcdf", "cog"], default="netcdf",
+                    help="como se lee CLMS: ficheros globales o ventana por S3")
+    ap.add_argument("--copia", type=Path, default=None,
+                    help="directorio donde copiar cada mes terminado")
     args = ap.parse_args()
+    if args.via == "cog" and args.lst_coleccion == "control":
+        ap.error("--via cog no tiene la coleccion de control de LST (5 km V2)")
 
     destino = processed_dir() / "cubo_nuevo"
     destino.mkdir(parents=True, exist_ok=True)
@@ -234,8 +249,8 @@ def main():
 
     pendientes = [
         (a, m) for a, m in meses(args.desde, args.hasta)
-        if not (destino / nombre_fichero_mes(a, m, args.lst_coleccion,
-                                             ultimo_dia)).exists()]
+        if not any((d / nombre_fichero_mes(a, m, args.lst_coleccion, ultimo_dia)).exists()
+                   for d in (destino, args.copia) if d is not None)]
     print(f"{len(pendientes)} meses pendientes, destino {destino}, "
           f"coleccion LST: {args.lst_coleccion}")
     if args.solo_listar:
@@ -250,12 +265,17 @@ def main():
     # ya, no despues de una comprobacion de espacio que quiza tambien falle.
     proveer_era5 = exigir_proveer_mes(era5, "ERA5-Land, las 11 meteorologicas")
     proveer_fwi = exigir_proveer_mes(fwi_ewds, "FWI de EWDS")
-    proveer_clms = exigir_proveer_mes(clms, "CLMS: NDVI, LAI, SWI_001, SWI_020, LST")
+    if args.via == "cog":
+        from src.ingesta import cog
+        proveer_clms = cog.proveer_mes
+    else:
+        proveer_clms = exigir_proveer_mes(clms, "CLMS: NDVI, LAI, SWI_001, SWI_020, LST")
 
     # ~2,8 GB por variable y mes de margen; se comprueba ANTES de empezar a
     # escribir, no antes de listar: listar no toca el disco.
-    require_free_space(60, destino)
+    require_free_space(15 if args.via == "cog" else 60, destino)
 
+    import cdsapi
     import pandas as pd
     import xarray as xr
 
@@ -310,8 +330,11 @@ def main():
             fuentes = fuentes_de_control(ruta_produccion, solo_lst["LST"])
         else:
             fuentes = {}
-            fuentes.update(proveer_era5(a, m, estaticas, ultimo_dia=ultimo_dia))
-            fuentes.update(proveer_fwi(a, m, estaticas))
+            # Con su cliente: sin el, `proveer_mes` solo sirve si el fichero ya
+            # esta bajado. Son dos servidores distintos, el CDS y el EWDS.
+            fuentes.update(proveer_era5(a, m, estaticas, cliente=cdsapi.Client(),
+                                        ultimo_dia=ultimo_dia))
+            fuentes.update(proveer_fwi(a, m, estaticas, cliente=fwi_ewds.cliente_ewds()))
             fuentes.update(proveer_clms(a, m, estaticas,
                                         coleccion_lst=coleccion_lst,
                                         conservar_crudos=args.conservar_crudos))
@@ -326,8 +349,10 @@ def main():
             raise RuntimeError(
                 f"{a}-{m:02d}: no se escribe, no coincide con el cubo de "
                 "referencia:\n  " + "\n  ".join(problemas))
-        escribir_mes_atomico(
+        ruta_mes = escribir_mes_atomico(
             ds, destino / nombre_fichero_mes(a, m, args.lst_coleccion, ultimo_dia))
+        if args.copia is not None:
+            copiar_atomico(ruta_mes, args.copia)
         if args.conservar_crudos:
             # DESPUES de escribir, nunca antes. Y por espacio, no por mes: ver
             # `liberar_area_de_paso`.

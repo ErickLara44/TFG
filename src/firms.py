@@ -44,10 +44,10 @@ FICHEROS = (("modis_sp_2009_2024.csv", "MODIS"),
             ("viirs_snpp_sp_2012_2024.csv", "VIIRS"))
 
 
-def cargar(firms_dir, verbose=True):
+def cargar(firms_dir, verbose=True, ficheros=FICHEROS):
     """Detecciones utiles de ambos sensores, ya filtradas por tipo y confianza."""
     trozos = []
-    for nombre, sensor in FICHEROS:
+    for nombre, sensor in ficheros:
         p = firms_dir / nombre
         if not p.exists():
             raise FileNotFoundError(
@@ -95,11 +95,24 @@ def a_rejilla(df, ds, verbose=True):
     return d
 
 
-def quitar_sitios_fijos(d, anyos_min=ANYOS_SITIO_FIJO, verbose=True):
+def sitios_fijos(d, anyos_min=ANYOS_SITIO_FIJO):
+    """Celdas (fil * 100000 + col) con detecciones en `anyos_min` o mas anyos."""
+    celda = pd.Series(d["fil"].values * 100000 + d["col"].values)
+    anyos = pd.Series(pd.DatetimeIndex(d["acq_date"]).year).groupby(celda).nunique()
+    return set(anyos[anyos >= anyos_min].index)
+
+
+def quitar_sitios_fijos(d, anyos_min=ANYOS_SITIO_FIJO, verbose=True, fijos=None):
+    """Quita las detecciones de los sitios fijos.
+
+    `fijos` permite usar los calculados con OTRO periodo: la etiqueta de
+    2025-2026 usa los de 2012-2024. Con dos anyos sueltos ninguna celda llega a
+    ocho, y las industrias entrarian como incendios.
+    """
     d = d.copy()
     d["celda"] = d["fil"].values * 100000 + d["col"].values
-    anyos = d.groupby("celda")["acq_date"].apply(lambda s: s.dt.year.nunique())
-    fijos = set(anyos[anyos >= anyos_min].index)
+    if fijos is None:
+        fijos = sitios_fijos(d, anyos_min)
     quita = d["celda"].isin(fijos)
     if verbose:
         print(f"  sitios fijos ({anyos_min}+ anyos): {len(fijos)} celdas, "
