@@ -1,0 +1,123 @@
+{
+  "regla": "Regla fijada ANTES de ver ningun resultado de test:\n  - Candidatos, promedio simple de probabilidades:\n      xgb                      XGBoost parche ajustado en validacion\n      convlstm                 media de las semillas de la ConvLSTM\n      xgb+convlstm\n      xgb+convlstm+cnn\n      xgb+convlstm+cnn+lstm    (la LSTM como media de sus semillas)\n    Cada familia pesa lo mismo dentro del promedio, sea cual sea su numero de semillas.\n  - Se elige el de mayor AUPRC de validacion. Umbral: F1 maximo en validacion.\n  - Se dan las cifras de test de todos, marcando el elegido. Se reporta el\n    elegido aunque otro saque mas en test.",
+  "miembros": {
+    "xgb": [
+      "xgb_ajustado"
+    ],
+    "convlstm": [
+      "convlstm_s1",
+      "convlstm_s42"
+    ],
+    "cnn": [
+      "cnn_s42"
+    ],
+    "lstm": [
+      "lstm_s1",
+      "lstm_s2",
+      "lstm_s42"
+    ]
+  },
+  "candidatos": {
+    "xgb": {
+      "auprc_val": 0.7187627142283409,
+      "test": {
+        "n": 10254,
+        "positivos": 3418,
+        "umbral": 0.42931267619132996,
+        "auprc": 0.7444797330009101,
+        "auroc": 0.8296925871055414,
+        "precision": 0.6471078976640712,
+        "recall": 0.6808074897600936,
+        "f1": 0.6635300826917594,
+        "tpr": 0.6808074897600936,
+        "fpr": 0.18563487419543592,
+        "tp": 2327,
+        "fp": 1269,
+        "fn": 1091,
+        "tn": 5567,
+        "prevalencia_del_conjunto": 0.3333333432674408
+      }
+    },
+    "convlstm": {
+      "auprc_val": 0.7266379225663359,
+      "test": {
+        "n": 10254,
+        "positivos": 3418,
+        "umbral": 0.3891172409057617,
+        "auprc": 0.7185186227494578,
+        "auroc": 0.8091441901734561,
+        "precision": 0.612084750196181,
+        "recall": 0.684610883557636,
+        "f1": 0.6463195691202872,
+        "tpr": 0.684610883557636,
+        "fpr": 0.21693973083674664,
+        "tp": 2340,
+        "fp": 1483,
+        "fn": 1078,
+        "tn": 5353,
+        "prevalencia_del_conjunto": 0.3333333432674408
+      }
+    },
+    "xgb+convlstm": {
+      "auprc_val": 0.740332824880736,
+      "test": {
+        "n": 10254,
+        "positivos": 3418,
+        "umbral": 0.4288472831249237,
+        "auprc": 0.7465159103356196,
+        "auroc": 0.8311685913319531,
+        "precision": 0.6623491315866942,
+        "recall": 0.6582796957284962,
+        "f1": 0.6603081438004403,
+        "tpr": 0.6582796957284962,
+        "fpr": 0.16778818022235226,
+        "tp": 2250,
+        "fp": 1147,
+        "fn": 1168,
+        "tn": 5689,
+        "prevalencia_del_conjunto": 0.3333333432674408
+      }
+    },
+    "xgb+convlstm+cnn": {
+      "auprc_val": 0.7444167475230861,
+      "test": {
+        "n": 10254,
+        "positivos": 3418,
+        "umbral": 0.4183785915374756,
+        "auprc": 0.741571036045342,
+        "auroc": 0.8271480178766527,
+        "precision": 0.6473758865248227,
+        "recall": 0.6676418958455237,
+        "f1": 0.6573527293677085,
+        "tpr": 0.6676418958455237,
+        "fpr": 0.1818314803978935,
+        "tp": 2282,
+        "fp": 1243,
+        "fn": 1136,
+        "tn": 5593,
+        "prevalencia_del_conjunto": 0.3333333432674408
+      }
+    },
+    "xgb+convlstm+cnn+lstm": {
+      "auprc_val": 0.7322374986053741,
+      "test": {
+        "n": 10254,
+        "positivos": 3418,
+        "umbral": 0.43729910254478455,
+        "auprc": 0.7418968758178268,
+        "auroc": 0.8263206423433439,
+        "precision": 0.6560830860534125,
+        "recall": 0.6468695143358689,
+        "f1": 0.6514437242192105,
+        "tpr": 0.6468695143358689,
+        "fpr": 0.1695435927442949,
+        "tp": 2211,
+        "fp": 1159,
+        "fn": 1207,
+        "tn": 5677,
+        "prevalencia_del_conjunto": 0.3333333432674408
+      }
+    }
+  },
+  "elegido_por_val": "xgb+convlstm+cnn"
+}

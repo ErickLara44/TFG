@@ -16,7 +16,7 @@
 %   - Las figuras usan [h!]; si necesitas [H], carga \usepackage{float}.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\chapter{Marco Teórico}
+\chapter{Marco teórico} \label{chp:marco_teorico}
 
 Este capítulo reúne los fundamentos necesarios para seguir el desarrollo del trabajo. Se parte de los principios del aprendizaje profundo y de su formulación algebraica, se recorre la evolución de las arquitecturas hasta las que se emplean en este proyecto, y se cierra con las métricas de evaluación adecuadas a un problema de clases extremadamente desbalanceadas.
 
@@ -38,14 +38,11 @@ variables topográficas.
 
 La Figura~\ref{fig:neurona_biologica} recoge el esquema de la neurona biológica que sirve de analogía.
 
-% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
-% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
-% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
-% salio, es mas seguro rehacerla que dejarla sin atribuir.
+% Figura propia (scripts/figuras/d5_esquemas_redes.py); sustituye a neuronab.png, de procedencia desconocida.
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.65\textwidth]{figuras/neuronab.png}
-    \caption{Neurona biológica.}
+    \includegraphics[width=0.9\textwidth]{figuras/d5_neurona_biologica.pdf}
+    \caption[Esquema de la neurona biológica.]{Esquema de la neurona biológica. Las dendritas reciben las señales, el soma las integra y el axón transmite el impulso hasta los terminales sinápticos. Elaboración propia.}
     \label{fig:neurona_biologica}
 \end{figure}
 
@@ -69,14 +66,11 @@ $f(\cdot)$ la función de activación. Estas neuronas se organizan en capas, for
 
 La Figura~\ref{fig:neurona_matematica} presenta su formulación matemática, que es la que se emplea en lo sucesivo.
 
-% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
-% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
-% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
-% salio, es mas seguro rehacerla que dejarla sin atribuir.
+% Figura propia (scripts/figuras/d5_esquemas_redes.py); sustituye a neuronf.png, de procedencia desconocida.
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.65\textwidth]{figuras/neuronf.png}
-    \caption{Neurona artificial: formulación matemática.}
+    \includegraphics[width=0.85\textwidth]{figuras/d6_neurona_artificial.pdf}
+    \caption[Neurona artificial: formulación matemática.]{Neurona artificial: formulación matemática. Las entradas se ponderan, se suman con el sesgo y pasan por la función de activación. Elaboración propia.}
     \label{fig:neurona_matematica}
 \end{figure}
 
@@ -171,7 +165,7 @@ La Figura~\ref{fig:funciones_activacion} compara las funciones de activación ha
 \begin{figure}[tb]
     \centering
     \includegraphics[width=0.95\textwidth]{figuras/d1_funciones_activacion.pdf}
-    \caption{Las cuatro funciones de activación descritas en esta sección. La lineal se distingue por el trazo y no por el color, de modo que la figura se sigue leyendo impresa en blanco y negro. Elaboración propia.}
+    \caption[Las cuatro funciones de activación descritas en esta sección.]{Las cuatro funciones de activación descritas en esta sección. La lineal se distingue por el trazo y no por el color, de modo que la figura se sigue leyendo impresa en blanco y negro. Elaboración propia.}
     \label{fig:funciones_activacion}
 \end{figure}
 
@@ -353,14 +347,11 @@ típicos de estrés térmico o riesgo de ignición.
 
 La Figura~\ref{fig:convoluciones} ilustra la operación de convolución sobre una malla bidimensional, que es la base de las arquitecturas empleadas en este trabajo.
 
-% REVISAR (29/09/2026): FIGURA DE TERCEROS SIN ATRIBUCION. La pauta de
-% redaccion exige que toda figura no original lleve su fuente. Anyade la cita
-% en la leyenda, o sustituyela por una figura propia. Si no recuerdas de donde
-% salio, es mas seguro rehacerla que dejarla sin atribuir.
+% Figura propia (scripts/figuras/d5_esquemas_redes.py); sustituye a CNN.png, de procedencia desconocida.
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.65\textwidth]{figuras/CNN.png}
-    \caption{Operación de convolución sobre una malla bidimensional.}
+    \includegraphics[width=0.9\textwidth]{figuras/d7_convolucion.pdf}
+    \caption[Operación de convolución sobre una malla bidimensional.]{Operación de convolución sobre una malla bidimensional. Cada celda de la salida es la suma de los productos del núcleo por la ventana de la entrada que tiene debajo; la celda resaltada corresponde a la ventana recuadrada, y la ventana se desliza una celda cada vez. El núcleo es simétrico, de modo que coinciden la convolución de la ecuación y la correlación cruzada que calculan las bibliotecas. Elaboración propia.}
     \label{fig:convoluciones}
 \end{figure}
 
@@ -499,6 +490,7 @@ La primera es la \textbf{indeterminación en el caso vacío}: si ni la predicci�
 La segunda es que el IoU se calcula sobre una máscara ya binarizada, de modo que \textbf{depende del umbral} elegido y no evalúa la calidad del ordenamiento de las probabilidades. Por ambas razones, en este trabajo la evaluación de propagación se realiza mediante AUPRC agregada sobre celdas y no mediante IoU a un umbral fijo.
 
 \subsection{Calibración}
+\label{sct:calibracion_teoria}
 
 Un modelo puede ordenar correctamente las muestras —y obtener una AUPRC alta— y sin embargo emitir valores que no son probabilidades literales. La distinción es relevante en operación: una salida de $0{,}7$ solo puede interpretarse como «un 70\,\% de probabilidad» si el modelo está \textbf{calibrado}.
 
@@ -509,6 +501,12 @@ BS = \frac{1}{N}\sum_{i=1}^{N}\left(\hat{p}_i - y_i\right)^2
 \]
 
 Cuando la curva se desvía de la diagonal, es posible corregirla \textit{a posteriori} sin reentrenar el modelo mediante \textbf{regresión isotónica}, un ajuste monótono estimado sobre el conjunto de validación que preserva el ordenamiento —y por tanto la AUPRC— mientras corrige la escala.
+
+Hay un caso particular de descalibración que tiene una corrección exacta. Cuando el conjunto de entrenamiento se construye submuestreando la clase negativa, la proporción de positivos con la que aprende el modelo, $\pi_s$, es mucho mayor que la del dominio real, $\pi$, y la salida sobrestima en consecuencia la probabilidad real. Si el submuestreo cambia solo la proporción de clases, y no la distribución de cada clase, basta con desplazar el \textit{logit} la diferencia entre las razones de probabilidades de las dos proporciones~\cite{saerens2002}:
+\[
+\operatorname{logit}\hat{p}_{\text{real}} = \operatorname{logit}\hat{p} + \log\frac{\pi}{1-\pi} - \log\frac{\pi_s}{1-\pi_s}.
+\]
+Esta \textbf{corrección a priori} tampoco altera el orden de las muestras. Requiere, eso sí, conocer $\pi$, que puede variar de un periodo a otro.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % MOVIDO desde tu capitulo de Desarrollo.
@@ -522,7 +520,7 @@ Cuando la curva se desvía de la diagonal, es posible corregirla \textit{a poste
 \section{Modelos físicos de propagación del fuego}
 \label{sct:modelos_fisicos}
 
-La formulación de cualquier modelo de propagación se apoya en los principios físicos y heurísticos desarrollados en la literatura clásica sobre dinámica del fuego, particularmente en los trabajos de \textbf{Rothermel} (1972) \cite{rothermel1972} y \textbf{Finney} (1998, 2002) \cite{finney1998}. Estos modelos describen la evolución del frente de llama como un proceso de transferencia de calor impulsado por la interacción entre el viento, la pendiente del terreno y las propiedades del combustible.
+La formulación de cualquier modelo de propagación se apoya en los principios físicos y heurísticos desarrollados en la literatura clásica sobre dinámica del fuego, particularmente en los trabajos de \textbf{Rothermel} (1972)~\cite{rothermel1972} y \textbf{Finney} (1998, 2002)~\cite{finney1998}. Estos modelos describen la evolución del frente de llama como un proceso de transferencia de calor impulsado por la interacción entre el viento, la pendiente del terreno y las propiedades del combustible.
 
 \subsection{El modelo de Rothermel}
 
@@ -558,7 +556,7 @@ donde $\beta$ representa la fracción volumétrica de combustible. De forma aná
 \phi_W = C \, U^{B}
 \]
 
-siendo $B$ un exponente ajustado experimentalmente en función del tipo de vegetación. Estos modelos han sido validados en laboratorio y en campo, y continúan siendo la referencia para calibrar los modelos empíricos o de aprendizaje automático \cite{sullivan2009}.
+siendo $B$ un exponente ajustado experimentalmente en función del tipo de vegetación. Estos modelos han sido validados en laboratorio y en campo, y continúan siendo la referencia para calibrar los modelos empíricos o de aprendizaje automático~\cite{sullivan2009}.
 
 % NOTA: tu propia anotacion tenia razon. El factor de pendiente phi_S se
 % atribuye habitualmente a Rothermel (1972), no a Albini (1985). Lo he dejado
@@ -587,6 +585,6 @@ Este enfoque, de naturaleza heurística, se aproxima a un modelo de \textbf{aut�
 P(F_{t+1}(x,y)=1) = \sigma\big(\alpha_0 + \alpha_1 T_t + \alpha_2 V_t + \alpha_3 S_t + \alpha_4 F_t^{(nb)}\big)
 \]
 
-donde $\sigma$ es la función sigmoide, $T_t$, $V_t$ y $S_t$ representan temperatura, viento y pendiente, y $F_t^{(nb)}$ es el estado medio de las celdas vecinas. Modelos recientes basados en aprendizaje profundo, como los de \cite{khennou2023, cnnbilstm2024, physalign2026}, aprenden de forma automática estos coeficientes $\alpha_i$ a partir de datos observacionales, sustituyendo la calibración manual por inferencia estadística.
+donde $\sigma$ es la función sigmoide, $T_t$, $V_t$ y $S_t$ representan temperatura, viento y pendiente, y $F_t^{(nb)}$ es el estado medio de las celdas vecinas. Modelos recientes basados en aprendizaje profundo, como los de~\cite{khennou2023, cnnbilstm2024, physalign2026}, aprenden de forma automática estos coeficientes $\alpha_i$ a partir de datos observacionales, sustituyendo la calibración manual por inferencia estadística.
 
 La formulación concreta que adopta este trabajo, coherente con estos principios pero de naturaleza \textit{data-driven}, se detalla en el capítulo de desarrollo.

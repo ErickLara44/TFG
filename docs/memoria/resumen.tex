@@ -1,0 +1,33 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% RESUMEN Y ABSTRACT
+% Las cifras son macros de generado/cifras.tex. Las del Abstract (\cifEn...) son las
+% mismas con punto decimal: las escribe el mismo guion.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{generado/cifras}
+
+\chapter{Resumen}
+
+Los incendios forestales son uno de los principales riesgos naturales en España. Este Trabajo de Fin de Grado desarrolla PIRA, un sistema que aborda dos preguntas con técnicas de aprendizaje automático: en qué lugares y días es más probable que se inicie un incendio, y qué zonas alcanzará uno que ya está activo. Se apoya en IberFire, un conjunto de datos público que describe la España peninsular y las Islas Baleares en celdas de 1~km y con paso diario.
+
+Se comparan cinco familias de modelos ---Random Forest, XGBoost, CNN, LSTM y ConvLSTM--- con los mismos datos y el mismo protocolo: entrenamiento con los años 2012--2020, validación con 2021--2022 y prueba con 2023--2024. Antes de comparar se auditaron los datos, y se corrigieron varios defectos que hacían parecer a los modelos mejores de lo que son.
+
+En la predicción de ignición, XGBoost alcanza un área bajo la curva de precisión--exhaustividad (AUPRC) de \cifIgnXgbAuprc{}, y ni las redes neuronales ni su combinación (\cifIgnEnsAuprc) lo superan. Al trasladar el resultado a la proporción real de igniciones, el 1\,\% de las celdas y días con más riesgo reúne el \cifCapEnsUno{} de las igniciones: el sistema sirve para priorizar la vigilancia, no para detectar incendios. En la propagación ocurre lo contrario: las redes que observan el entorno de cada celda obtienen entre \cifPropCNNSobreXgb{} y \cifPropConvLSTMSobreXgb{} veces el AUPRC del mejor modelo de árboles.
+
+El análisis de interpretabilidad muestra que las características del lugar y las condiciones del momento pesan de forma parecida en la ignición, y que las variables ligadas a la presencia humana son las más influyentes una a una. El modelo de ignición se ofrece en una aplicación web que muestra sobre un mapa el nivel de riesgo de cada celda y la procedencia de los datos empleados.
+
+\paragraph{Palabras clave:} incendios forestales, predicción de ignición, propagación del fuego, aprendizaje automático, aprendizaje profundo, XGBoost, ConvLSTM, interpretabilidad.
+
+\chapter{Abstract}
+
+\begin{otherlanguage}{english}
+Wildfires are one of the main natural hazards in Spain. This Bachelor's Thesis develops PIRA, a system that uses machine learning to address two questions: where and when a wildfire is most likely to start, and which areas an active fire will reach. It is built on IberFire, a public dataset that describes mainland Spain and the Balearic Islands in 1~km cells at a daily time step.
+
+Five families of models are compared ---Random Forest, XGBoost, CNN, LSTM and ConvLSTM--- on the same data and under the same protocol: training on 2012--2020, validation on 2021--2022 and testing on 2023--2024. The data were audited before the comparison, and several defects that made the models look better than they are were corrected.
+
+For ignition, XGBoost reaches an area under the precision--recall curve (AUPRC) of \cifEnIgnXgbAuprc{}, and neither the neural networks nor their combination (\cifEnIgnEnsAuprc) outperform it. At the real proportion of ignitions, the 1\% of cells and days with the highest risk contain \cifEnCapEnsUno{} of all ignitions: the system is useful for prioritising surveillance, not for detecting fires. For spread, the opposite holds: the networks that observe the surroundings of each cell obtain between \cifEnPropCNNSobreXgb{} and \cifEnPropConvLSTMSobreXgb{} times the AUPRC of the best tree-based model.
+
+The interpretability analysis shows that the characteristics of the place and the conditions of the moment carry similar weight in ignition, and that the variables linked to human presence are the most influential ones individually. The ignition model is available through a web application that displays the risk level of each cell on a map, together with the source of the data used.
+
+\paragraph{Keywords:} wildfires, ignition prediction, fire spread, machine learning, deep learning, XGBoost, ConvLSTM, interpretability.
+\end{otherlanguage}

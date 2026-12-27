@@ -4,11 +4,13 @@ import numpy as np
 import datetime
 import json
 import dataclasses
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 import os
 import sys
 import pickle
+import threading
 import httpx
 
 # Add project root to path if needed
@@ -95,6 +97,23 @@ class CuboNoDisponible(RuntimeError):
     """
 
 
+# Un solo turno para todas las lecturas de NetCDF. La web pide la celda y el
+# cuadrado de alrededor a la vez, la primera se lee en el hilo principal y la
+# segunda en otro, y HDF5 no admite dos hilos dentro: el proceso se cerraba con
+# un fallo de segmentacion. xarray pone un turno por fichero, no uno comun.
+# Reentrante, porque `ventana_normalizada` lee a traves de otras funciones que
+# tambien lo piden.
+TURNO_DE_LECTURA = threading.RLock()
+
+
+def _en_turno(lectura):
+    @functools.wraps(lectura)
+    def con_turno(*args, **kwargs):
+        with TURNO_DE_LECTURA:
+            return lectura(*args, **kwargs)
+    return con_turno
+
+
 # Las estaticas del cubo, en el repo: 113 MB versionados desde c60c032, con la
 # misma rejilla que IberFire.nc (x[0] = 2674734.3466, y[0] = 2492195.9911) y
 # sus atributos globales. De aqui salen las 14 estaticas del modelo,
@@ -103,6 +122,7 @@ RUTA_ESTATICAS = Path(__file__).resolve().parents[2] / "data" / "datacube_static
 __estaticas = None
 
 
+@_en_turno
 def get_estaticas():
     global __estaticas
     if __estaticas is None:
@@ -138,6 +158,7 @@ def cubo_accesible() -> bool:
     return Path(DATACUBE_PATH).exists()
 
 
+@_en_turno
 def olvidar_cubo() -> None:
     """Suelta el cubo abierto, para volver a abrirlo cuando el disco regrese.
 
@@ -165,6 +186,7 @@ def get_scaler():
             print(f"⚠️ Scaler not found at {ruta}")
     return __scaler
 
+@_en_turno
 def get_datacube():
     global __datacube
     if __datacube is None:
@@ -550,6 +572,7 @@ def situar(rejilla, lat: float, lon: float) -> tuple[int, int, float, float]:
     return fil, col, float(x_3035), float(y_3035)
 
 
+@_en_turno
 def en_espanya(rejilla, fil: int, col: int) -> bool:
     """True si la celda es de España segun `is_spain`, la mascara del cubo.
 
@@ -775,6 +798,7 @@ def _load_ignition_stats() -> dict:
     return __ignition_stats_cache
 
 
+@_en_turno
 def ventana_normalizada(fuente, cy: int, cx: int, media: int, date: str,
                         last_3: list[dict], T: int, relleno=RELLENO_ACTUAL,
                         clc: str = CLC_ACTUAL,
@@ -940,6 +964,7 @@ async def get_ignition_tensor(lat: float, lon: float, date: str,
 RADIO_ALREDEDOR = 5
 
 
+@_en_turno
 def _es_espanya_alrededor(rejilla, cy: int, cx: int, radio: int) -> np.ndarray:
     """Mascara `(2r+1, 2r+1)`: True donde la celda es de España (`is_spain`).
 

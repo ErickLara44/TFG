@@ -1,0 +1,237 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ANEXO: LA APLICACION WEB
+% Contrastado con el codigo de la rama feat/interfaz-prueba el 27-12-2026.
+% Las capturas (figuras/web_*) son de ese dia, con el modelo de models/negv3/.
+%
+% Desarrollo (sec:sistema) cuenta el servicio de inferencia; este anexo, lo que ve
+% el usuario. Los umbrales de la escala se nombran por su definicion y no por su
+% valor: cambian cada vez que se reentrena el modelo.
+% El listado usa el paquete listings, con \lstlistingname renombrado a «Código».
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{La aplicación web}
+\label{anx:web}
+
+Este anexo describe la aplicación web desde el punto de vista de quien la usa: qué permite hacer, con qué tecnologías está construida y por qué, cómo funciona cada parte de la plataforma, cómo se pone en marcha y cuáles son sus límites. Las decisiones de diseño del servicio de inferencia que la sostiene ---la composición de la entrada, el contrato del \textit{checkpoint}, la retirada de la ruta de propagación y la validación de la entrada--- se exponen en la Sección~\ref{sec:sistema} y no se repiten aquí.
+
+\section{Qué es y qué no es}
+
+La aplicación es una herramienta para \textbf{probar el modelo de ignición desde el navegador}. Lleva el nombre del sistema, PIRA (Predicción de Ignición y Riesgo de Avance). El usuario elige una celda de la España peninsular o de Baleares y un día, y obtiene el nivel de riesgo de ignición que el modelo asigna a esa celda y a las de su alrededor, junto con las condiciones con las que se ha calculado y la procedencia de cada una.
+
+No es un sistema de vigilancia: no emite alertas, no ofrece pronósticos a varios días ni integra estaciones meteorológicas, porque el trabajo no dispone de datos que sostengan ninguna de esas funciones. Tampoco sirve el modelo de propagación, por los motivos expuestos en la Sección~\ref{sec:sistema}.
+
+Por último, \textbf{ninguno de los resultados del Capítulo~\ref{chp:resultados} se ha obtenido con la aplicación}. Los experimentos se evalúan sobre el datacubo con el protocolo descrito en el Capítulo~\ref{chp:desarrollo}; la aplicación compone su entrada de otra manera, como se detalla en la Sección~\ref{sec:web_rutas}, y debe entenderse como una demostración del modelo, no como un experimento.
+
+\section{Tecnologías empleadas}
+\label{sec:web_tecnologias}
+
+La elección de las tecnologías respondió a un criterio práctico: se priorizaron herramientas con las que el autor ya tenía experiencia, de modo que el esfuerzo del trabajo se dedicase a los modelos y no al aprendizaje de un entorno nuevo. Dentro de ese criterio, cada pieza cubre una necesidad concreta del sistema. La Tabla~\ref{tab:web_tecnologias} las resume, y sus versiones figuran en la Tabla~\ref{tab:software}.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \begin{tabular}{|p{0.22\textwidth}|p{0.30\textwidth}|p{0.38\textwidth}|}
+    \hline
+    \textbf{Pieza} & \textbf{Función en el sistema} & \textbf{Por qué encaja} \\
+    \hline
+    FastAPI, Pydantic y Uvicorn & Servicio de inferencia & Mismo lenguaje que los modelos; el tipo de cada campo de la petición se declara y se comprueba antes de ejecutar nada \\
+    \hline
+    httpx & Peticiones a los servicios externos & Asíncrono: la espera de un servicio externo no bloquea las demás consultas \\
+    \hline
+    Next.js y React & Estructura y construcción de la interfaz & Experiencia previa; construcción del proyecto y carga de la tipografía; permite además desplegar en Vercel \\
+    \hline
+    TypeScript & Lenguaje de la interfaz & El código que usa la respuesta de la API se comprueba al compilar contra su tipo \\
+    \hline
+    Leaflet y react-leaflet & Mapa interactivo & Libre y ligero; admite el mapa base del IGN sin claves ni coste \\
+    \hline
+    proj4 & Transformación de coordenadas & Permite dibujar la rejilla LAEA del modelo sobre el mapa web \\
+    \hline
+    Vitest y pytest & Pruebas automáticas & Prueban por separado la interfaz y el servicio \\
+    \hline
+    \end{tabular}
+    \caption{Tecnologías de la aplicación web, función de cada una y por qué encaja.}
+    \label{tab:web_tecnologias}
+\end{table}
+
+\subsection{El servicio}
+
+El servicio de inferencia está escrito en Python, el mismo lenguaje en que se entrenan los modelos, lo que permite cargar el \textit{checkpoint} de PyTorch directamente, sin exportarlo a otro formato ni cruzar lenguajes. Se construye con FastAPI~\cite{fastapi}, que declara cada petición como un modelo de Pydantic: una petición cuya latitud o longitud no sea un número, o cuya fecha no sea una cadena, se rechaza antes de ejecutar ninguna lógica. El formato y el rango de la fecha y la pertenencia de las coordenadas al dominio del modelo los comprueba después la propia API, antes de leer ningún dato. Uvicorn sirve la aplicación, y httpx realiza de forma asíncrona las peticiones a los servicios externos, de modo que la espera de una respuesta de Open-Meteo no bloquea el servicio.
+
+\subsection{La interfaz}
+
+La interfaz se ha desarrollado con Next.js~\cite{nextjs} sobre React, en TypeScript. Next.js aporta la construcción y el empaquetado del proyecto y la carga optimizada de la tipografía, y permite desplegar directamente en Vercel, la plataforma de la empresa que lo desarrolla. Conviene precisar que la aplicación \textbf{no emplea el renderizado en servidor}, que es el rasgo distintivo de Next.js: la interfaz se monta por completo en el navegador, porque la biblioteca de mapas accede a objetos del navegador al cargarse y porque la fecha inicial es la del día en que se abre la página, que no puede fijarse al construirla. TypeScript describe con tipos la respuesta de la API, de modo que el código que la usa se comprueba al compilar; la respuesta real, además, se valida al recibirla.
+
+El mapa se dibuja con Leaflet~\cite{leaflet}, a través de react-leaflet. Es una biblioteca libre y ligera que admite los servicios de teselas estándar, lo que permite emplear como base el mapa del Instituto Geográfico Nacional (IGN) sin claves de acceso ni coste. La rejilla del modelo no comparte proyección con el mapa: el datacubo usa la proyección acimutal equivalente de Lambert (LAEA, EPSG:3035) con celdas de 1~km, mientras que el mapa web usa la proyección Web Mercator (EPSG:3857). La biblioteca proj4~\cite{proj4} convierte las coordenadas de la rejilla LAEA a coordenadas geográficas, y Leaflet las sitúa sobre el mapa, de modo que la celda consultada y la malla se dibujan exactamente donde las sitúa el modelo; por eso aparecen ligeramente giradas respecto al norte.
+
+Los estilos son una hoja CSS propia. Tailwind CSS figura entre las dependencias del proyecto, pero de él solo actúa el reinicio de los estilos base del navegador.
+
+\subsection{Las fuentes externas}
+
+La aplicación emplea datos de cuatro fuentes externas. Durante su funcionamiento consulta tres: la meteorología, a la API pública de Open-Meteo~\cite{openmeteo}; las anomalías térmicas recientes, a FIRMS~\cite{nasafirms}, el sistema de la NASA que distribuye las detecciones de anomalías térmicas por satélite; y el mapa base, al servicio de teselas WMTS (\textit{Web Map Tile Service}) del IGN~\cite{ignbase}, publicado con licencia CC~BY~4.0, cuya atribución se muestra en el propio mapa. La cuarta son los perímetros de los incendios registrados del EFFIS~\cite{effis2025}, que se exportaron una vez a un fichero estático de la interfaz. Los productos de satélite y el FWI de Copernicus tampoco se consultan al responder: los descargan por separado unos guiones de recorte (Sección~\ref{sec:web_puesta_en_marcha}).
+
+\subsection{Las pruebas}
+
+Las pruebas de la interfaz se ejecutan con Vitest y las del servicio con pytest. En la interfaz se prueba lo que tiene lógica y podría inducir a error al usuario: que una respuesta de error nunca llegue a mostrarse como una cifra, que la escala de riesgo emplee los umbrales que envía la API y no unos propios, la geometría de la celda LAEA y la redacción de la procedencia de cada dato.
+
+\section{Funcionamiento de la plataforma}
+\label{sec:web_funcionamiento}
+
+La pantalla se compone de un panel de consulta y de un mapa (Figura~\ref{fig:web_inicio}). Esta sección recorre lo que el usuario puede hacer en ella y lo que la aplicación le devuelve.
+
+\begin{figure}[tbp]
+    \centering
+    \fbox{\includegraphics[width=0.85\textwidth]{figuras/web_inicio.jpg}}
+    \caption[Pantalla inicial de la aplicación, antes de la primera consulta.]{Pantalla inicial de la aplicación, antes de la primera consulta. Mapa base: \copyright{} Instituto Geográfico Nacional, CC~BY~4.0 scne.es.}
+    \label{fig:web_inicio}
+\end{figure}
+
+\subsection{La consulta}
+
+El usuario elige un punto, seleccionándolo en el mapa o escribiendo su latitud y su longitud, y elige una fecha. \textbf{La fecha es el día para el que se predice}: como el modelo estima la ignición del día siguiente al último de su ventana de entrada, la ventana de tres días termina la víspera, y la aplicación lo indica junto al resultado. Así, consultar un incendio en su fecha de inicio equivale a preguntar qué nivel de riesgo le asignaba el modelo con datos hasta el día anterior.
+
+Se puede consultar cualquier fecha entre el 2 de enero de 2008, para que la ventana comience dentro del datacubo, y el día siguiente al actual. Una consulta puede además escribirse en la dirección de la página, lo que permite compartirla o repetirla.
+
+\subsection{El resultado}
+
+La aplicación devuelve la salida del modelo, con tres decimales, y el nivel de riesgo que le corresponde en una escala de cuatro: bajo, moderado, alto y extremo (Figura~\ref{fig:web_consulta}). \textbf{La cifra no es una probabilidad real de incendio}, y la propia pantalla lo advierte: sirve para comparar celdas y días entre sí, por los motivos expuestos en la Sección~\ref{sec:sistema}. Los umbrales de la escala no son cortes arbitrarios ni redondos: el nivel moderado comienza en el umbral que maximiza el $F_1$ en validación, y los niveles alto y extremo en los cuantiles 90 y 99 de la salida del modelo sobre ese mismo conjunto. Son, por tanto, niveles relativos a los datos de validación, en los que uno de cada tres ejemplos es una ignición, y no a la proporción real del territorio. La interfaz no contiene ningún umbral propio: los recibe de la API, que a su vez los lee del \textit{checkpoint}, de modo que la cifra y el nivel no pueden contradecirse aunque el modelo se reentrene.
+
+Bajo el resultado, una frase indica de dónde proceden los datos de la consulta y hasta qué día ha visto el modelo.
+
+\subsection{El riesgo alrededor}
+
+Junto a la celda consultada, la aplicación evalúa las que la rodean, en un cuadrado de $11 \times 11$~km. El mapa colorea cada una según su nivel, y el panel resume cuántas hay en cada uno, dónde está la de más riesgo y la media del cuadrado. Así se aprecia si un valor alto es un punto aislado o parte de una zona.
+
+El cálculo se pide aparte y llega unos segundos después que el de la celda, de modo que el resultado principal no espera. La meteorología es la misma en las 121 celdas, la del punto consultado, y la aplicación lo indica: lo que cambia de una a otra es el terreno, la vegetación, la humedad del suelo, la temperatura de superficie y el FWI. Varios de esos productos tienen una resolución menor que la rejilla de 1~km, y eso se nota en el mapa. En la Figura~\ref{fig:web_consulta}, la frontera recta entre los niveles alto y extremo coincide con un cambio de celda del producto de humedad del suelo.
+
+\begin{figure}[tbp]
+    \centering
+    \fbox{\includegraphics[width=0.85\textwidth]{figuras/web_consulta.jpg}}
+    \caption[Consulta en Cantabria para el 3 de enero de 2025: nivel de riesgo de la celda, resumen del cuadrado de $11 \times 11$~km y su representación en el mapa.]{Consulta en Cantabria para el 3 de enero de 2025: nivel de riesgo de la celda, resumen del cuadrado de $11 \times 11$~km y su representación en el mapa. Mapa base: \copyright{} Instituto Geográfico Nacional, CC~BY~4.0 scne.es.}
+    \label{fig:web_consulta}
+\end{figure}
+
+\subsection{Las condiciones de la celda}
+
+Bajo el resultado, un apartado desplegable muestra trece de las entradas del modelo, leídas en la celda consultada y agrupadas en meteorología, terreno, y satélite e índices (Figura~\ref{fig:web_condiciones}). El modelo recibe además las de las celdas de alrededor, en un parche de $64 \times 64$~km. Cada lectura aparece con un nombre comprensible para quien no conoce las siglas ---por ejemplo, «Vegetación (NDVI)» o «Humedad del suelo, 20 días (SWI)»---, su valor, su unidad y su \textbf{procedencia}: la fuente y la fecha del dato empleado. La antigüedad del dato se indica desde el primer día y se resalta cuando supera los diez; si hay lecturas antiguas, un aviso junto a la cifra indica cuántas son y la antigüedad de la más antigua.
+
+Esta información existe para que el usuario pueda juzgar la cifra. Un nivel calculado con datos de satélite de hace meses no merece la misma confianza que uno calculado con datos del día, y la aplicación no lo oculta.
+
+\begin{figure}[tbp]
+    \centering
+    \fbox{\includegraphics[width=0.36\textwidth]{figuras/web_condiciones.png}}
+    \caption[Condiciones de la celda consultada, con la fuente y la fecha de cada dato.]{Condiciones de la celda consultada, con la fuente y la fecha de cada dato. Consulta en Cantabria para el 3 de enero de 2025.}
+    \label{fig:web_condiciones}
+\end{figure}
+
+\subsection{Las dos rutas de datos}
+\label{sec:web_rutas}
+
+La aplicación compone la entrada del modelo por dos rutas, según la fecha. Si la ventana termina dentro del datacubo, es decir, hasta el 31 de diciembre de 2024, las variables se leen del propio cubo, salvo la meteorología, que se solicita a Open-Meteo. Para fechas posteriores se emplea una \textbf{ruta en vivo}: las variables estáticas proceden de una copia de las del cubo incluida en el repositorio, la meteorología de Open-Meteo, y las variables de satélite (NDVI, LAI, SWI y LST) y el FWI de un recorte diario de los productos de Copernicus, del que se toma el último dato cuyas observaciones no son posteriores al último día de la ventana. La ruta en vivo no necesita el disco externo en el que reside el datacubo.
+
+Ninguna de las dos rutas reproduce exactamente las condiciones del entrenamiento, ni siquiera la del cubo, cuya meteorología no procede de ERA5-Land. Las diferencias se enumeran en la Sección~\ref{sec:web_limitaciones}.
+
+La Figura~\ref{fig:web_vivo} muestra una consulta de agosto de 2026. La meteorología es la de esos días, pero las lecturas de satélite son de diciembre de 2024, y un aviso junto al resultado lo declara.
+
+\begin{figure}[tbp]
+    \centering
+    \fbox{\includegraphics[width=0.75\textwidth]{figuras/web_vivo.jpg}}
+    \caption[Consulta en Ourense para el 15 de agosto de 2026, con el aviso de lecturas antiguas bajo el resultado.]{Consulta en Ourense para el 15 de agosto de 2026, con el aviso de lecturas antiguas bajo el resultado. Mapa base: \copyright{} Instituto Geográfico Nacional, CC~BY~4.0 scne.es.}
+    \label{fig:web_vivo}
+\end{figure}
+
+\subsection{Las capas de contexto}
+
+Sobre el mapa pueden superponerse tres capas. Ninguna entra en la predicción: sirven para situar la consulta.
+
+\begin{itemize}
+    \item \textbf{Incendios de 2023 y 2024.} Los perímetros del EFFIS correspondientes al periodo de prueba. Al seleccionar uno se consulta el modelo en una de sus celdas y en su fecha de inicio (Figura~\ref{fig:web_incendios}). Esa consulta sigue la ruta del cubo.
+    \item \textbf{Anomalías térmicas de las últimas 24 horas.} Las detecciones del sensor VIIRS a bordo del satélite NOAA-20 que distribuye FIRMS en tiempo casi real, filtradas por su confianza, restringidas a España y sin las fuentes de calor fijas, como las industriales. Se denominan anomalías térmicas y no incendios activos porque ese producto no distingue los fuegos de vegetación. La clave de acceso a FIRMS reside en el servicio y nunca llega al navegador.
+    \item \textbf{Rejilla del modelo.} La malla EPSG:3035 del datacubo, que muestra qué celda evalúa el modelo. Se dibuja con celdas de 1~km al acercar el mapa lo suficiente, y con celdas de 5 y 25~km a escalas menores (Figura~\ref{fig:web_rejilla}).
+\end{itemize}
+
+\begin{figure}[tbp]
+    \centering
+    \fbox{\includegraphics[width=0.75\textwidth]{figuras/web_incendios.jpg}}
+    \caption[Capa de incendios registrados de 2023 y 2024 en el occidente de Asturias, sobre una consulta para el 4 de enero de 2025.]{Capa de incendios registrados de 2023 y 2024 en el occidente de Asturias, sobre una consulta para el 4 de enero de 2025. Mapa base: \copyright{} Instituto Geográfico Nacional, CC~BY~4.0 scne.es.}
+    \label{fig:web_incendios}
+\end{figure}
+
+\begin{figure}[tbp]
+    \centering
+    \fbox{\includegraphics[width=0.75\textwidth]{figuras/web_rejilla.jpg}}
+    \caption[Celda consultada y rejilla de 1~km del modelo.]{Celda consultada y rejilla de 1~km del modelo. Aparece girada respecto al norte porque el datacubo y el mapa web usan proyecciones distintas. Mapa base: \copyright{} Instituto Geográfico Nacional, CC~BY~4.0 scne.es.}
+    \label{fig:web_rejilla}
+\end{figure}
+
+\subsection{Los errores}
+
+Cuando un servicio externo no responde, falta la meteorología de algún día de la ventana o el punto cae fuera del dominio del modelo, la aplicación muestra un aviso con el motivo y no una cifra. Es la misma regla que gobierna el servicio (Sección~\ref{sec:sistema}): un fallo que devuelve una predicción verosímil es peor que uno que se declara. Un hueco puntual en una variable de satélite, en cambio, se rellena con la misma política que en el entrenamiento, y la lectura correspondiente aparece como «sin dato».
+
+\section{Aspecto visual}
+\label{sec:web_aspecto}
+
+El aspecto se eligió entre tres maquetas construidas con datos reales, después de descartar una primera versión de fondo oscuro por su escasa legibilidad. Responde a tres criterios:
+
+\begin{itemize}
+    \item \textbf{Legibilidad.} Fondo blanco, texto casi negro y tipografía Source Sans~3 a 17~píxeles en el cuerpo, sin ningún texto por debajo de 14,5. El contraste es de al menos 4,5:1 en todo el texto y de 7:1 en el principal.
+    \item \textbf{El color informa y no adorna.} El verde, el amarillo, el naranja y el rojo se reservan para el nivel de riesgo. Las demás capas del mapa se dibujan en tonos oscuros, para que no compitan con él, y cada nivel aparece siempre también con su nombre.
+    \item \textbf{La procedencia, a la vista.} La fuente y la fecha acompañan a cada dato, y el aviso de lecturas antiguas se sitúa junto al resultado, no en una nota al pie.
+\end{itemize}
+
+\section{Puesta en marcha}
+\label{sec:web_puesta_en_marcha}
+
+La aplicación consta de dos procesos: el servicio, en Python, y la interfaz, en Node.js. El servicio necesita el \textit{checkpoint} del modelo de ignición y las estadísticas de normalización con las que se entrenó; para la ruta del cubo necesita además acceso al datacubo. La ruta en vivo funciona sin él: las variables estáticas están en una copia incluida en el repositorio, y un guion que se ejecuta una vez con el disco conectado (\texttt{scripts/copia\_local\_api.py}) copia al disco interno las estadísticas de normalización y los últimos días del cubo de las variables de satélite y del FWI, que sirven de respaldo cuando no hay un dato más reciente. El recorte diario de los productos de Copernicus (\texttt{scripts/recorte\_clms.py} para el satélite y \texttt{scripts/recorte\_fwi.py} para el FWI) es opcional: sin él, la ruta en vivo emplea ese respaldo y lo declara en cada lectura.
+
+El comportamiento se ajusta con variables de entorno:
+
+\begin{itemize}
+    \item \texttt{DATACUBE\_PATH}: ruta del datacubo, necesaria para la ruta del cubo.
+    \item \texttt{IGNITION\_MODEL\_PATH}: ruta del \textit{checkpoint}, si no es la predeterminada dentro de \texttt{models/}.
+    \item \texttt{IBERFIRE\_LOCAL\_DIR}: directorio de la copia local y del recorte, si no es \texttt{data/local}.
+    \item \texttt{IBERFIRE\_PROCESSED\_DIR}: directorio de los datos procesados, si no es \texttt{data/processed}.
+    \item \texttt{IBERFIRE\_WEB\_ORIGINS}: direcciones desde las que la interfaz puede llamar al servicio.
+    \item \texttt{NEXT\_PUBLIC\_API\_BASE}: dirección del servicio vista desde la interfaz; se fija al construir la interfaz.
+    \item \texttt{FIRMS\_MAP\_KEY}: clave gratuita de FIRMS para la capa de anomalías térmicas. Sin ella, la capa avisa de que falta y el resto funciona igual.
+    \item \texttt{CDSE\_USERNAME} y \texttt{CDSE\_PASSWORD}: credenciales de Copernicus para el recorte de satélite.
+    \item \texttt{EWDS\_API\_URL} y \texttt{EWDS\_API\_KEY}: acceso al servicio de datos de Copernicus del que se descarga el FWI.
+\end{itemize}
+
+El Código~\ref{code:web_arranque} recoge el arranque de ambos procesos y de sus pruebas, desde la raíz del repositorio. Se ha empleado Node.js~24.
+
+\begin{lstlisting}[float=tb, language=bash, numbers=none, frame=leftline, basicstyle=\footnotesize\ttfamily, caption={Arranque del servicio, de la interfaz y de sus pruebas.}, label=code:web_arranque]
+# Servicio de inferencia (http://127.0.0.1:8000)
+DATACUBE_PATH=<ruta del datacubo> \
+  uvicorn src.api.main:app --host 127.0.0.1 --port 8000
+
+# Interfaz, en modo produccion (http://localhost:3000)
+(cd src/web && npm install && npm run build && npm start)
+
+# Pruebas
+pytest                                # todas las del repositorio
+(cd src/web && npm test)              # interfaz
+(cd src/web && npx tsc --noEmit)      # tipos
+\end{lstlisting}
+
+\section{Propuesta de despliegue}
+\label{sec:web_despliegue}
+
+La aplicación se ejecuta en local y no está publicada en internet. Para publicarla se propone alojar las dos partes por separado: la interfaz en Vercel, que admite Next.js directamente, y el servicio en una plataforma que ejecute Python de forma permanente, como Railway.
+
+El servicio se desplegaría solo con la ruta en vivo. El modelo, las variables estáticas y el recorte de satélite suman unos 200~MB, mientras que el datacubo completo ocupa 28~GB y encarecería el alojamiento sin aportar nada a las consultas de fechas actuales. Las consultas anteriores a 2025, incluidas las de los incendios registrados, seguirían disponibles en la instalación local. Antes de publicarla habría que limitar el número de peticiones por usuario, porque cada consulta emplea servicios externos con cuotas de uso.
+
+\section{Limitaciones}
+\label{sec:web_limitaciones}
+
+A fecha de redacción (diciembre de 2026), la aplicación tiene los siguientes límites.
+
+\begin{itemize}
+    \item \textbf{Ninguna de las dos rutas reproduce el entrenamiento.} En ambas, la meteorología procede del reanálisis o del pronóstico de Open-Meteo y no de ERA5-Land, y la transferencia del modelo entre ambos productos no se ha cuantificado.
+    \item \textbf{El recorte de satélite posterior a 2024 no se ha podido realizar}, por falta de credenciales de descarga de Copernicus. Mientras tanto, para cualquier fecha de 2025--2026 el modelo recibe NDVI, LAI, humedad del suelo y temperatura de superficie del 31 de diciembre de 2024, de modo que, lejos de esa fecha, la cifra no es fiable; la aplicación lo declara en cada lectura. Además, en la última comprobación, de noviembre de 2026, el catálogo de Copernicus no contenía datos de satélite posteriores a septiembre de ese año.
+    \item \textbf{Aun con el recorte realizado, los productos de satélite diferirían de los del entrenamiento.} El índice de humedad del suelo sería la versión~4 del producto, recalibrada respecto a la del cubo, con diferencias de entre 0,4 y 0,7 desviaciones típicas en el extremo seco. La temperatura de superficie procedería del producto de 3~km, porque el de 5~km dejó de publicarse. NDVI y LAI se tomarían del último compuesto de diez días terminado, mientras que el cubo de entrenamiento los expandió desde el inicio de cada periodo.
+    \item \textbf{El FWI llega hasta el 14 de noviembre de 2026}, porque el Servicio de Gestión de Emergencias de Copernicus (CEMS) anunció la interrupción de sus actualizaciones a partir del 16 de noviembre. Desde el 1 de septiembre de 2026 es el producto intermedio de CEMS, no el consolidado.
+    \item \textbf{Solo se sirve el modelo de ignición.} El modelo de propagación toma como estado inicial el fuego detectado por satélite recortado a la huella del incendio registrada por EFFIS, que se publica a posteriori y no existe en una consulta real.
+    \item \textbf{No se muestran los incendios de 2025--2026.} El servicio público de mapas del EFFIS devolvió imágenes vacías en las cuatro peticiones de prueba realizadas en noviembre de 2026 sobre incendios conocidos de agosto de 2025. La alternativa ---una capa estática con los perímetros de 2025 y 2026 que contiene la copia local de EFFIS, hasta abril de 2026--- no se ha incorporado.
+    \item \textbf{La aplicación atiende las lecturas de una en una.} La biblioteca que lee los ficheros NetCDF no admite accesos simultáneos, y por eso las consultas se ponen en cola. Es suficiente para una demostración, pero no para muchos usuarios a la vez.
+    \item \textbf{La ruta del cubo exige el disco externo} en el que reside el datacubo; sin él, la aplicación lo indica y la ruta en vivo sigue disponible.
+\end{itemize}

@@ -3,8 +3,8 @@ La web de PIRA
 
 PIRA (Predicción de Ignición y Riesgo de Avance) es el sistema del TFG; IberFire
 es el datacubo del que aprende. Esta web es una herramienta para probar su
-modelo de ignición: se pincha una celda de España, se elige un día, y se lee la
-probabilidad que da el modelo, con qué datos la ha calculado y cómo está el
+modelo de ignición: se pincha una celda de España, se elige un día, y se lee el
+nivel de riesgo que da el modelo, con qué datos lo ha calculado y cómo está el
 cuadrado de 11 × 11 km a su alrededor.
 
 No es un panel de vigilancia. No hay alertas, ni estaciones, ni pronóstico a
@@ -15,8 +15,7 @@ Arrancar
 --------
 
     # API, desde la raíz del repo
-    IGNITION_MODEL_PATH=<ruta a ignition_convlstm_v2.pth> \
-      uvicorn src.api.main:app --host 127.0.0.1 --port 8000
+    uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 
     # Web, también desde la raíz del repo
     (cd src/web && npm install && npm run dev)    # http://localhost:3000
@@ -29,7 +28,7 @@ respuestas y la web dice que la API no responde:
 
 `NEXT_PUBLIC_API_BASE` cambia la dirección de la API (por defecto
 `http://127.0.0.1:8000`). `IGNITION_MODEL_PATH` solo hace falta si el
-checkpoint no está en `models/`.
+checkpoint no está en `models/negv3/`.
 
 Una consulta se puede traer escrita en la dirección:
 `/?lat=40.2534&lon=-5.14&fecha=2024-08-15`.

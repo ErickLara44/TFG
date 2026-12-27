@@ -1,0 +1,90 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% CAPITULO: CONCLUSIONES
+% Diseno: docs/superpowers/specs/2026-12-22-capitulo-conclusiones-design.md
+% Las cifras son macros de generado/cifras.tex: ninguna se teclea a mano.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{generado/cifras}
+
+\chapter{Conclusiones} \label{chp:conclusiones}
+
+Este capítulo resume lo que el trabajo permite afirmar, revisa uno por uno los objetivos planteados en la Sección~\ref{sct:intro:objetivos} y señala las limitaciones y las líneas de continuación.
+
+\section{Conclusiones principales}
+\label{sec:conclusiones_principales}
+
+\textbf{La construcción de los datos pesa más que la arquitectura.} Corregir los defectos del conjunto de ignición redujo el AUPRC de los modelos de árboles entre \cifValArbolesCaidaMin{} y \cifValArbolesCaidaMax{}, y el de las redes entre \cifValRedesCaidaMin{} y \cifValRedesCaidaMax{}. La ventaja de XGBoost sobre la ConvLSTM, que parecía de \cifValDistanciaAntes{}, quedó en \cifIgnDifXgbConvLSTM{}. En propagación, la primera etiqueta no medía el avance del fuego, y sus resultados se descartaron por completo. Ninguno de esos defectos se delató por una cifra anómala: aparecieron al preguntar de dónde salía cada dato.
+
+\textbf{En ignición, un modelo de árboles bien alimentado basta.} XGBoost sobre estadísticos del entorno obtiene un AUPRC de \cifIgnXgbAuprc{} en 2023--2024, y combinarlo con las redes (\cifIgnEnsAuprc) no lo mejora. A la proporción real de igniciones, el 1\,\% de celdas y días con más riesgo reúne el \cifCapEnsUno{} de las igniciones. El sistema sirve para \textbf{priorizar} la vigilancia, no para detectar incendios: la mayoría de las celdas que marca no arderá.
+
+\textbf{En propagación, ver el entorno sí compensa.} Las redes que reciben la vecindad de cada celda obtienen entre \cifPropCNNSobreXgb{} y \cifPropConvLSTMSobreXgb{} veces el AUPRC del mejor modelo tabular. La recurrencia, en cambio, no aporta una mejora distinguible: la CNN (\cifPropCNNAuprc) y la ConvLSTM (\cifPropConvLSTMAuprc) no se separan de forma significativa. La diferencia entre las dos tareas se explica por el fenómeno: el fuego avanza por contacto entre celdas vecinas, y una ignición depende sobre todo del lugar y de una causa casi siempre humana.
+
+\textbf{Un acierto no dice en qué se apoya el modelo.} En ignición, las variables que describen el lugar y las que describen el momento pesan parecido, y las relacionadas con la presencia humana son las más influyentes una a una. En propagación, tres de las cuatro ConvLSTM aciertan guiándose por el centro de la ventana y no por la posición del fuego, algo que los valores SHAP no revelaron y una prueba de ablación sí. Para saber si una red necesita una variable no basta con medir su atribución: hay que quitársela.
+
+\section{Cumplimiento de los objetivos}
+\label{sec:cumplimiento}
+
+La Tabla~\ref{tab:cumplimiento} revisa los siete objetivos específicos. Seis se cumplen y uno se cumple en parte.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|p{0.21\textwidth}|p{0.11\textwidth}|p{0.57\textwidth}|}
+    \hline
+    \textbf{Objetivo} & \textbf{Estado} & \textbf{Evidencia y alcance} \\
+    \hline
+    1. Diseñar un pipeline unificado de predicción & En parte &
+    Las dos tareas comparten el flujo desde el datacubo hasta la evaluación, y cada conjunto y cada modelo declaran las reglas con las que se generaron (Capítulo~\ref{chp:desarrollo}). Solo la ignición llega al servicio: el modelo de propagación necesita la huella del incendio, que se publica a posteriori (Sección~\ref{sec:sistema}). \\
+    \hline
+    2. Aplicar técnicas avanzadas de aprendizaje supervisado & Cumplido &
+    Random Forest, XGBoost, CNN, LSTM y ConvLSTM en las dos tareas, con los mismos datos y el mismo protocolo, frente a líneas base sencillas (Secciones~\ref{subsec:res_ignicion} y~\ref{subsec:res_propagacion}). \\
+    \hline
+    3. Optimizar el rendimiento predictivo & Cumplido &
+    Época, hiperparámetros y umbral elegidos en validación; diferencias con intervalo de confianza; AUPRC, AUROC, sensibilidad y especificidad; ignición medida también a la proporción real. Corregir los datos bajó las cifras, y las redes no superan a XGBoost en ignición (Secciones~\ref{subsec:res_validez} a~\ref{subsec:res_prevalencia}). \\
+    \hline
+    4. Integrar factores humanos y ambientales & Cumplido &
+    Variables elegidas tras un análisis de redundancia (Sección~\ref{subsec:redundancia}). En ignición, XGBoost obtiene \cifGrupoEstaticas{} solo con las variables del lugar, \cifGrupoDinamicas{} solo con las del momento y \cifGrupoTodas{} con todas. \\
+    \hline
+    5. Implementar validación cruzada temporal & Cumplido &
+    Partición estricta por años en todos los modelos. En los tabulares de ignición, además, \cifVpPliegues{} pliegues progresivos: XGBoost obtiene \cifVpXgbMedia{}~$\pm$~\cifVpXgbDesv{} y es el mejor en todos (Sección~\ref{subsec:res_validacion_progresiva}). \\
+    \hline
+    6. Garantizar la interpretabilidad del modelo & Cumplido &
+    Valores SHAP en las dos tareas y comparación entre la ConvLSTM y XGBoost, con un acuerdo parcial (correlación de Spearman de \cifShapIgnRho); prueba de ablación sobre la posición del fuego (Secciones~\ref{subsec:res_shap} y~\ref{subsec:res_posicion}). \\
+    \hline
+    7. Desarrollar herramientas de visualización geoespacial & Cumplido &
+    Aplicación web que muestra, sobre un mapa, el nivel de riesgo de una celda y de las de su alrededor para un día, con las condiciones de la celda y la procedencia de cada dato (Anexo~\ref{anx:web}). Los niveles se fijan con los datos de validación, no con la proporción real. \\
+    \hline
+    \end{tabular}
+    \caption{Cumplimiento de los objetivos específicos, con la evidencia de cada uno y su alcance.}
+    \label{tab:cumplimiento}
+\end{table}
+
+\section{Limitaciones}
+\label{sec:conclusiones_limitaciones}
+
+La Sección~\ref{subsec:disc_amenazas} detalla las amenazas a la validez. Las que más condicionan el uso del sistema son cinco:
+
+\begin{itemize}
+    \item \textbf{La cifra que devuelve el modelo no es una probabilidad.} Ordena celdas y días por riesgo, pero su valor no indica con qué frecuencia arderán.
+    \item \textbf{La prueba abarca dos años, 2023 y 2024.} En ignición, el rendimiento de un mismo modelo cambia de un año a otro tanto como el de muchos de los modelos comparados entre sí.
+    \item \textbf{El dominio de ignición está filtrado.} El modelo solo se ha entrenado y evaluado en celdas y días con condiciones propicias para el fuego.
+    \item \textbf{La velocidad, la dirección y el tiempo de llegada del frente no se han medido.} El datacubo tiene paso diario, y la mayor parte del avance ocurre dentro de un mismo día (Sección~\ref{subsec:disc_ros}).
+    \item \textbf{Las ventanas de propagación están centradas en el fuego.} Ante un incendio descentrado o con varios focos, parte de las redes no lo seguiría.
+\end{itemize}
+
+\section{Trabajo futuro}
+\label{sec:trabajo_futuro}
+
+Por orden de prioridad, se proponen las siguientes líneas:
+
+\begin{enumerate}
+    \item \textbf{Medir la dirección, la velocidad y el tiempo de llegada del frente} con la hora de cada detección de FIRMS, que permite reconstruir la progresión de cerca de un tercio de los incendios registrados.
+    \item \textbf{Entrenar la propagación con ventanas descentradas}, para obligar a la red a usar la posición del fuego y no el centro de la imagen.
+    \item \textbf{Alargar la historia que recibe el modelo de ignición}, de tres días a varias semanas. Es la condición en la que otros autores encuentran ventaja en las redes~\cite{becker2026}.
+    \item \textbf{Calibrar las salidas}, para poder expresarlas como probabilidad y combinarlas con el coste de cada decisión.
+    \item \textbf{Completar la aplicación web}: incorporar los datos de satélite posteriores a 2024, publicarla en un servidor y añadir la propagación cuando exista un estado inicial del fuego disponible en tiempo real.
+    \item \textbf{Aplicar el mismo flujo a otros riesgos naturales}, como las inundaciones o las sequías, que dependen de variables ya presentes en el datacubo: la lluvia, el relieve o la humedad del suelo.
+\end{enumerate}
+
+En conjunto, el trabajo entrega un sistema reproducible que ordena el territorio por riesgo de ignición mejor que el índice meteorológico de referencia, una comparación controlada que muestra cuándo compensa una red neuronal y cuándo no, y un registro de los errores de datos que, de no haberse detectado, habrían llevado a conclusiones equivocadas.

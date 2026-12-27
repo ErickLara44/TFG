@@ -35,8 +35,10 @@ for directory in [DATA_DIR, MODELS_DIR, OUTPUTS_DIR, REPORTS_DIR, FIGURES_DIR]:
 
 # Rutas específicas
 DATACUBE_PATH = os.getenv("DATACUBE_PATH", str(DATA_DIR / "IberFire.nc"))
+# El modelo que sirve la API: la ConvLSTM entrenada con los datos corregidos (v3).
+# `models/ignition_convlstm_v2.pth` es el de septiembre, anterior a corregir las fugas.
 MODEL_SAVE_PATH = Path(os.getenv("IGNITION_MODEL_PATH",
-                                 MODELS_DIR / "ignition_convlstm_v2.pth"))
+                                 MODELS_DIR / "negv3" / "ignition_convlstm_v2_negv3.pth"))
 
 
 def __getattr__(nombre):

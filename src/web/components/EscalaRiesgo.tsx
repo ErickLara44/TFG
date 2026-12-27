@@ -19,7 +19,10 @@ interface EscalaProps {
 }
 
 /**
- * El resultado: para qué día es, la probabilidad y su nivel.
+ * El resultado: para qué día es, la cifra del modelo y su nivel.
+ *
+ * La cifra no se llama «probabilidad»: el modelo aprendió con un positivo de
+ * cada tres muestras y en el territorio hay uno entre decenas de miles.
  *
  * Los cuatro niveles van como escalones iguales, cada uno con su umbral
  * escrito, y el del resultado resaltado. El color es solo del nivel: es lo
@@ -29,7 +32,7 @@ export default function EscalaRiesgo({ probabilidad, nivel, cortes, fechaObjetiv
     const lectura = numero(probabilidad, DECIMALES);
     return (
         <section className="resultado">
-            <h2 className="resultado-titulo">Probabilidad de ignición</h2>
+            <h2 className="resultado-titulo">Nivel de riesgo de ignición</h2>
             <p className="resultado-fecha">{fechaLarga(fechaObjetivo)}</p>
             <p className="lectura">
                 <span className="lectura-cifra">{lectura}</span>{" "}
@@ -51,6 +54,9 @@ export default function EscalaRiesgo({ probabilidad, nivel, cortes, fechaObjetiv
                     );
                 })}
             </ol>
+            <p className="aclaracion">
+                La cifra sirve para comparar celdas y días; no es una probabilidad real de incendio.
+            </p>
         </section>
     );
 }

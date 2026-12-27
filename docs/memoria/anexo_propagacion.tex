@@ -11,13 +11,11 @@
 \chapter{Auditoría de la primera formulación de propagación}
 \label{anx:auditoria}
 
-Este anexo documenta la auditoría del primer modelo de propagación desarrollado en este trabajo, las tres causas que explican su resultado y las decisiones que se derivaron de ella. Se incluye por dos razones: porque la formulación definitiva descrita en la Sección~\ref{sec:propagacion} sólo se entiende a la luz de lo que falló en la primera, y porque el hallazgo es en sí mismo una advertencia metodológica aplicable a cualquier trabajo que aborde la propagación como segmentación de la huella del incendio.
+Este anexo documenta la auditoría del primer modelo de propagación desarrollado en este trabajo, las tres causas que explican su resultado y las decisiones que se derivaron de ella. Se incluye por dos razones: porque la formulación definitiva descrita en la Sección~\ref{sec:propagacion} solo se entiende a la luz de lo que falló en la primera, y porque el hallazgo es en sí mismo una advertencia metodológica aplicable a cualquier trabajo que aborde la propagación como segmentación de la huella del incendio.
 
 \section{Veredicto medido}
 
-El modelo auditado predecía la máscara completa de fuego del día siguiente, $F_{t+1}$, y se evaluaba mediante el índice de Jaccard (IoU) a umbral $0{,}5$. Sobre el dominio en el que el propio modelo se presentaba, el resultado fue:
-
-La Tabla~\ref{tab:auditoria_veredicto} recoge el veredicto de la auditoría. La comparación que importa es la de la última fila frente a la primera: el modelo obtiene menos de la mitad del IoU de la línea base trivial.
+El modelo auditado predecía la máscara completa de fuego del día siguiente, $F_{t+1}$, y se evaluaba mediante el índice de Jaccard (IoU) a umbral $0{,}5$. La Tabla~\ref{tab:auditoria_veredicto} recoge el resultado sobre el mismo dominio en el que se presentaba el modelo: obtiene menos de la mitad del IoU que se consigue copiando el fuego del día anterior.
 
 \begin{table}[tb]
     \centering
@@ -33,7 +31,7 @@ La Tabla~\ref{tab:auditoria_veredicto} recoge el veredicto de la auditoría. La 
     \label{tab:auditoria_veredicto}
 \end{table}
 
-El modelo obtenía aproximadamente la mitad del rendimiento de copiar el estado anterior. Dado que el objetivo de un modelo de propagación es precisamente aportar información que la persistencia no contiene, el resultado invalidaba el modelo como herramienta operativa.
+Dado que el objetivo de un modelo de propagación es precisamente aportar información que la persistencia no contiene, el resultado invalidaba el modelo como herramienta operativa.
 
 \section{Las tres causas}
 

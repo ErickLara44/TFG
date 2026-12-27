@@ -47,7 +47,7 @@ describe("Collar", () => {
     it("sin consulta hecha, dice como se hace una", () => {
         const { container } = render(<Collar {...BASE} punto={null} />);
         expect(container.querySelector(".invitacion")?.textContent).toBe(
-            "Pincha un punto del mapa o escribe sus coordenadas para ver la probabilidad de ignición de esa celda.",
+            "Pincha un punto del mapa o escribe sus coordenadas para ver el nivel de riesgo de ignición de esa celda.",
         );
         expect(container.querySelector(".escala")).toBeNull();
         expect(container.querySelector(".pareja-unidad")).toBeNull();

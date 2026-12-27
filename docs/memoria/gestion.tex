@@ -1,0 +1,104 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% CAPITULO: GESTION DEL PROYECTO
+% Fechas: historial de Git y registro de docs/plan_entrega_20_diciembre.md.
+% La figura del cronograma sale de scripts/figuras/g1_cronograma.py.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Gestión del proyecto} \label{chp:gestion}
+
+Este capítulo describe cómo se organizó el trabajo: las fases por las que pasó, la planificación prevista y la real, los riesgos que se materializaron y los recursos empleados.
+
+\section{Ciclo de vida}
+\label{sec:ciclo_vida}
+
+El desarrollo fue \textbf{iterativo}. En lugar de recorrer una sola vez las fases de análisis, diseño, construcción y prueba, cada tarea de predicción pasó por ellas varias veces, porque los resultados de una vuelta obligaban a revisar los datos de la anterior. El proyecto se divide en siete fases:
+
+\begin{enumerate}
+    \item \textbf{Prototipo} (noviembre de 2025 -- abril de 2026). Primeros modelos sobre el datacubo IberFire y primera versión del servicio web.
+    \item \textbf{Revisión del código y de los datos} (agosto de 2026). Se corrigieron unidades, normalización y orientación del viento, se añadieron las pruebas automáticas y la etiqueta de ignición pasó a las detecciones de FIRMS.
+    \item \textbf{Ignición: protocolo y primeras líneas base} (septiembre de 2026). Partición por años, umbral elegido en validación y comparación con modelos sencillos.
+    \item \textbf{Propagación: nueva formulación} (septiembre -- octubre de 2026). Se retiró del servicio el modelo antiguo, que no superaba a copiar el fuego del día anterior, y se definió la tarea como la predicción de las celdas nuevas.
+    \item \textbf{Comparación de arquitecturas} (octubre -- noviembre de 2026). CNN y LSTM como versiones reducidas de la ConvLSTM, en las dos tareas.
+    \item \textbf{Auditoría de los datos y repetición de los experimentos} (noviembre -- diciembre de 2026). Se detectaron los defectos descritos en la Sección~\ref{subsec:res_validez}, se regeneraron los conjuntos y se volvieron a entrenar y evaluar los modelos.
+    \item \textbf{Aplicación web y redacción.} Se desarrollaron en paralelo a las anteriores, desde septiembre de 2026.
+\end{enumerate}
+
+Tres prácticas sostuvieron este proceso. El código, los resultados y la memoria se guardaron bajo \textbf{control de versiones}, de modo que cada cifra puede rastrearse hasta el experimento que la produjo. Las reglas de construcción de los datos se fijaron con \textbf{pruebas automáticas}, que impiden reintroducir un error ya corregido. Y, en los experimentos finales, las decisiones que podían sesgar un resultado ---qué configuración se elige, qué semillas se promedian--- \textbf{se escribieron antes de medir en los datos de prueba}.
+
+\section{Planificación}
+\label{sec:planificacion}
+
+La Figura~\ref{fig:cronograma} muestra el desarrollo temporal de las fases posteriores al prototipo.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/g1_cronograma.pdf}
+    \caption[Cronograma real del proyecto entre agosto y diciembre de 2026, reconstruido a partir del historial de versiones.]{Cronograma real del proyecto entre agosto y diciembre de 2026, reconstruido a partir del historial de versiones. El prototipo, de noviembre de 2025 a abril de 2026, queda fuera de la figura. Elaboración propia.}
+    \label{fig:cronograma}
+\end{figure}
+
+\subsection{Planificación prevista}
+
+El 15 de noviembre de 2026 se fijó un plan de cinco semanas para el tramo final, con tres reglas: comprobar primero aquello que pudiera invalidar una sección entera, fijar una fecha a partir de la cual no se entrenarían más modelos y reservar una semana de margen antes de la entrega.
+
+\subsection{Planificación real}
+
+La Tabla~\ref{tab:hitos} compara el plan con lo ocurrido. La desviación tiene una causa principal: el 20 de noviembre, con los experimentos casi cerrados, se descubrió que los ejemplos negativos de ignición se repetían en los mismos píxeles en entrenamiento, validación y prueba. Se optó por regenerar los datos y repetir todos los entrenamientos de ignición, en lugar de declarar el defecto como una limitación. Esa decisión retrasó la entrega unos doce días y cambió una de las conclusiones del trabajo.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|p{0.29\textwidth}|p{0.15\textwidth}|p{0.45\textwidth}|}
+    \hline
+    \textbf{Hito} & \textbf{Previsto} & \textbf{Real} \\
+    \hline
+    Comprobar la etiqueta de propagación & 16 de noviembre & 15 de noviembre. Se confirmó el defecto y la etiqueta se rehízo ese mismo día. \\
+    \hline
+    Comparación de arquitecturas cerrada & 22 de noviembre & 20 de noviembre con los datos anteriores; 10 de diciembre con los corregidos. \\
+    \hline
+    Fin de los experimentos & 29 de noviembre & 15 de diciembre. El 26 y el 27 se añadió la búsqueda de hiperparámetros de la ConvLSTM. \\
+    \hline
+    Entrega & 18 de diciembre & 30 de diciembre. \\
+    \hline
+    \end{tabular}
+    \caption{Hitos del tramo final: fecha prevista en el plan del 15 de noviembre de 2026 y fecha real.}
+    \label{tab:hitos}
+\end{table}
+
+\section{Riesgos}
+\label{sec:riesgos}
+
+El plan identificaba los riesgos que podían comprometer la entrega. La Tabla~\ref{tab:riesgos} recoge los tres que se materializaron y cómo se resolvieron.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|p{0.25\textwidth}|p{0.30\textwidth}|p{0.34\textwidth}|}
+    \hline
+    \textbf{Riesgo} & \textbf{Qué ocurrió} & \textbf{Respuesta} \\
+    \hline
+    La etiqueta de propagación no mide propagación & Se confirmó: comparaba dos versiones del mismo polígono (Sección~\ref{subsec:res_artefacto}). & Estado inicial tomado de una fuente independiente y repetición de los experimentos. \\
+    \hline
+    El disco externo se desconecta durante un entrenamiento & Ocurrió varias veces e interrumpió corridas de horas. & Cada entrenamiento guarda su estado en cada época; los procesos esperan al disco y se reanudan solos. \\
+    \hline
+    La memoria de intercambio llena el disco interno & Ocurrió en octubre. & Un solo entrenamiento a la vez, y parada automática si queda poco espacio libre. \\
+    \hline
+    \end{tabular}
+    \caption{Riesgos que se materializaron durante el proyecto y respuesta adoptada.}
+    \label{tab:riesgos}
+\end{table}
+
+\section{Recursos}
+\label{sec:recursos}
+
+El proyecto es íntegramente de software y no incorpora componentes ni prototipos físicos, por lo que no se incluye un presupuesto de materiales. Los recursos empleados son los siguientes:
+
+\begin{itemize}
+    \item \textbf{Equipo.} El ordenador portátil y la unidad de disco externa descritos en la Sección~\ref{sct:intro:materiales}. Para la búsqueda de hiperparámetros de la ConvLSTM se utilizó además una GPU en la nube, a través de Google Colab.
+    \item \textbf{Datos.} El datacubo IberFire, los registros de EFFIS y FIRMS, los productos de Copernicus, la meteorología de Open-Meteo y la cartografía del Instituto Geográfico Nacional son de acceso libre y no tuvieron coste.
+    \item \textbf{Software.} Todas las herramientas de la Tabla~\ref{tab:software} son de código abierto y no requieren licencia de pago.
+\end{itemize}
+
+El recurso más limitado fue el \textbf{tiempo de cómputo}. Cada semilla de la ConvLSTM de ignición tardó unas diez horas en el equipo disponible, y ese coste fijó dos decisiones que se declaran en los resultados: el número de semillas por modelo y la partición temporal única en las redes.

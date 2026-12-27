@@ -70,7 +70,7 @@ export default function Collar(props: CollarProps) {
                 {props.aviso && <Aviso mensaje={props.aviso} />}
                 {sinConsulta && (
                     <p className="invitacion">
-                        Pincha un punto del mapa o escribe sus coordenadas para ver la probabilidad de
+                        Pincha un punto del mapa o escribe sus coordenadas para ver el nivel de riesgo de
                         ignición de esa celda.
                     </p>
                 )}

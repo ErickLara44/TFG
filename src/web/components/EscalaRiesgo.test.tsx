@@ -60,9 +60,9 @@ describe("EscalaRiesgo", () => {
         expect(moderado.querySelector(".escala")?.textContent).toContain("Altodesde 0,924");
     });
 
-    it("dice para que dia es la probabilidad, con la fecha escrita entera", () => {
+    it("dice para que dia es el nivel, con la fecha escrita entera", () => {
         const { container } = escala();
-        expect(container.textContent).toContain("Probabilidad de ignición");
+        expect(container.textContent).toContain("Nivel de riesgo de ignición");
         expect(container.textContent).toContain("jueves, 15 de agosto de 2024");
     });
 
@@ -75,7 +75,7 @@ describe("EscalaRiesgo", () => {
 
     it("el título es un encabezado y los niveles son una lista, también para Safari", () => {
         const { container } = escala();
-        expect(screen.getByRole("heading", { name: "Probabilidad de ignición" })).not.toBeNull();
+        expect(screen.getByRole("heading", { name: "Nivel de riesgo de ignición" })).not.toBeNull();
         // `list-style: none` le quita la semántica de lista en Safari con VoiceOver.
         expect(container.querySelector(".escala")?.getAttribute("role")).toBe("list");
     });
@@ -85,7 +85,12 @@ describe("EscalaRiesgo", () => {
         expect(container.querySelector(".lectura")?.textContent).toBe("0,670 Moderado");
     });
 
-    it("nunca escribe un porcentaje: la lectura es la probabilidad", () => {
+    it("dice que la cifra no es una probabilidad real", () => {
+        const { container } = escala();
+        expect(container.textContent).toContain("no es una probabilidad real");
+    });
+
+    it("nunca escribe un porcentaje: la cifra no es una probabilidad", () => {
         const { container } = escala();
         expect(container.textContent).not.toContain("%");
     });
