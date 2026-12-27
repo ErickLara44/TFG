@@ -368,3 +368,17 @@ def test_una_via_diaria_desconocida_se_rechaza(tmp_path):
     from src.ingesta.era5 import descargar_mes
     with pytest.raises(ValueError, match="diarias"):
         descargar_mes(2025, 7, tmp_path, None, datetime.date(2026, 1, 1), diarias="otra")
+
+
+def test_un_mes_a_medias_con_las_diarias_del_horario(tmp_path, estaticas):
+    """Julio de 2025 acaba el 15, con el SWI V3: sin paso de cierre."""
+    import datetime
+
+    from src.ingesta.era5 import VARIABLES_QUE_PRODUCE, proveer_mes
+    cliente = _CdsHorario()
+    r = proveer_mes(2025, 7, estaticas, cliente=cliente, destino=tmp_path / "era5",
+                    ultimo_dia=datetime.date(2025, 7, 15), diarias="horario")
+    assert len(cliente.pedidas) == 1 and len(cliente.pedidas[0][1]["day"]) == 15
+    assert set(r) == set(VARIABLES_QUE_PRODUCE)
+    for nombre, d in r.items():
+        assert d.sizes["time"] == 15 and np.isfinite(d.values).all(), nombre

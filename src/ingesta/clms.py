@@ -104,6 +104,12 @@ def escribir_tal_cual(valores):
 COLECCION_NDVI = "clms_ndvi_global_300m_10daily_v3_nc"
 COLECCION_LAI = "clms_lai_global_300m_10daily_v2_nc"
 COLECCION_SWI = "clms_swi_global_12.5km_daily_v4_nc"
+# La que uso IberFire. Medido el 27-12-2026 contra ocho parches del cubo de
+# 2022-2024: SWI_001 r=0,997 y error medio 1,0 sobre 100; con la V4, 0,89 y 15.
+# Y en verano cubre el 99 % de Espanya, donde la V4 enmascara mas de la mitad
+# (agosto de 2025: 60 % sin dato, y no se rellena porque falta el mes entero).
+# Se acaba el 2025-07-15. Como la fecha IberFire: `cdse._DESFASE_DIAS`.
+COLECCION_SWI_V3 = "clms_swi_global_12.5km_daily_v3_nc"
 
 VARIABLES_QUE_PRODUCE = ("NDVI", "LAI", "SWI_001", "SWI_020", "LST")
 
@@ -289,7 +295,8 @@ def proveer_mes(anyo: int, mes: int, estaticas,
                 coleccion_lst: str = COLECCION_LST_PRODUCCION,
                 area_de_paso=None, conservar_crudos: bool = False,
                 variables=VARIABLES_QUE_PRODUCE,
-                _dias=None, _buscar=None, _descargar=None) -> dict:
+                _dias=None, _buscar=None, _descargar=None,
+                coleccion_swi: str = COLECCION_SWI) -> dict:
     """Las 5 variables de CLMS del mes, sobre la rejilla del cubo.
 
     PATRON OBLIGATORIO, fichero a fichero: descargar -> abrir -> recortar a
@@ -451,7 +458,7 @@ def proveer_mes(anyo: int, mes: int, estaticas,
                             coords={"time": dias, "y": y_d, "x": x_d})
 
     if pedidas & {"SWI_001", "SWI_020"}:
-        swi = _traer(COLECCION_SWI, primero, ultimo,
+        swi = _traer(coleccion_swi, primero, ultimo,
                      lambda ds: (_interp(ds, "SWI_001"), _interp(ds, "SWI_020")))
     else:
         swi = []

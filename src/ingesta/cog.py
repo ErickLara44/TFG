@@ -19,7 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.ingesta.cdse import BBOX_IBERIA, buscar_items, fecha_del_item, ultimas_versiones
+from src.ingesta.cdse import (BBOX_IBERIA, buscar_items, desfase_dias, fecha_del_item,
+                              ultimas_versiones)
 
 SERVIDOR_S3 = "eodata.dataspace.copernicus.eu"
 # Conexiones S3 a la vez. CDSE limita las de una cuenta normal a cuatro.
@@ -37,6 +38,8 @@ COLECCIONES = {
         ("clms_lai_global_300m_10daily_v2_cog", {"LAI": "lai"}),
     "clms_swi_global_12.5km_daily_v4_nc":
         ("clms_swi_global_12.5km_daily_v4_cog", {"SWI_001": "swi001", "SWI_020": "swi020"}),
+    "clms_swi_global_12.5km_daily_v3_nc":
+        ("clms_swi_global_12.5km_daily_v3_cog", {"SWI_001": "swi001", "SWI_020": "swi020"}),
     "clms_lst_global_3km_hourly_v3_nc":
         ("clms_lst_global_3km_hourly_v3_cog", {"LST": "lst"}),
 }
@@ -65,7 +68,7 @@ def buscar(coleccion_nc: str, inicio, fin, **kw) -> list[dict]:
         raise KeyError(f"{coleccion_nc} no tiene equivalente COG declarado en cog.COLECCIONES.")
     coleccion, bandas = COLECCIONES[coleccion_nc]
     return ultimas_versiones(buscar_items(
-        coleccion, inicio, fin,
+        coleccion, inicio, fin, antes=desfase_dias(coleccion_nc),
         normalizar=lambda i: _normalizar(i, coleccion_nc, bandas), **kw))
 
 

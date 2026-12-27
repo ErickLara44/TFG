@@ -153,7 +153,18 @@ BBOX_IBERIA = [-11.0, 34.5, 5.5, 46.0]
 # Verificado descargando `c_gls_SWI_202407031200` y leyendo su coordenada
 # `time` interna: dice 2024-07-03T12:00, mientras que su `datetime` de STAC
 # dice 2024-07-02T12:00.
-_FECHADAS_POR_EL_FIN = {"clms_swi_global_12.5km_daily_v4_nc"}
+_FECHADAS_POR_EL_FIN = {"clms_swi_global_12.5km_daily_v4_nc",
+                        "clms_swi_global_12.5km_daily_v3_nc"}
+
+# Dias que IberFire retrasa el producto: su dia D lleva el fichero de D-1.
+# Medido el 27-12-2026 en ocho parches del cubo de 2022 a 2024, y en los ocho
+# igual: SWI_001 da r=0,997 con el fichero de D-1, 0,94 con el de D y 0,91 con
+# el de D+1. Solo se aplica a la V3; la V4 se valido sin el y no se toca.
+_DESFASE_DIAS = {"clms_swi_global_12.5km_daily_v3_nc": 1}
+
+
+def desfase_dias(coleccion: str) -> int:
+    return _DESFASE_DIAS.get(coleccion, 0)
 
 
 def fecha_del_item(item: dict, coleccion: str):
@@ -183,7 +194,8 @@ def fecha_del_item(item: dict, coleccion: str):
     props = item["properties"]
     clave = "end_datetime" if coleccion in _FECHADAS_POR_EL_FIN else "datetime"
     marca = props.get(clave) or props["datetime"]
-    return _dt.date.fromisoformat(marca[:10])
+    return (_dt.date.fromisoformat(marca[:10])
+            + _dt.timedelta(days=desfase_dias(coleccion)))
 
 
 def _href(item: dict) -> str:
@@ -281,7 +293,8 @@ def ultimas_versiones(items: list[dict]) -> list[dict]:
 
 
 def buscar_items(coleccion: str, inicio, fin, bbox=None, sesion=None,
-                 orden=None, limite=None, dormir=None, normalizar=None) -> list[dict]:
+                 orden=None, limite=None, dormir=None, normalizar=None,
+                 antes=None) -> list[dict]:
     """Items REALES de la coleccion en la ventana, agotando la paginacion.
 
     Quedarse con la primera pagina da un mes incompleto, y el fallo aparece
@@ -297,9 +310,16 @@ def buscar_items(coleccion: str, inicio, fin, bbox=None, sesion=None,
         def normalizar(item):
             return _normalizar(item, coleccion)
 
+    # `antes`: dias que el producto va por detras de la fecha que se le asigna.
+    # El catalogo se consulta por SU fecha, asi que hay que empezar antes.
+    import datetime as _dt
+    if antes is None:
+        antes = desfase_dias(coleccion)
+    desde = inicio - _dt.timedelta(days=antes)
+
     cuerpo = {"collections": [coleccion],
               "bbox": list(bbox if bbox is not None else BBOX_IBERIA),
-              "datetime": f"{inicio.isoformat()}T00:00:00Z/{fin.isoformat()}T23:59:59Z"}
+              "datetime": f"{desde.isoformat()}T00:00:00Z/{fin.isoformat()}T23:59:59Z"}
     if orden:
         cuerpo["sortby"] = orden
     if limite:

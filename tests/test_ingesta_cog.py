@@ -167,6 +167,35 @@ def test_el_swi_se_fecha_por_el_fin_y_lleva_sus_dos_bandas():
         cog._normalizar(sin_escala, clms.COLECCION_SWI, {"SWI_001": "swi001"})
 
 
+def test_el_swi_v3_va_al_dia_siguiente_del_fichero_como_en_iberfire():
+    activo = {"href": "s3://eodata/x.tiff", "nodata": 255.0, "raster:scale": 0.5}
+    pedido = {}
+
+    def crudo(fin):
+        ini = fin - datetime.timedelta(days=1)
+        return {"id": f"c_gls_SWI_{fin:%Y%m%d}1200", "assets": {"swi001": activo, "swi020": activo},
+                "properties": {"datetime": f"{ini}T12:00:00Z", "end_datetime": f"{fin}T12:00:00Z"}}
+
+    class Sesion:
+        def post(self, url, json, timeout):
+            pedido.update(json)
+
+            class R:
+                status_code = 200
+                def raise_for_status(self): pass
+                def json(self):
+                    return {"features": [crudo(datetime.date(2025, 6, d)) for d in (29, 30)]
+                            + [crudo(datetime.date(2025, 7, d)) for d in (1, 2)], "links": []}
+            return R()
+
+    d1, d2 = datetime.date(2025, 7, 1), datetime.date(2025, 7, 2)
+    items = cog.buscar(clms.COLECCION_SWI_V3, d1, d2, sesion=Sesion())
+    assert pedido["collections"] == ["clms_swi_global_12.5km_daily_v3_cog"]
+    # El 1 de julio lleva el fichero del 30 de junio: hay que pedir desde ahi.
+    assert pedido["datetime"].startswith("2025-06-30T")
+    assert {i["fecha"]: i["id"][10:18] for i in items} == {d1: "20250630", d2: "20250701"}
+
+
 def test_proveer_mes_da_lo_mismo_por_las_dos_vias(tmp_path, monkeypatch):
     est = xr.Dataset(coords={"y": 2400000.0 - 1000.0 * np.arange(60),
                              "x": 3100000.0 + 1000.0 * np.arange(70)})

@@ -223,13 +223,19 @@ def main():
                          "pedidas al CDS, que puede tener cola de horas, o calculadas "
                          "aqui del horario, que es la misma cuenta. Por defecto, "
                          "horario con --via cog y cds con --via netcdf")
+    ap.add_argument("--swi", choices=["v4", "v3"], default="v4",
+                    help="version de la humedad del suelo. v3 es la de IberFire "
+                         "y acaba el 2025-07-15; v4 sigue viva, pero esta "
+                         "recalibrada y en verano no cubre media Espanya")
     ap.add_argument("--copia", type=Path, default=None,
                     help="directorio donde copiar cada mes terminado")
     args = ap.parse_args()
     if args.via == "cog" and args.lst_coleccion == "control":
         ap.error("--via cog no tiene la coleccion de control de LST (5 km V2)")
 
-    destino = processed_dir() / "cubo_nuevo"
+    # Cada version de SWI a su carpeta: los meses se llaman igual, y `exists()`
+    # daria por hecho en una lo que se construyo con la otra.
+    destino = processed_dir() / ("cubo_nuevo" if args.swi == "v4" else "cubo_nuevo_swi3")
     destino.mkdir(parents=True, exist_ok=True)
 
     # La cobertura, ANTES de filtrar: el nombre de un mes parcial la lleva, asi
@@ -239,14 +245,16 @@ def main():
     from src.ingesta.cdse import cobertura_real
     from src.ingesta.clms import (COLECCION_LAI, COLECCION_LST_CONTROL,
                                   COLECCION_LST_PRODUCCION, COLECCION_NDVI,
-                                  COLECCION_SWI, area_de_paso_por_defecto)
+                                  COLECCION_SWI, COLECCION_SWI_V3,
+                                  area_de_paso_por_defecto)
     from src.ingesta.era5 import cobertura_disponible
 
     coleccion_lst = {"produccion": COLECCION_LST_PRODUCCION,
                      "control": COLECCION_LST_CONTROL}[args.lst_coleccion]
+    coleccion_swi = {"v4": COLECCION_SWI, "v3": COLECCION_SWI_V3}[args.swi]
     coberturas = {"ERA5-Land": cobertura_disponible()[1]}
     for etiqueta, coleccion in (("NDVI", COLECCION_NDVI), ("LAI", COLECCION_LAI),
-                                ("SWI", COLECCION_SWI), ("LST", coleccion_lst)):
+                                ("SWI", coleccion_swi), ("LST", coleccion_lst)):
         coberturas[etiqueta] = cobertura_real(coleccion)[1]
     ultimo_dia, limitantes = techo_efectivo(coberturas)
     print("cobertura por fuente: "
@@ -345,6 +353,7 @@ def main():
             fuentes.update(proveer_fwi(a, m, estaticas, cliente=fwi_ewds.cliente_ewds()))
             fuentes.update(proveer_clms(a, m, estaticas,
                                         coleccion_lst=coleccion_lst,
+                                        coleccion_swi=coleccion_swi,
                                         conservar_crudos=args.conservar_crudos))
         fuentes["is_holiday"] = xr.DataArray(
             construir_is_holiday(dias, comunidades),
