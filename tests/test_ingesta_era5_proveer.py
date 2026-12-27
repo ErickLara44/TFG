@@ -296,3 +296,75 @@ def test_si_falta_un_fichero_diario_se_dice_cual_hay(tmp_path):
     assert "2m_temperature_0_daily-mean.nc" in mensaje, (
         "tiene que enumerar lo que si hay, que es lo que delata un nombre mal "
         "derivado frente a una descarga incompleta")
+
+
+# --- diarias calculadas del horario ----------------------------------------
+
+def _zip_horario(ruta, horas, **variables):
+    import zipfile
+    nc = ruta.with_suffix(".data.nc")
+    _guardar(_horario(horas, **variables), nc)
+    with zipfile.ZipFile(ruta, "w") as z:
+        z.write(nc, "data_0.nc")
+
+
+class _CdsHorario:
+    """Un CDS de pega que solo sabe servir la coleccion horaria."""
+
+    def __init__(self):
+        self.pedidas = []
+
+    def retrieve(self, coleccion, peticion, destino):
+        from pathlib import Path
+        self.pedidas.append((coleccion, peticion))
+        horas = pd.DatetimeIndex([
+            f"{peticion['year']}-{peticion['month']}-{d} {h}"
+            for d in peticion["day"] for h in peticion["time"]])
+        forma = (len(horas), len(LAT), len(LON))
+        hora = horas.hour.to_numpy()[:, None, None]
+        valores = dict(
+            t2m_=280.0 + hora + horas.day.to_numpy()[:, None, None],
+            sp=100_000.0 + 10 * hora)
+        _zip_horario(Path(destino), horas,
+                     t2m=np.broadcast_to(valores["t2m_"], forma).copy(),
+                     sp=np.broadcast_to(valores["sp"], forma).copy(),
+                     d2m=np.full(forma, 278.0), u10=np.full(forma, 3.0),
+                     v10=np.full(forma, 4.0), tp=np.zeros(forma))
+
+
+def test_las_diarias_del_horario_no_tocan_la_coleccion_con_cola(tmp_path):
+    import datetime
+
+    from src.ingesta.era5 import COLECCION_HORARIA, descargar_mes
+    cliente = _CdsHorario()
+    raiz = descargar_mes(2025, 7, tmp_path / "era5", cliente,
+                         datetime.date(2026, 1, 1), diarias="horario")
+
+    assert [c for c, _ in cliente.pedidas] == [COLECCION_HORARIA] * 2
+    assert all("surface_pressure" in p["variable"] for _, p in cliente.pedidas)
+    # Dia 1: 281..304 K. Media 292,5; el paso de cierre no puede anyadir un dia.
+    for estad, esperado in (("mean", 292.5), ("max", 304.0), ("min", 281.0)):
+        with xr.open_dataset(raiz / f"2m_temperature_0_daily-{estad}.nc") as d:
+            assert d.sizes["valid_time"] == 31
+            np.testing.assert_allclose(d["t2m"].isel(valid_time=0).values, esperado)
+    with xr.open_dataset(raiz / "surface_pressure_0_daily-mean.nc") as d:
+        np.testing.assert_allclose(d["sp"].values, 100_115.0)
+
+
+def test_proveer_mes_da_las_11_con_las_diarias_del_horario(tmp_path, estaticas):
+    import datetime
+
+    from src.ingesta.era5 import VARIABLES_QUE_PRODUCE, proveer_mes
+    r = proveer_mes(2025, 7, estaticas, cliente=_CdsHorario(), destino=tmp_path / "era5",
+                    ultimo_dia=datetime.date(2026, 1, 1), diarias="horario")
+    assert set(r) == set(VARIABLES_QUE_PRODUCE)
+    np.testing.assert_allclose(r["t2m_max"].values[0], 304.0 - 273.15, atol=1e-4)
+    np.testing.assert_allclose(r["surface_pressure_mean"].values, 1001.15, atol=1e-3)
+
+
+def test_una_via_diaria_desconocida_se_rechaza(tmp_path):
+    import datetime
+
+    from src.ingesta.era5 import descargar_mes
+    with pytest.raises(ValueError, match="diarias"):
+        descargar_mes(2025, 7, tmp_path, None, datetime.date(2026, 1, 1), diarias="otra")

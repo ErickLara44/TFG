@@ -144,8 +144,35 @@ def peticion_diaria(anyo: int, mes: int,
     return [{**comun, "daily_statistic": e} for e in ESTADISTICOS_DIARIOS]
 
 
+def diarios_desde_horario(raiz: Path) -> None:
+    """Escribe los ficheros diarios a partir del horario, con sus mismos nombres.
+
+    `derived-era5-land-daily-statistics` es la media, el maximo y el minimo de
+    las 24 horas UTC de `reanalysis-era5-land`: se piden con
+    `frequency=1_hourly` y `time_zone=utc+00:00`, asi que son la misma cuenta.
+    La diferencia es la cola. El 27-12-2026 la coleccion derivada tenia 1.500
+    peticiones esperando y tardaba de 47 minutos a mas de 4 horas por fichero,
+    con tres ficheros por mes.
+    """
+    import xarray as xr
+
+    raiz = Path(raiz)
+    with xr.open_dataset(raiz / "horario_mes" / "data_0.nc") as ds:
+        for largo, corto in (("2m_temperature", "t2m"), ("surface_pressure", "sp")):
+            # float64 al promediar: con float32 la suma de 24 presiones pierde
+            # cifras. Se guarda en float32, como lo entrega el CDS.
+            por_dia = ds[corto].astype("float64").groupby(
+                ds["valid_time"].dt.floor("D").rename("dia"))
+            for metodo, estadistico in (("mean", "daily_mean"), ("max", "daily_maximum"),
+                                        ("min", "daily_minimum")):
+                diario = getattr(por_dia, metodo)("valid_time").rename({"dia": "valid_time"})
+                diario.astype("float32").to_dataset(name=corto).to_netcdf(
+                    raiz / f"{largo}_0_{ETIQUETA_DE_FICHERO[estadistico]}.nc")
+
+
 def peticion_horaria(anyo: int, mes: int,
-                     ultimo_dia: datetime.date | None = None) -> list[dict]:
+                     ultimo_dia: datetime.date | None = None,
+                     variables=None) -> list[dict]:
     """Las peticiones horarias de un mes: la del mes y la del paso de cierre.
 
     CUAL ES EL PASO QUE REPRESENTA EL TOTAL DE CADA DIA: ERA5-Land acumula las
@@ -169,10 +196,11 @@ def peticion_horaria(anyo: int, mes: int,
     solo hasta ahi y NO se pide el paso de cierre, porque esta fuera de la
     cobertura: devuelve una sola peticion.
     """
+    variables = list(variables or VARIABLES_HORARIAS)
     horas = [f"{h:02d}:00" for h in range(24)]
     dias = dias_cubiertos(anyo, mes, ultimo_dia)
     del_mes = {
-        "variable": VARIABLES_HORARIAS,
+        "variable": variables,
         "year": str(anyo),
         "month": f"{mes:02d}",
         "day": _para_el_cds(dias),
@@ -190,7 +218,7 @@ def peticion_horaria(anyo: int, mes: int,
         # la corrida siguiente produce otro nombre y rehace el mes.
         return [del_mes]
     cierre = {
-        "variable": VARIABLES_HORARIAS,
+        "variable": variables,
         "year": str(cierre_fecha.year),
         "month": f"{cierre_fecha.month:02d}",
         "day": [f"{cierre_fecha.day:02d}"],
@@ -252,7 +280,7 @@ def cobertura_disponible(coleccion: str = COLECCION_DIARIA,
 
 
 def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
-                  ultimo_dia: datetime.date) -> Path:
+                  ultimo_dia: datetime.date, diarias: str = "cds") -> Path:
     """Descarga un mes si no esta ya en disco. Devuelve el directorio extraido.
 
     Devuelve el DIRECTORIO y no una ruta suelta porque lo que manda el CDS no
@@ -283,7 +311,12 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     su propio `exists()`, asi que una corrida posterior lo baja sin rehacer
     nada; pero el mes del CUBO ya construido con ese hueco no se rehace solo.
     Ver el aviso de `scripts/construir_cubo.py` sobre borrar a mano.
+
+    Con `diarias="horario"` no se piden los tres archivos diarios: se calculan
+    aqui a partir del horario (ver `diarios_desde_horario`).
     """
+    if diarias not in ("cds", "horario"):
+        raise ValueError(f"diarias={diarias!r}: tiene que ser 'cds' u 'horario'")
     dias = dias_cubiertos(anyo, mes, ultimo_dia)
 
     destino = Path(destino)
@@ -297,7 +330,7 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     # archivo porque tambien va en el del NetCDF que trae dentro -- la
     # variable se llama `t2m` en los tres, asi que el nombre es lo UNICO que
     # los distingue.
-    for peticion in peticion_diaria(anyo, mes, ultimo_dia):
+    for peticion in peticion_diaria(anyo, mes, ultimo_dia) if diarias == "cds" else []:
         etiqueta = peticion["daily_statistic"]
         archivo = destino / f"era5land_diario_{sello}_{etiqueta}.nc"
         if not archivo.exists():
@@ -308,15 +341,23 @@ def descargar_mes(anyo: int, mes: int, destino: Path, cliente,
     # (ver `peticion_horaria`). Son dos peticiones porque el CDS cruza
     # year x month x day x time y no hay forma de pedir un solo paso del mes
     # siguiente dentro de la peticion del mes.
+    #
+    # Si de el salen los diarios, lleva ademas la presion, y otro nombre: un
+    # horario sin presion bajado antes no sirve.
+    variables, marca = VARIABLES_HORARIAS, ""
+    if diarias == "horario":
+        variables, marca = [*VARIABLES_HORARIAS, "surface_pressure"], "_con_presion"
     for sufijo_horario, peticion in zip(_SUFIJOS_HORARIOS,
-                                        peticion_horaria(anyo, mes, ultimo_dia)):
-        archivo = destino / f"era5land_horario_{sello}{sufijo_horario}.nc"
+                                        peticion_horaria(anyo, mes, ultimo_dia, variables)):
+        archivo = destino / f"era5land_horario_{sello}{marca}{sufijo_horario}.nc"
         if not archivo.exists():
             descargar_a_temporal(COLECCION_HORARIA, peticion, archivo, cliente)
         # A su propia carpeta: el horario trae dentro un solo NetCDF y siempre
         # se llama `data_0.nc`, asi que los dos archivos horarios chocarian en
         # el mismo nombre si compartieran directorio.
         extraer_si_es_zip(archivo, extraido / f"horario{sufijo_horario or '_mes'}")
+    if diarias == "horario":
+        diarios_desde_horario(extraido)
 
     return extraido
 
@@ -361,7 +402,8 @@ def _diario(raiz: Path, largo: str, etiqueta: str, corto: str):
 
 def proveer_mes(anyo: int, mes: int, estaticas, cliente=None,
                 ultimo_dia: datetime.date | None = None, destino: Path | None = None,
-                _extraido: Path | None = None, _dias=None) -> dict:
+                _extraido: Path | None = None, _dias=None,
+                diarias: str = "cds") -> dict:
     """Las 11 variables de ERA5-Land del mes, sobre la rejilla del cubo.
 
     Orquesta lo que ya existe -- descarga atomica, derivadas que fijan Magnus
@@ -391,7 +433,7 @@ def proveer_mes(anyo: int, mes: int, estaticas, cliente=None,
     if _extraido is None:
         from src.paths import processed_dir
         destino = Path(destino) if destino else processed_dir() / "era5"
-        _extraido = descargar_mes(anyo, mes, destino, cliente, ultimo_dia)
+        _extraido = descargar_mes(anyo, mes, destino, cliente, ultimo_dia, diarias)
     raiz = Path(_extraido)
 
     # --- diarias: un fichero por estadistico -------------------------------

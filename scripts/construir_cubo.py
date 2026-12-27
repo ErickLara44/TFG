@@ -217,6 +217,12 @@ def main():
                     "desmontandose -- no obliga a volver a bajarlo todo.")
     ap.add_argument("--via", choices=["netcdf", "cog"], default="netcdf",
                     help="como se lee CLMS: ficheros globales o ventana por S3")
+    ap.add_argument("--era5-diarias", dest="era5_diarias", choices=["cds", "horario"],
+                    default=None,
+                    help="de donde salen la temperatura y la presion diarias: "
+                         "pedidas al CDS, que puede tener cola de horas, o calculadas "
+                         "aqui del horario, que es la misma cuenta. Por defecto, "
+                         "horario con --via cog y cds con --via netcdf")
     ap.add_argument("--copia", type=Path, default=None,
                     help="directorio donde copiar cada mes terminado")
     args = ap.parse_args()
@@ -264,6 +270,7 @@ def main():
     # piezas de descarga, esta corrida no puede producir nada y hay que decirlo
     # ya, no despues de una comprobacion de espacio que quiza tambien falle.
     proveer_era5 = exigir_proveer_mes(era5, "ERA5-Land, las 11 meteorologicas")
+    diarias = args.era5_diarias or ("horario" if args.via == "cog" else "cds")
     proveer_fwi = exigir_proveer_mes(fwi_ewds, "FWI de EWDS")
     if args.via == "cog":
         from src.ingesta import cog
@@ -333,7 +340,8 @@ def main():
             # Con su cliente: sin el, `proveer_mes` solo sirve si el fichero ya
             # esta bajado. Son dos servidores distintos, el CDS y el EWDS.
             fuentes.update(proveer_era5(a, m, estaticas, cliente=cdsapi.Client(),
-                                        ultimo_dia=ultimo_dia))
+                                        ultimo_dia=ultimo_dia,
+                                        diarias=diarias))
             fuentes.update(proveer_fwi(a, m, estaticas, cliente=fwi_ewds.cliente_ewds()))
             fuentes.update(proveer_clms(a, m, estaticas,
                                         coleccion_lst=coleccion_lst,
