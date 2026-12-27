@@ -248,6 +248,37 @@ def ignicion() -> None:
     tabla_ignicion(cand)
 
 
+def busqueda_convlstm() -> None:
+    """Busqueda de hiperparametros de la ConvLSTM de ignicion, hecha en Colab.
+
+    Los assert guardan lo que afirma el texto: que configuracion se elige, que la
+    diferencia con la de referencia es menor que la dispersion entre semillas y que
+    ninguna corrida llega a XGBoost.
+    """
+    B = "busqueda_convlstm_ignicion.json"
+    semillas = (42, 1, 2)
+    una = {k[: -len("_s42")]: v["auprc"] for k, v in leer(B, "metricas").items() if k.endswith("_s42")}
+    M("BusqConfigs", {8: "ocho"}[len(una)], f"{B}:metricas (configuraciones con la semilla 42)")
+    M("BusqValMin", dec(min(una.values())), f"{B}:metricas/*_s42/auprc (minimo)")
+    M("BusqValMax", dec(max(una.values())), f"{B}:metricas/*_s42/auprc (maximo)")
+
+    completas = [n for n in una if all(f"{n}_s{s}" in leer(B, "metricas") for s in semillas)]
+    val = {n: media_sd([leer(B, "metricas", f"{n}_s{s}", "auprc") for s in semillas])[0] for n in completas}
+    assert max(val, key=val.get) == "corta", "cambia la configuracion elegida en validacion"
+
+    test = {}
+    for n, nom in (("corta", "Elegida"), ("base", "Ref")):
+        test[n] = [leer(B, "test", f"{n}_s{s}", "auprc") for s in semillas]
+        m, sd = media_sd(test[n])
+        M(f"Busq{nom}Val", dec(val[n]), f"{B}:metricas/{n}_s{{42,1,2}}/auprc (media)")
+        M(f"Busq{nom}Test", dec(m), f"{B}:test/{n}_s{{42,1,2}}/auprc (media)")
+        M(f"Busq{nom}TestSd", dec(sd), "... (desviacion tipica, n-1)")
+    (m_e, sd_e), (m_r, sd_r) = media_sd(test["corta"]), media_sd(test["base"])
+    assert abs(m_e - m_r) < min(sd_e, sd_r), "la diferencia ya no es menor que la dispersion entre semillas"
+    xgb = leer(RP, *IGN, "modelos", "xgboost_parche_ajustado", "auprc", "valor")
+    assert max(test["corta"] + test["base"]) < xgb, "alguna corrida alcanza a XGBoost"
+
+
 def tabla_ignicion(cand) -> None:
     bl = "baselines_ignicion_v3.json"
     ej = "ensamble_ignicion_v3.json"
@@ -719,6 +750,7 @@ def escribir(nombre: str, lineas: list[str]) -> None:
 def main() -> None:
     DEST.mkdir(parents=True, exist_ok=True)
     ignicion()
+    busqueda_convlstm()
     proporcion_real()
     propagacion()
     ablacion_fuego()

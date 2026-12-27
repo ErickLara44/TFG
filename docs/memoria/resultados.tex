@@ -199,6 +199,10 @@ En validación, la ConvLSTM (\cifIgnConvLSTMVal) supera a XGBoost (\cifIgnXgbVal
 
 Las dos semillas de la ConvLSTM obtienen \cifIgnConvLSTMSemillaTest{} y \cifIgnConvLSTMUnoSemillaTest{} en prueba, y alcanzaron su mejor validación en las épocas \cifIgnConvLSTMSemillaEpoca{} y \cifIgnConvLSTMUnoSemillaEpoca{}, de \cifIgnConvLSTMSemillaEpocas{} y \cifIgnConvLSTMUnoSemillaEpocas{} ejecutadas antes de que la parada temprana las detuviera. El óptimo tan temprano indica que la red sobreajusta pronto: con el volumen de datos disponible, entrenar más no la habría mejorado.
 
+\textbf{Ajustar los hiperparámetros de la ConvLSTM no cambia el resultado.} XGBoost se ajustó en validación, mientras que los hiperparámetros de la ConvLSTM se fijaron de antemano. Para comprobar si eso explicaba la distancia entre ambos, con los resultados de este capítulo ya cerrados se probaron \cifBusqConfigs{} configuraciones: la de referencia y otras siete que varían la tasa de aprendizaje, el tamaño de la red, el \textit{dropout}, la penalización de los pesos o la duración del entrenamiento. La regla se fijó antes de entrenar: todas con una semilla, las dos mejores y la de referencia con tres, y elección por el AUPRC medio de validación. Todas, incluida la de referencia, se entrenaron de nuevo en una GPU en la nube con precisión mixta, por lo que estas corridas no se promedian con las de las tablas.
+
+Con una semilla, las \cifBusqConfigs{} quedan entre \cifBusqValMin{} y \cifBusqValMax{} de AUPRC en validación. La elegida, con un entrenamiento de ocho épocas como máximo en lugar de treinta, obtiene en prueba \cifBusqElegidaTest{} $\pm$ \cifBusqElegidaTestSd{} por semilla, frente a \cifBusqRefTest{} $\pm$ \cifBusqRefTestSd{} de la de referencia: la diferencia es menor que la dispersión entre semillas. Las seis corridas evaluadas en prueba quedan por debajo de XGBoost (\cifIgnXgbAuprc). La búsqueda es pequeña y no descarta que otra configuración rinda más, pero no hay indicios de que la desventaja de la red se deba a la falta de ajuste.
+
 \subsubsection*{Validación cruzada temporal progresiva}
 \label{subsec:res_validacion_progresiva}
 
