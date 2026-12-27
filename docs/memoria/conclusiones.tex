@@ -68,7 +68,7 @@ La Sección~\ref{subsec:disc_amenazas} detalla las amenazas a la validez. Las qu
 \begin{itemize}
     \item \textbf{La cifra que devuelve el modelo no es una probabilidad.} Ordena celdas y días por riesgo, pero su valor no indica con qué frecuencia arderán.
     \item \textbf{La prueba abarca dos años, 2023 y 2024.} En ignición, el rendimiento de un mismo modelo cambia de un año a otro tanto como el de muchos de los modelos comparados entre sí.
-    \item \textbf{El dominio de ignición está filtrado.} El modelo solo se ha entrenado y evaluado en celdas y días con condiciones propicias para el fuego.
+    \item \textbf{El modelo de ignición solo ha aprendido de condiciones propicias.} El filtro con el que se construyó el conjunto descarta el \cifFiltroCeldasPct{} de las celdas y días de 2023--2024, pero también el \cifFiltroIgnPct{} de sus igniciones. En esos casos el modelo no falla más que en el resto (Sección~\ref{subsec:res_prevalencia}), aunque no se ha entrenado con ellos, y las comparaciones entre modelos no los incluyen.
     \item \textbf{La velocidad, la dirección y el tiempo de llegada del frente no se han medido.} El datacubo tiene paso diario, y la mayor parte del avance ocurre dentro de un mismo día (Sección~\ref{subsec:disc_ros}).
     \item \textbf{Las ventanas de propagación están centradas en el fuego.} Ante un incendio descentrado o con varios focos, parte de las redes no lo seguiría.
 \end{itemize}

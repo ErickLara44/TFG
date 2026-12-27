@@ -198,6 +198,28 @@
 \newcommand{\cifCalCorregidaDecilAltoP}{$5{,}0\cdot10^{-4}$} % prevalencia_real_ignicion.json:.../corregida_pi_val_global/deciles[-1]/p_media
 \newcommand{\cifCalSobreMin}{1{,}5} % prevalencia_real_ignicion.json:.../corregida_pi_val_global/deciles[5:] p_media/frecuencia (min)
 \newcommand{\cifCalSobreMax}{2{,}2} % prevalencia_real_ignicion.json:... (max)
+\newcommand{\cifFiltroIgnTotal}{3\,956} % filtro_ignicion.json:igniciones/total
+\newcommand{\cifFiltroIgnFuera}{538} % filtro_ignicion.json:igniciones/descartadas
+\newcommand{\cifFiltroIgnPct}{13{,}6\,\%} % filtro_ignicion.json:igniciones/porcentaje
+\newcommand{\cifFiltroIgnPctIC}{[11{,}1; 16{,}3]} % filtro_ignicion.json:igniciones/porcentaje_ic95
+\newcommand{\cifFiltroCeldasPct}{25{,}4\,\%} % filtro_ignicion.json:celdas_dia/porcentaje
+\newcommand{\cifFiltroFueraUnoDe}{166\,210} % filtro_ignicion.json:celdas_dia/descartadas / igniciones/descartadas
+\newcommand{\cifFiltroIgnSinDato}{122} % filtro_ignicion.json:combinaciones, sin ninguna regla incumplida
+\newcommand{\cifFiltroIgnFwi}{305} % filtro_ignicion.json:igniciones/por_regla/FWI/no_cumple
+\newcommand{\cifFiltroIgnSwi}{150} % filtro_ignicion.json:igniciones/por_regla/SWI_001/no_cumple
+\newcommand{\cifFiltroNegativos}{9\,600} % filtro_ignicion.json:negativos_puntuados_fuera
+\newcommand{\cifFiltroNegativosMes}{400} % filtro_ignicion.json:... / meses
+\newcommand{\cifFiltroFprDentro}{18{,}3\,\%} % filtro_ignicion.json:modelos/ensamble/fpr_dentro
+\newcommand{\cifFiltroFprFuera}{11{,}3\,\%} % filtro_ignicion.json:modelos/ensamble/fpr_fuera
+\newcommand{\cifFiltroFprTodo}{16{,}5\,\%} % filtro_ignicion.json:... media ponderada por celdas-dia sin fuego
+\newcommand{\cifFiltroFprDif}{$-$7{,}0} % filtro_ignicion.json:... fpr_fuera - fpr_dentro, en puntos
+\newcommand{\cifFiltroFprDifIC}{[$-$8{,}5; $-$5{,}4]} % filtro_ignicion.json:modelos/ensamble/ic95/fpr_diferencia
+\newcommand{\cifFiltroDetDentro}{66{,}8\,\%} % filtro_ignicion.json:modelos/ensamble/recall_dentro
+\newcommand{\cifFiltroDetFuera}{78{,}8\,\%} % filtro_ignicion.json:modelos/ensamble/recall_descartadas
+\newcommand{\cifFiltroDetFueraIC}{[71{,}4; 85{,}4]} % filtro_ignicion.json:modelos/ensamble/ic95/recall_descartadas
+\newcommand{\cifFiltroCapTodo}{28{,}6\,\%} % filtro_ignicion.json:modelos/ensamble/captura_top_1pct/todo_el_territorio
+\newcommand{\cifFiltroCapTodoIC}{[21{,}6; 35{,}1]} % filtro_ignicion.json:modelos/ensamble/ic95/captura_1pct_todo
+\newcommand{\cifFiltroCapAlFinal}{24{,}7\,\%} % filtro_ignicion.json:modelos/ensamble/captura_top_1pct/todo_con_fuera_al_final
 \newcommand{\cifPropIncendiosTrain}{1\,216} % CONSTANTES (manifiesto de spread_firms_a3)
 \newcommand{\cifPropIncendiosVal}{458} % CONSTANTES (manifiesto de spread_firms_a3)
 \newcommand{\cifPropIncendiosTest}{327} % remuestreo_pareado.json:propagacion/incendio/bloques

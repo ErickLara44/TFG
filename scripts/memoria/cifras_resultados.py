@@ -20,6 +20,7 @@ resultados de modelos.
 
 from __future__ import annotations
 
+import ast
 import json
 import math
 import statistics
@@ -364,6 +365,73 @@ def proporcion_real() -> None:
     razones = [d["p_media"] / d["frecuencia_observada"] for d in cor[5:]]
     M("CalSobreMin", dec(min(razones), 1), f"{PR}:.../corregida_pi_val_global/deciles[5:] p_media/frecuencia (min)")
     M("CalSobreMax", dec(max(razones), 1), f"{PR}:... (max)")
+
+
+def filtro_fisico() -> None:
+    """Lo que descarta el filtro FWI/SWI/RH en prueba y como puntua el modelo ahi.
+
+    El JSON lo escribe scripts/comprobar_filtro_ignicion.py (rama feat/comprobar-filtro,
+    cuaderno colab/comprobar_filtro.ipynb).
+    """
+    F = "filtro_ignicion.json"
+    ig, ce = leer(F, "igniciones"), leer(F, "celdas_dia")
+    combos = [(set(ast.literal_eval(k).values()), v) for k, v in leer(F, "combinaciones").items()]
+    dentro = next(v for estados, v in combos if estados == {"cumple"})
+    # El conteo de dentro del filtro tiene que ser el ya publicado a la proporcion real.
+    publicado = leer("prevalencia_real_ignicion.json", "proporcion_real", "test")
+    if not math.isclose(dentro["igniciones"] / dentro["celdas_dia"], publicado, rel_tol=1e-9):
+        raise SystemExit(f"{F}: el dominio de dentro del filtro no es el de prevalencia_real_ignicion.json")
+    sin_dato = sum(v["igniciones"] for estados, v in combos if estados == {"cumple", "sin dato"}
+                   or estados == {"sin dato"})
+    M("FiltroIgnTotal", miles(ig["total"]), f"{F}:igniciones/total")
+    M("FiltroIgnFuera", miles(ig["descartadas"]), f"{F}:igniciones/descartadas")
+    M("FiltroIgnPct", pct(ig["porcentaje"] / 100, 1), f"{F}:igniciones/porcentaje")
+    M("FiltroIgnPctIC", ic(ig["porcentaje_ic95"], 1), f"{F}:igniciones/porcentaje_ic95")
+    M("FiltroCeldasPct", pct(ce["porcentaje"] / 100, 1), f"{F}:celdas_dia/porcentaje")
+    M("FiltroFueraUnoDe", miles(ce["descartadas"] / ig["descartadas"]), f"{F}:celdas_dia/descartadas / igniciones/descartadas")
+    M("FiltroIgnSinDato", miles(sin_dato), f"{F}:combinaciones, sin ninguna regla incumplida")
+    M("FiltroIgnFwi", miles(ig["por_regla"]["FWI"]["no_cumple"]), f"{F}:igniciones/por_regla/FWI/no_cumple")
+    M("FiltroIgnSwi", miles(ig["por_regla"]["SWI_001"]["no_cumple"]), f"{F}:igniciones/por_regla/SWI_001/no_cumple")
+    if ig["por_regla"]["RH_min"]["no_cumple"]:
+        raise SystemExit(f"{F}: resultados.tex dice que RH_min no descarta ninguna ignicion")
+    M("FiltroNegativos", miles(leer(F, "negativos_puntuados_fuera")), f"{F}:negativos_puntuados_fuera")
+    M("FiltroNegativosMes", miles(leer(F, "negativos_puntuados_fuera") / len(leer(F, "por_mes"))), f"{F}:... / meses")
+
+    e = leer(F, "modelos", "ensamble")
+    neg_d = dentro["celdas_dia"] - dentro["igniciones"]
+    neg_f = ce["descartadas"] - ig["descartadas"]
+    fpr = (e["fpr_dentro"] * neg_d + e["fpr_fuera"] * neg_f) / (neg_d + neg_f)
+    det = (e["recall_dentro"] * dentro["igniciones"] + e["recall_descartadas"] * ig["descartadas"]) / ig["total"]
+    cap = e["captura_top_1pct"]
+    M("FiltroFprDentro", pct(e["fpr_dentro"], 1), f"{F}:modelos/ensamble/fpr_dentro")
+    M("FiltroFprFuera", pct(e["fpr_fuera"], 1), f"{F}:modelos/ensamble/fpr_fuera")
+    M("FiltroFprTodo", pct(fpr, 1), f"{F}:... media ponderada por celdas-dia sin fuego")
+    M("FiltroFprDif", dec_signo(100 * (e["fpr_fuera"] - e["fpr_dentro"]), 1), f"{F}:... fpr_fuera - fpr_dentro, en puntos")
+    M("FiltroFprDifIC", ic_signo([100 * x for x in e["ic95"]["fpr_diferencia"]], 1), f"{F}:modelos/ensamble/ic95/fpr_diferencia")
+    M("FiltroDetDentro", pct(e["recall_dentro"], 1), f"{F}:modelos/ensamble/recall_dentro")
+    M("FiltroDetFuera", pct(e["recall_descartadas"], 1), f"{F}:modelos/ensamble/recall_descartadas")
+    M("FiltroDetFueraIC", ic([100 * x for x in e["ic95"]["recall_descartadas"]], 1), f"{F}:modelos/ensamble/ic95/recall_descartadas")
+    M("FiltroCapTodo", pct(cap["todo_el_territorio"], 1), f"{F}:modelos/ensamble/captura_top_1pct/todo_el_territorio")
+    M("FiltroCapTodoIC", ic([100 * x for x in e["ic95"]["captura_1pct_todo"]], 1), f"{F}:modelos/ensamble/ic95/captura_1pct_todo")
+    M("FiltroCapAlFinal", pct(cap["todo_con_fuera_al_final"], 1), f"{F}:modelos/ensamble/captura_top_1pct/todo_con_fuera_al_final")
+    # Lo que el texto afirma de los cuatro modelos, comprobado.
+    for k, m in leer(F, "modelos").items():
+        c = m["captura_top_1pct"]
+        if not (m["ic95"]["fpr_diferencia"][1] < 0 and m["recall_descartadas"] > m["recall_dentro"]
+                and c["todo_el_territorio"] > max(c["solo_dentro"], c["todo_con_fuera_al_final"])):
+            raise SystemExit(f"{F}: {k} no cumple lo que dice resultados.tex del filtro")
+
+    p1 = lambda x: dec(100 * x, 1)
+    filas = [
+        ("Celdas-día", miles(dentro["celdas_dia"]), miles(ce["descartadas"]), miles(ce["total"])),
+        ("Igniciones", miles(dentro["igniciones"]), miles(ig["descartadas"]), miles(ig["total"])),
+        ("Celdas-día por cada ignición", miles(dentro["celdas_dia"] / dentro["igniciones"]),
+         miles(ce["descartadas"] / ig["descartadas"]), miles(ce["total"] / ig["total"])),
+        ("Falsos positivos (\\%)", p1(e["fpr_dentro"]), p1(e["fpr_fuera"]), p1(fpr)),
+        ("Igniciones detectadas (\\%)", p1(e["recall_dentro"]), p1(e["recall_descartadas"]), p1(det)),
+        ("Igniciones en el 1\\,\\% de más riesgo (\\%)", p1(cap["solo_dentro"]), "---", p1(cap["todo_el_territorio"])),
+    ]
+    escribir("tab_filtro.tex", ["    " + " & ".join(f) + " \\\\" for f in filas])
 
 
 # ----------------------------------------------------------------------------
@@ -775,6 +843,7 @@ def main() -> None:
     ignicion()
     busqueda_convlstm()
     proporcion_real()
+    filtro_fisico()
     propagacion()
     ablacion_fuego()
     validez()
