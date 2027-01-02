@@ -61,6 +61,19 @@ describe("procedencia", () => {
         expect(procedencia(METEO).texto).toBe("Open-Meteo, archivo, 19 nov 2026");
     });
 
+    it("un dato caducado que no entra en el modelo lo dice", () => {
+        const fwi = { ...BASE, clave: "fwi", valor: null, fuente: "CEMS", fecha_dato: "2026-11-14", antiguedad_dias: 44 };
+        expect(procedencia(fwi)).toEqual({
+            texto: "CEMS, 14 nov 2026, hace 44 días, no se usa",
+            antigua: true,
+        });
+    });
+
+    it("una fuente sin ningún dato no se confunde con un dato fijo", () => {
+        const fwi = { ...BASE, clave: "fwi", valor: null, fuente: "CEMS", fecha_dato: null, antiguedad_dias: null };
+        expect(procedencia(fwi)).toEqual({ texto: "CEMS, no disponible", antigua: false });
+    });
+
     it("el respaldo del datacubo se nombra como tal", () => {
         expect(procedencia(RESPALDO).texto).toBe("IberFire, último día del cubo, 31 dic 2024, hace 688 días");
     });

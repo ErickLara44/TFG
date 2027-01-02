@@ -92,9 +92,10 @@ def test_sin_nada_mas_nuevo_se_usa_el_ultimo_dia_del_cubo_y_se_dice(vivo):
     assert tensor.shape == (1, 3, F.N_IGNITION_CHANNELS, 64, 64)
     assert meta["ruta"] == "en vivo"
     for variable, valor in RESPALDO.items():
-        assert _canal(tensor, variable) == pytest.approx([valor] * 3, abs=0.06)
+        if variable != "FWI":           # el FWI caduca: ver mas abajo
+            assert _canal(tensor, variable) == pytest.approx([valor] * 3, abs=0.06)
 
-    for clave in ("fwi", "ndvi", "lai", "swi_001", "swi_020", "lst"):
+    for clave in ("ndvi", "lai", "swi_001", "swi_020", "lst"):
         fila = _fila(meta, clave)
         assert fila["fuente"] == "IberFire"
         assert fila["fecha_dato"] == FIN_DEL_CUBO
@@ -117,6 +118,46 @@ def test_sin_la_copia_del_cubo_el_error_dice_como_hacerla(vivo):
         _tensor("2020-09-28")
 
 
+# --- El FWI puede faltar: hueco declarado y media del canal, no un valor viejo ---
+
+@pytest.fixture
+def media_del_fwi(monkeypatch):
+    """Estadisticas en las que la media del FWI no es 0 y se distingue del respaldo."""
+    stats = {n: {"mean": 0.0, "std": 1.0} for n in F.IGNITION_CHANNELS}
+    stats["FWI"] = {"mean": 22.0, "std": 4.0}
+    monkeypatch.setattr(df, "_load_ignition_stats", lambda: stats)
+
+
+def test_un_fwi_de_diez_dias_todavia_se_usa(vivo, media_del_fwi):
+    tensor, meta = _tensor("2020-07-20")                 # el dato es del dia 10
+
+    assert _canal(tensor, "FWI") == pytest.approx([(12.0 - 22.0) / 4.0] * 3, abs=0.02)
+    assert _fila(meta, "fwi")["valor"] == pytest.approx(12.0, abs=0.06)
+
+
+def test_un_fwi_de_mas_de_diez_dias_es_un_hueco_y_se_dice(vivo, media_del_fwi):
+    tensor, meta = _tensor("2020-07-21")                 # frames a 9, 10 y 11 dias
+
+    usado = (12.0 - 22.0) / 4.0
+    assert _canal(tensor, "FWI") == pytest.approx([usado, usado, 0.0], abs=0.02)
+    fila = _fila(meta, "fwi")
+    assert fila["valor"] is None
+    assert (fila["fecha_dato"], fila["antiguedad_dias"]) == (FIN_DEL_CUBO, 11)
+
+
+def test_sin_ningun_fwi_hay_prediccion_con_la_media_del_canal(vivo, media_del_fwi):
+    _, almacen = vivo
+    for fichero in (almacen / "FWI").glob("*.nc"):
+        fichero.unlink()
+
+    tensor, meta = _tensor("2020-07-12")
+
+    assert _canal(tensor, "FWI") == [0.0, 0.0, 0.0]
+    fila = _fila(meta, "fwi")
+    assert fila["valor"] is None
+    assert (fila["fecha_dato"], fila["antiguedad_dias"], fila["respaldo"]) == (None, None, False)
+
+
 # --- Con recorte: el ultimo dato en o antes, nunca uno posterior ---
 
 def test_nunca_se_usa_un_dato_posterior_al_dia(vivo):
@@ -134,15 +175,15 @@ def test_nunca_se_usa_un_dato_posterior_al_dia(vivo):
 
 def test_cada_dia_de_la_ventana_busca_su_propio_ultimo_dato(vivo):
     ds, almacen = vivo
-    sembrar(almacen, ds, "FWI", "2020-07-24", 20.0, fuente="CEMS")
-    sembrar(almacen, ds, "FWI", "2020-07-25", 30.0, fuente="CEMS")
+    sembrar(almacen, ds, "FWI", "2020-07-19", 20.0, fuente="CEMS")
+    sembrar(almacen, ds, "FWI", "2020-07-20", 30.0, fuente="CEMS")
 
-    tensor, meta = _tensor("2020-07-25")
+    tensor, meta = _tensor("2020-07-20")
 
-    # El 23 no tiene nada mas nuevo que el respaldo; el 24 y el 25, lo suyo.
+    # El 18 no tiene nada mas nuevo que el respaldo; el 19 y el 20, lo suyo.
     assert _canal(tensor, "FWI") == pytest.approx([12.0, 20.0, 30.0], abs=0.06)
     fila = _fila(meta, "fwi")
-    assert (fila["fuente"], fila["fecha_dato"], fila["antiguedad_dias"]) == ("CEMS", "2020-07-25", 0)
+    assert (fila["fuente"], fila["fecha_dato"], fila["antiguedad_dias"]) == ("CEMS", "2020-07-20", 0)
 
 
 def test_la_hoja_ensenya_el_valor_de_la_celda_no_una_media(vivo):

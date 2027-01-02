@@ -500,6 +500,12 @@ class FuenteCubo:
         return BloqueDinamico(slice_dc, fechas, [recorte.FUENTE_CUBO] * T)
 
 
+# El FWI cambia de un dia a otro: pasado este plazo, el ultimo dato no dice nada
+# del dia que se consulta. CEMS dejo de publicarlo en noviembre de 2026. Son los
+# mismos diez dias que la ingesta admite al rellenar huecos de satelite.
+MAXIMO_DIAS_FWI = 10
+
+
 class FuenteEnVivo:
     """Dias posteriores al cubo. No toca el disco externo.
 
@@ -511,6 +517,12 @@ class FuenteEnVivo:
     la ventana, el ultimo dato EN O ANTES de ese dia, nunca uno posterior
     (decision U2 del diseno). Si no hay nada mas nuevo, ese ultimo dato es la
     copia del ultimo dia del cubo, y la procedencia lo dice.
+
+    El FWI puede faltar. Si no hay ninguno, o el ultimo tiene mas de
+    `MAXIMO_DIAS_FWI`, ese dia va como hueco: el modelo recibe la media del
+    canal, igual que un hueco del entrenamiento, y la hoja dice «sin dato».
+    Medido en test (scripts/exploracion/ignicion_sin_fwi.py): XGBoost pasa de
+    0,744 a 0,738 de AUPRC y la LSTM no cambia.
 
     `is_holiday` no se puede leer de ningun sitio despues de 2024: se calcula
     con la misma funcion con la que la ingesta reproduce el canal del cubo.
@@ -538,6 +550,12 @@ class FuenteEnVivo:
         fechas, fuentes, origen = [], [], None
         for t, dia in enumerate(dias):
             leido = recorte.leer_con_origen(self._almacen, var, dia, y_s, y_e, x_s, x_e)
+            if var == "FWI" and (leido is None or (dia - leido[1]).days > MAXIMO_DIAS_FWI):
+                valores[t] = np.nan
+                fechas.append(leido[1].isoformat() if leido else None)
+                fuentes.append(leido[2] if leido else "CEMS")
+                origen = None
+                continue
             if leido is None:
                 raise RuntimeError(
                     f"No hay ningún dato de {var} en o antes del "
@@ -741,7 +759,8 @@ def _variables_de_la_hoja(clima: dict, crudo: dict, bloques: dict,
             retardo = retardo_dias(var, retardo_vegetacion)
             esperado = fin - datetime.timedelta(days=retardo)
             fila.update(fuente=fuente, fecha_dato=fecha, retardo_dias=retardo,
-                        antiguedad_dias=(esperado - datetime.date.fromisoformat(fecha)).days,
+                        antiguedad_dias=(None if fecha is None else
+                                         (esperado - datetime.date.fromisoformat(fecha)).days),
                         respaldo=en_vivo and fuente == FUENTE_CUBO)
         valor = float(valor)
         fila["valor"] = None if np.isnan(valor) else valor * factor + suma

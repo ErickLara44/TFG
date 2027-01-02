@@ -60,7 +60,7 @@ describe("HojaCondiciones", () => {
         const satelite = container.querySelectorAll(".hoja-grupo")[2];
         expect(satelite.querySelector(".grupo-procedencia")).toBeNull();
         const antiguas = Array.from(satelite.querySelectorAll(".procedencia-antigua")).map((p) => p.textContent);
-        expect(antiguas).toEqual(["CLMS, 1 sept 2026, hace 79 días", "CLMS, 21 sept 2026, hace 59 días"]);
+        expect(antiguas).toEqual(["CLMS, 1 sept 2026, hace 79 días", "CLMS, 21 sept 2026, hace 59 días, no se usa"]);
         expect(container.querySelectorAll(".procedencia-antigua").length).toBe(2);
     });
 

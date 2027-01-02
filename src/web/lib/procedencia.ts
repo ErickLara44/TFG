@@ -28,6 +28,8 @@ export interface Procedencia {
 export function procedencia(variable: Variable): Procedencia {
     const fuente = variable.fuente.replaceAll(" · ", ", ");
     if (variable.fecha_dato === null || variable.antiguedad_dias === null) {
+        // Sin fecha y sin valor no es una estática: es una fuente sin ningún dato.
+        if (variable.valor === null) return { texto: `${fuente}, no disponible`, antigua: false };
         return { texto: `${fuente}, dato fijo`, antigua: false };
     }
     const origen = variable.respaldo ? `${fuente}, último día del cubo` : fuente;
@@ -41,7 +43,10 @@ export function procedencia(variable: Variable): Procedencia {
     // La antigüedad se escribe desde el primer día; resaltarla, solo pasado
     // el umbral.
     const hace = dias === 1 ? "hace 1 día" : `hace ${numero(dias, 0)} días`;
-    return { texto: `${base}, ${hace}`, antigua: dias > UMBRAL_ANTIGUEDAD_DIAS };
+    const antigua = dias > UMBRAL_ANTIGUEDAD_DIAS;
+    // Un FWI caducado no entra en el modelo: la fecha es la del último que hubo.
+    const noSeUsa = antigua && variable.valor === null ? ", no se usa" : "";
+    return { texto: `${base}, ${hace}${noSeUsa}`, antigua };
 }
 
 /**
