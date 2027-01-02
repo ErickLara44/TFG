@@ -45,12 +45,13 @@ def contornos(ds: xr.Dataset) -> gpd.GeoDataFrame:
     gdf = gpd.GeoDataFrame({"codigo": [c for c, _ in piezas]},
                            geometry=[g for _, g in piezas], crs="EPSG:3035")
     gdf = gdf.dissolve("codigo").reset_index()
+    gdf["geometry"] = gdf.geometry.simplify_coverage(1500)   # quita el escalonado de la rejilla
     gdf["nombre"] = [ds["AutonomousCommunities"].attrs[f"{c:02d}"] for c in gdf.codigo]
     return gdf
 
 
 def lienzo(ax, ccaa, limites) -> None:
-    ccaa.boundary.plot(ax=ax, color=E.TINTA_2, linewidth=0.35, zorder=4)
+    ccaa.boundary.plot(ax=ax, color=E.TINTA_2, linewidth=0.5, zorder=4)
     x0, y0, x1, y1 = limites
     ax.set_xlim(x0 - 12e3, x1 + 12e3)
     ax.set_ylim(y0 - 12e3, y1 + 12e3)
@@ -107,8 +108,17 @@ def grandes_incendios(ds, ccaa, effis: Path) -> None:
 
 
 def elevacion(ds, ccaa) -> None:
+    # Sombreado del relieve: la luz llega del noroeste, como en la cartografia habitual.
+    from matplotlib.colors import LightSource, LinearSegmentedColormap
+    mapa = LinearSegmentedColormap.from_list("relieve", ["#eef3e2", "#d9d2a0", "#c29a5b", "#8a5a33", "#4a2c1c"])
+    cota = np.nan_to_num(ds["elevation_mean"].values)
     fig, ax = E.plt.subplots(figsize=(E.ANCHO, 4.0))
-    im = pintar(ax, ds, ds["elevation_mean"].values, ccaa, "Greys", 0, 2500)
+    im = pintar(ax, ds, cota, ccaa, mapa, 0, 2500)
+    sombra = LightSource(azdeg=315, altdeg=45).hillshade(cota, vert_exag=12, dx=1000, dy=1000)
+    dentro = ds["is_spain"].values > 0
+    velo = np.zeros((*cota.shape, 4))
+    velo[..., 3] = np.where(dentro, np.clip(0.75 - sombra, 0, 1) * 0.55, 0)
+    ax.imshow(velo, extent=im.get_extent(), interpolation="nearest", zorder=3)
     barra(fig, im, ax, "Elevación media de la celda (m)",
           [0, 500, 1000, 1500, 2000, 2500], ["0", "500", "1000", "1500", "2000", "2500"])
     E.guardar(fig, "m2_elevacion", "datacube_static.nc")

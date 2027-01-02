@@ -146,7 +146,7 @@ La Tabla~\ref{tab:ignicion} compara las tres arquitecturas neuronales con seis l
 
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.9\textwidth]{figuras/r1_auprc_ignicion.pdf}
+    \includegraphics[width=\textwidth]{figuras/r1_auprc_ignicion.pdf}
     \caption[AUPRC de prueba de ignición con su intervalo de confianza al 95\,\% (remuestreo pareado por días).]{AUPRC de prueba de ignición con su intervalo de confianza al 95\,\% (remuestreo pareado por días). La línea vertical marca la prevalencia del conjunto, que es lo que obtiene un clasificador aleatorio. Los intervalos individuales se solapan, pero las diferencias pareadas son mucho más estrechas (Tabla~\ref{tab:ign_diferencias}).}
     \label{fig:auprc_ignicion}
 \end{figure}
@@ -286,7 +286,7 @@ La métrica que sí se sostiene a esa proporción es la \textbf{captura}: qué f
 
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.8\textwidth]{figuras/r3_captura_ignicion.pdf}
+    \includegraphics[width=0.95\textwidth]{figuras/r3_captura_ignicion.pdf}
     \caption[Curva de captura de ignición a la proporción real: fracción de las igniciones de 2023--2024 que cae en la fracción de celdas-día de mayor riesgo según cada modelo.]{Curva de captura de ignición a la proporción real: fracción de las igniciones de 2023--2024 que cae en la fracción de celdas-día de mayor riesgo según cada modelo. La diagonal es el azar.}
     \label{fig:captura}
 \end{figure}
@@ -341,8 +341,8 @@ La formulación evaluada toma el estado del fuego de las \textbf{detecciones de 
 
 \begin{figure}[tb]
     \centering
-    \includegraphics[width=0.9\textwidth]{figuras/r2_auprc_propagacion.pdf}
-    \caption[AUPRC de prueba de propagación.]{AUPRC de prueba de propagación. Las redes, con un punto por semilla y un rombo para el promedio de sus semillas con su intervalo al 95\,\%; las líneas base, con su punto y, cuando se remuestrearon, su intervalo. En la CNN, el rombo promedia las tres semillas que aprendieron; el punto pegado a la prevalencia es la cuarta (Tabla~\ref{tab:propagacion}). La línea vertical marca la prevalencia.}
+    \includegraphics[width=\textwidth]{figuras/r2_auprc_propagacion.pdf}
+    \caption[AUPRC de prueba de propagación.]{AUPRC de prueba de propagación. Las redes, con un círculo hueco por semilla y uno relleno para el promedio de sus semillas, con su intervalo al 95\,\%; las líneas base, con su punto y, cuando se remuestrearon, su intervalo. En la CNN, el promedio es el de las tres semillas que aprendieron; el círculo pegado a la prevalencia es la cuarta (Tabla~\ref{tab:propagacion}). La línea vertical marca la prevalencia.}
     \label{fig:propagacion}
 \end{figure}
 
@@ -485,7 +485,14 @@ La atribución reparte una predicción entre sus entradas, pero no dice qué se 
     \label{tab:ign_sin_variables}
 \end{table}
 
-\textbf{Lo que más se nota al faltar no es lo más difícil de sustituir.} En los tres modelos ya entrenados, la mayor pérdida es la del relieve y la hidrografía, y lo sigue siendo si los valores se barajan entre muestras en lugar de fijarse en su media. Sin embargo, al reentrenar XGBoost sin esa familia la diferencia se queda en \cifSinReRelieveDif{} \cifSinReRelieveIC{}, compatible con cero: casi todo lo que aporta está también en las demás variables. La que peor se sustituye es la meteorología (\cifSinReMeteoDif{} \cifSinReMeteoIC), seguida de la cobertura del suelo (\cifSinReCoberturaDif{} \cifSinReCoberturaIC); en las otras familias la pérdida no pasa de \cifSinReRestoMax.
+\textbf{Lo que más se nota al faltar no es lo más difícil de sustituir.} En los tres modelos ya entrenados, la mayor pérdida es la del relieve y la hidrografía, y lo sigue siendo si los valores se barajan entre muestras en lugar de fijarse en su media. Sin embargo, al reentrenar XGBoost sin esa familia la diferencia se queda en \cifSinReRelieveDif{} \cifSinReRelieveIC{}, compatible con cero: casi todo lo que aporta está también en las demás variables. La que peor se sustituye es la meteorología (\cifSinReMeteoDif{} \cifSinReMeteoIC), seguida de la cobertura del suelo (\cifSinReCoberturaDif{} \cifSinReCoberturaIC); en las otras familias la pérdida no pasa de \cifSinReRestoMax. La Figura~\ref{fig:ign_sin_variables} muestra ese contraste.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/r4_sin_variables.pdf}
+    \caption[Cambio del AUPRC de ignición al faltar cada familia de variables, con el modelo ya entrenado y al reentrenarlo.]{Cambio del AUPRC de ignición al faltar cada familia de variables, con su intervalo al 95\,\%. Lo que XGBoost, ya entrenado, pierde sin el relieve o la cobertura (centro) se recupera en su mayor parte al volver a entrenarlo sin ellos (derecha). La ConvLSTM no se reentrenó. Cifras de la Tabla~\ref{tab:ign_sin_variables}.}
+    \label{fig:ign_sin_variables}
+\end{figure}
 
 \textbf{La ConvLSTM se resiente más que XGBoost si faltan la presencia humana, la pendiente o la temperatura de superficie.} Sin la presencia humana, su AUPRC cambia en \cifSinCvHumanaDif{} y \cifSinCvUnoHumanaDif{} según la semilla, y el de XGBoost, en \cifSinXgbHumanaDif. Variable a variable, la que más echa en falta es la pendiente (\cifSinCvPendienteDif{} y \cifSinCvUnoPendienteDif, frente a \cifSinXgbPendienteDif), seguida de la temperatura de superficie (\cifSinCvLstDif{} y \cifSinCvUnoLstDif, frente a \cifSinXgbLstDif); ninguna de las cuatro de presencia humana, la familia con más atribución por canal, pasa de \cifSinCvHumanaUnaMax. Parte de la caída puede deberse a lo artificial de la entrada, un parche con el mismo valor en todas las celdas, y no a la información perdida. Por eso la prueba mide lo que ocurre cuando falta un dato, y no ordena las variables por su importancia.
 
@@ -512,7 +519,14 @@ Con el umbral elegido en validación, la combinación no detecta \cifFalloPerdid
     \label{tab:ign_fallos}
 \end{table}
 
-\textbf{El modelo acierta donde ya había habido igniciones y falla donde hubo pocas.} En Galicia, Asturias, Cantabria y el País Vasco detecta el \cifFalloDetNorte{} \cifFalloDetNorteIC{} de las igniciones, a cambio de marcar también el \cifFalloFprNorte{} de los negativos; en el resto del territorio, el \cifFalloDetResto{} \cifFalloDetRestoIC. No se debe solo a usar un umbral común, porque el AUROC, que no depende de él, baja de \cifFalloAurocNorte{} a \cifFalloAurocResto. La detección más baja es la de \cifFalloPeor, con un \cifFalloPeorDet{} \cifFalloPeorDetIC. La detección crece con el historial, desde el \cifFalloSinHistorial{} donde no hubo ninguna ignición cercana hasta el \cifFalloConHistorial{} donde hubo más de \cifFalloHistorialMax, y lo mismo ocurre si se excluye el norte (del \cifFalloSinHistorialResto{} al \cifFalloConHistorialResto). También coincide por comunidades: entre las \cifFalloComunidades{} con al menos \cifFalloMinIgn{} igniciones de prueba, la correlación de Spearman entre la densidad de igniciones de entrenamiento y la detección es de \cifFalloRho.
+\textbf{El modelo acierta donde ya había habido igniciones y falla donde hubo pocas.} En Galicia, Asturias, Cantabria y el País Vasco detecta el \cifFalloDetNorte{} \cifFalloDetNorteIC{} de las igniciones, a cambio de marcar también el \cifFalloFprNorte{} de los negativos; en el resto del territorio, el \cifFalloDetResto{} \cifFalloDetRestoIC. No se debe solo a usar un umbral común, porque el AUROC, que no depende de él, baja de \cifFalloAurocNorte{} a \cifFalloAurocResto. La detección más baja es la de \cifFalloPeor, con un \cifFalloPeorDet{} \cifFalloPeorDetIC{} (Figura~\ref{fig:ign_territorio}). La detección crece con el historial, desde el \cifFalloSinHistorial{} donde no hubo ninguna ignición cercana hasta el \cifFalloConHistorial{} donde hubo más de \cifFalloHistorialMax, y lo mismo ocurre si se excluye el norte (del \cifFalloSinHistorialResto{} al \cifFalloConHistorialResto). También coincide por comunidades: entre las \cifFalloComunidades{} con al menos \cifFalloMinIgn{} igniciones de prueba, la correlación de Spearman entre la densidad de igniciones de entrenamiento y la detección es de \cifFalloRho.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/r5_deteccion_territorio.pdf}
+    \caption[Igniciones de 2023--2024 detectadas por la combinación elegida, por comunidad autónoma y por historial de igniciones.]{Igniciones de 2023--2024 detectadas por la combinación elegida, por comunidad autónoma (izquierda) y por el número de igniciones de entrenamiento cercanas (derecha). Donde más se detecta hay también más falsos positivos (Tabla~\ref{tab:ign_fallos}).}
+    \label{fig:ign_territorio}
+\end{figure}
 
 El modelo no recibe ese historial: lo aproxima con las características del lugar. Las atribuciones de XGBoost, con hiperparámetros fijos, apuntan en ese sentido. De la diferencia media de puntuación entre las igniciones detectadas y las perdidas, el \cifFalloShapEstaticas{} procede de variables estáticas, que en la atribución general suman el \cifFamIgnXgbEstaticas. Las que más separan son la distancia a cauces (\cifFalloShapCauces), la proporción agrícola (\cifFalloShapAgricola) y la elevación (\cifFalloShapElevacion); toda la meteorología aporta el \cifFalloShapMeteo.
 

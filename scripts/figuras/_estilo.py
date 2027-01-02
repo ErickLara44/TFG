@@ -55,7 +55,7 @@ DESTINO = RAIZ / "docs" / "memoria" / "figuras"
 
 # --- Tokens de color (instancia de referencia de dataviz) ----------------
 
-SUPERFICIE = "#fcfcfb"
+SUPERFICIE = "#ffffff"      # el blanco del papel: otro tono se ve como un recuadro
 TINTA = "#0b0b0b"
 TINTA_2 = "#52514e"
 MUTED = "#898781"        # ejes y etiquetas; tambien el gris de de-enfasis
@@ -84,6 +84,10 @@ ALTO_DOBLE = 5.2
 def aplicar_estilo() -> None:
     """Rejilla fina y recesiva, sin marcos superfluos, sin rejilla discontinua."""
     plt.rcParams.update({
+        # Arial esta en macOS y Windows; sin ella, matplotlib usa la siguiente.
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"],
+
         "figure.facecolor": SUPERFICIE,
         "axes.facecolor": SUPERFICIE,
         "savefig.facecolor": SUPERFICIE,
@@ -100,10 +104,12 @@ def aplicar_estilo() -> None:
         "axes.spines.top": False,
         "axes.spines.right": False,
 
-        "xtick.color": MUTED,
-        "ytick.color": MUTED,
-        "xtick.labelsize": 8.5,
-        "ytick.labelsize": 8.5,
+        "xtick.color": BASE_EJE,
+        "ytick.color": BASE_EJE,
+        "xtick.labelcolor": TINTA_2,
+        "ytick.labelcolor": TINTA,
+        "xtick.labelsize": 9,
+        "ytick.labelsize": 9,
         "xtick.direction": "out",
         "ytick.direction": "out",
 
