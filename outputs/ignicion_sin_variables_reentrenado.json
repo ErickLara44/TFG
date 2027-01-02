@@ -1,0 +1,191 @@
+{
+  "n": 10254,
+  "dias": 695,
+  "B": 1000,
+  "familias": {
+    "meteorologia": [
+      "t2m_mean",
+      "t2m_max",
+      "t2m_range",
+      "RH_min",
+      "RH_max",
+      "wind_speed_mean",
+      "wind_speed_max",
+      "wind_direction_mean_sin",
+      "wind_direction_mean_cos",
+      "wind_direction_at_max_speed_sin",
+      "wind_direction_at_max_speed_cos",
+      "surface_pressure_mean",
+      "total_precipitation_mean",
+      "FWI",
+      "LST"
+    ],
+    "humedad_del_suelo": [
+      "SWI_001",
+      "SWI_020"
+    ],
+    "vegetacion": [
+      "NDVI",
+      "LAI"
+    ],
+    "cobertura_y_combustible": [
+      "CLC_2018_forest_proportion",
+      "CLC_2018_scrub_proportion",
+      "CLC_2018_agricultural_proportion",
+      "CLC_2018_urban_fabric_proportion",
+      "CLC_2018_artificial_proportion",
+      "CLC_2018_industrial_proportion",
+      "CLC_2018_mine_proportion"
+    ],
+    "relieve_e_hidrografia": [
+      "elevation_mean",
+      "slope_mean",
+      "dist_to_waterways_mean"
+    ],
+    "presencia_humana": [
+      "dist_to_roads_mean",
+      "dist_to_railways_mean",
+      "popdens_2020",
+      "is_natura2000"
+    ],
+    "calendario": [
+      "is_holiday",
+      "is_weekend",
+      "day_of_year_sin",
+      "day_of_year_cos"
+    ],
+    "fwi": [
+      "FWI"
+    ],
+    "copernicus": [
+      "NDVI",
+      "LAI",
+      "SWI_001",
+      "SWI_020",
+      "LST",
+      "FWI"
+    ]
+  },
+  "semillas": [
+    42,
+    1,
+    2
+  ],
+  "con_todo": {
+    "auprc": [
+      0.7437150963168171,
+      0.743074942962797,
+      0.7430871736482192
+    ]
+  },
+  "por_familia": {
+    "meteorologia": {
+      "auprc": [
+        0.7274994335870617,
+        0.7289318179949319,
+        0.725511490057291
+      ],
+      "diferencia": -0.015978157096183,
+      "ic95": [
+        -0.02954464922201731,
+        -0.004180966736831202
+      ]
+    },
+    "humedad_del_suelo": {
+      "auprc": [
+        0.7434971758777178,
+        0.7450179200753536,
+        0.7424180811427593
+      ],
+      "diferencia": 0.00035198805599911953,
+      "ic95": [
+        -0.0034418147343045352,
+        0.004593684732501621
+      ]
+    },
+    "vegetacion": {
+      "auprc": [
+        0.7388923144714945,
+        0.7396795394261068,
+        0.7438920955353634
+      ],
+      "diferencia": -0.0024710878316229756,
+      "ic95": [
+        -0.007006093944256794,
+        0.002335564312321678
+      ]
+    },
+    "cobertura_y_combustible": {
+      "auprc": [
+        0.7328828934831912,
+        0.735299644452036,
+        0.7369912049787313
+      ],
+      "diferencia": -0.008234490004625061,
+      "ic95": [
+        -0.013227555386228333,
+        -0.0027716732935661056
+      ]
+    },
+    "relieve_e_hidrografia": {
+      "auprc": [
+        0.7407923137366925,
+        0.7383920088754758,
+        0.7393225506253541
+      ],
+      "diferencia": -0.0037901132301036977,
+      "ic95": [
+        -0.009031287143351264,
+        0.001694768264487033
+      ]
+    },
+    "presencia_humana": {
+      "auprc": [
+        0.7407338934432808,
+        0.7419652476160903,
+        0.7398183571747261
+      ],
+      "diferencia": -0.002453238231245325,
+      "ic95": [
+        -0.007328458023610959,
+        0.0023752395883854206
+      ]
+    },
+    "calendario": {
+      "auprc": [
+        0.7356972668999049,
+        0.7379009753275017,
+        0.7396387013332216
+      ],
+      "diferencia": -0.005546756455735102,
+      "ic95": [
+        -0.010394801625550282,
+        -0.00041980877363138403
+      ]
+    },
+    "fwi": {
+      "auprc": [
+        0.7415867734682368,
+        0.7414914033042277,
+        0.7414848549840276
+      ],
+      "diferencia": -0.0017713937237803234,
+      "ic95": [
+        -0.00512062866468298,
+        0.0018752736680567757
+      ]
+    },
+    "copernicus": {
+      "auprc": [
+        0.7403318064578207,
+        0.7403100100597733,
+        0.740675373756364
+      ],
+      "diferencia": -0.0028533408846251884,
+      "ic95": [
+        -0.009057648698100374,
+        0.0033350884758709862
+      ]
+    }
+  }
+}

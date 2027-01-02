@@ -1,0 +1,634 @@
+{
+ "umbral": 0.4183785915374756,
+ "B": 2000,
+ "semilla": 0,
+ "radio_km": 10,
+ "igniciones": 3418,
+ "detectadas": 2282,
+ "perdidas": 1136,
+ "norte": [
+  "Asturias",
+  "Cantabria",
+  "Galicia",
+  "País Vasco"
+ ],
+ "zonas": {
+  "norte": {
+   "igniciones": 952,
+   "negativos": 422,
+   "deteccion": {
+    "valor": 0.967436974789916,
+    "ic95": [
+     0.9434944454940889,
+     0.9844093997022624
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.44075829383886256,
+    "ic95": [
+     0.3926806684733514,
+     0.4898015747318883
+    ]
+   },
+   "auroc": 0.9215271416623521
+  },
+  "resto": {
+   "igniciones": 2466,
+   "negativos": 6414,
+   "deteccion": {
+    "valor": 0.5519059205190592,
+    "ic95": [
+     0.5124119693749052,
+     0.5948830012758225
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.16479575927658247,
+    "ic95": [
+     0.1530126153191776,
+     0.17645223823011846
+    ]
+   },
+   "auroc": 0.7830973961814574
+  },
+  "total": {
+   "igniciones": 3418,
+   "negativos": 6836,
+   "deteccion": {
+    "valor": 0.6676418958455237,
+    "ic95": [
+     0.6217057904945839,
+     0.7119615782137202
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.1818314803978935,
+    "ic95": [
+     0.16921343667019775,
+     0.1947337538232831
+    ]
+   },
+   "auroc": 0.8271480178766527
+  }
+ },
+ "comunidades": {
+  "Andalucía": {
+   "igniciones": 582,
+   "negativos": 1365,
+   "deteccion": {
+    "valor": 0.6426116838487973,
+    "ic95": [
+     0.5636042097998619,
+     0.7175707412074693
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.20073260073260074,
+    "ic95": [
+     0.17801820728291318,
+     0.22635295213233855
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 55.68633724916579
+  },
+  "Aragón": {
+   "igniciones": 160,
+   "negativos": 693,
+   "deteccion": {
+    "valor": 0.40625,
+    "ic95": [
+     0.2872198581560284,
+     0.5304909158785466
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.10533910533910534,
+    "ic95": [
+     0.08160094114950141,
+     0.1301876329931114
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 20.096075181976463
+  },
+  "Asturias": {
+   "igniciones": 521,
+   "negativos": 69,
+   "deteccion": {
+    "valor": 0.9865642994241842,
+    "ic95": [
+     0.9629600963192294,
+     0.9980734945629305
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.5362318840579711,
+    "ic95": [
+     0.41787935323383085,
+     0.6515151515151515
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 222.08495676137986
+  },
+  "Illes Balears": {
+   "igniciones": 7,
+   "negativos": 45,
+   "falsos_positivos": {
+    "valor": 0.26666666666666666,
+    "ic95": [
+     0.13953488372093023,
+     0.4
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 11.063306699446834
+  },
+  "Cantabria": {
+   "igniciones": 240,
+   "negativos": 41,
+   "deteccion": {
+    "valor": 0.9916666666666667,
+    "ic95": [
+     0.9713235862922565,
+     1.0
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.43902439024390244,
+    "ic95": [
+     0.2894736842105263,
+     0.5853658536585366
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 301.82232346241454
+  },
+  "Castilla y León": {
+   "igniciones": 287,
+   "negativos": 1143,
+   "deteccion": {
+    "valor": 0.6202090592334495,
+    "ic95": [
+     0.5127139689578714,
+     0.726958413926499
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.14698162729658792,
+    "ic95": [
+     0.12576753165016583,
+     0.17016090861239525
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 41.465746149761024
+  },
+  "Castilla-La Mancha": {
+   "igniciones": 311,
+   "negativos": 1249,
+   "deteccion": {
+    "valor": 0.22186495176848875,
+    "ic95": [
+     0.13946510297482836,
+     0.323078231292517
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.06485188150520416,
+    "ic95": [
+     0.04894532384548359,
+     0.08106324633922297
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 17.6058996753165
+  },
+  "Cataluña": {
+   "igniciones": 127,
+   "negativos": 424,
+   "deteccion": {
+    "valor": 0.48031496062992124,
+    "ic95": [
+     0.3333333333333333,
+     0.6336240040118123
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.2169811320754717,
+    "ic95": [
+     0.17985532626530354,
+     0.2569444444444444
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 27.02787249350893
+  },
+  "Comunitat Valenciana": {
+   "igniciones": 249,
+   "negativos": 346,
+   "deteccion": {
+    "valor": 0.6104417670682731,
+    "ic95": [
+     0.46921259842519686,
+     0.7489382561535252
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.20520231213872833,
+    "ic95": [
+     0.16253090343999435,
+     0.2529114628194085
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 53.3740484280246
+  },
+  "Extremadura": {
+   "igniciones": 429,
+   "negativos": 629,
+   "deteccion": {
+    "valor": 0.5384615384615384,
+    "ic95": [
+     0.4254468300223111,
+     0.6444530244530244
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.27980922098569155,
+    "ic95": [
+     0.24285714285714285,
+     0.3159560317017802
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 67.70081770081771
+  },
+  "Galicia": {
+   "igniciones": 183,
+   "negativos": 243,
+   "deteccion": {
+    "valor": 0.907103825136612,
+    "ic95": [
+     0.8385081223124702,
+     0.9659110235003092
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.4897119341563786,
+    "ic95": [
+     0.41974313022700116,
+     0.5564936763027766
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 105.58562238333504
+  },
+  "Madrid": {
+   "igniciones": 58,
+   "negativos": 116,
+   "deteccion": {
+    "valor": 0.7931034482758621,
+    "ic95": [
+     0.5897435897435898,
+     0.9423214285714285
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.2672413793103448,
+    "ic95": [
+     0.19327731092436976,
+     0.35135135135135137
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 37.43781094527363
+  },
+  "Murcia": {
+   "igniciones": 118,
+   "negativos": 192,
+   "deteccion": {
+    "valor": 0.5508474576271186,
+    "ic95": [
+     0.37735075781008354,
+     0.7083333333333334
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.13541666666666666,
+    "ic95": [
+     0.08854166666666667,
+     0.1864428734521823
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 27.598407784166298
+  },
+  "Navarra": {
+   "igniciones": 122,
+   "negativos": 141,
+   "deteccion": {
+    "valor": 0.8934426229508197,
+    "ic95": [
+     0.7938060286866876,
+     0.9640352004110997
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.2198581560283688,
+    "ic95": [
+     0.15492957746478872,
+     0.291044776119403
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 86.21689541851923
+  },
+  "País Vasco": {
+   "igniciones": 8,
+   "negativos": 69,
+   "falsos_positivos": {
+    "valor": 0.17391304347826086,
+    "ic95": [
+     0.08450704225352113,
+     0.26868633025349425
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 20.337094302827694
+  },
+  "La Rioja": {
+   "igniciones": 10,
+   "negativos": 65,
+   "falsos_positivos": {
+    "valor": 0.2923076923076923,
+    "ic95": [
+     0.18329545454545454,
+     0.4
+    ]
+   },
+   "igniciones_entrenamiento_por_1000_km2": 16.068240428486412
+  }
+ },
+ "spearman_densidad_deteccion": {
+  "rho": 0.8791208791208791,
+  "p": 7.54456235935913e-05,
+  "comunidades": 13,
+  "min_igniciones": 50
+ },
+ "por_igniciones_cercanas": [
+  {
+   "desde": 0,
+   "hasta": 0,
+   "igniciones": 108,
+   "negativos": 1208,
+   "deteccion": {
+    "valor": 0.1111111111111111,
+    "ic95": [
+     0.0,
+     0.27144285714285704
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.028973509933774833,
+    "ic95": [
+     0.019730941704035873,
+     0.03916746515679442
+    ]
+   }
+  },
+  {
+   "desde": 1,
+   "hasta": 5,
+   "igniciones": 465,
+   "negativos": 2170,
+   "deteccion": {
+    "valor": 0.27741935483870966,
+    "ic95": [
+     0.19603949491865486,
+     0.3712509024908748
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.06589861751152074,
+    "ic95": [
+     0.05456943077617566,
+     0.07779447245991372
+    ]
+   }
+  },
+  {
+   "desde": 6,
+   "hasta": 20,
+   "igniciones": 855,
+   "negativos": 2195,
+   "deteccion": {
+    "valor": 0.47953216374269003,
+    "ic95": [
+     0.4275232398333102,
+     0.5340137558339474
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.19863325740318907,
+    "ic95": [
+     0.1796228582958406,
+     0.21826010376860538
+    ]
+   }
+  },
+  {
+   "desde": 21,
+   "hasta": 60,
+   "igniciones": 999,
+   "negativos": 940,
+   "deteccion": {
+    "valor": 0.7677677677677678,
+    "ic95": [
+     0.695953050971414,
+     0.8280975333608204
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.42872340425531913,
+    "ic95": [
+     0.3945859925634053,
+     0.46360371266670314
+    ]
+   }
+  },
+  {
+   "desde": 61,
+   "hasta": null,
+   "igniciones": 991,
+   "negativos": 323,
+   "deteccion": {
+    "valor": 0.9727547931382442,
+    "ic95": [
+     0.9458812913487672,
+     0.9896812924314811
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.6996904024767802,
+    "ic95": [
+     0.6432704235335814,
+     0.7515151515151515
+    ]
+   }
+  }
+ ],
+ "por_igniciones_cercanas_resto": [
+  {
+   "desde": 0,
+   "hasta": 0,
+   "igniciones": 108,
+   "negativos": 1195,
+   "deteccion": {
+    "valor": 0.1111111111111111,
+    "ic95": [
+     0.0,
+     0.2608695652173913
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.027615062761506277,
+    "ic95": [
+     0.018517296980357666,
+     0.03843095035510253
+    ]
+   }
+  },
+  {
+   "desde": 1,
+   "hasta": 5,
+   "igniciones": 433,
+   "negativos": 2097,
+   "deteccion": {
+    "valor": 0.23556581986143188,
+    "ic95": [
+     0.1593848218507496,
+     0.32214014638113303
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.06247019551740582,
+    "ic95": [
+     0.05182500577967865,
+     0.07438995071523019
+    ]
+   }
+  },
+  {
+   "desde": 6,
+   "hasta": 20,
+   "igniciones": 790,
+   "negativos": 2090,
+   "deteccion": {
+    "valor": 0.44936708860759494,
+    "ic95": [
+     0.3932915017266066,
+     0.506868148735896
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.18899521531100477,
+    "ic95": [
+     0.17018978611157656,
+     0.20854034474851016
+    ]
+   }
+  },
+  {
+   "desde": 21,
+   "hasta": 60,
+   "igniciones": 778,
+   "negativos": 805,
+   "deteccion": {
+    "valor": 0.7133676092544987,
+    "ic95": [
+     0.6344235151960109,
+     0.7838643499765651
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.40993788819875776,
+    "ic95": [
+     0.3731014139324071,
+     0.4472743410435718
+    ]
+   }
+  },
+  {
+   "desde": 61,
+   "hasta": null,
+   "igniciones": 357,
+   "negativos": 227,
+   "deteccion": {
+    "valor": 0.9439775910364145,
+    "ic95": [
+     0.891470169074302,
+     0.9866666666666667
+    ]
+   },
+   "falsos_positivos": {
+    "valor": 0.7400881057268722,
+    "ic95": [
+     0.6775696166316995,
+     0.8025980658582753
+    ]
+   }
+  }
+ ],
+ "shap_hueco": {
+  "modelo": "xgboost_parche",
+  "logit": 2.7730374336242676,
+  "por_canal": {
+   "dist_to_waterways_mean": 0.15305055677890778,
+   "CLC_2018_agricultural_proportion": 0.14782756567001343,
+   "elevation_mean": 0.12306546419858932,
+   "CLC_2018_forest_proportion": 0.06806589663028717,
+   "popdens_2020": 0.06614042073488235,
+   "slope_mean": 0.05741535499691963,
+   "SWI_020": 0.052185263484716415,
+   "CLC_2018_scrub_proportion": 0.037649836391210556,
+   "dist_to_roads_mean": 0.03450852632522583,
+   "surface_pressure_mean": 0.022365441545844078,
+   "LAI": 0.021667713299393654,
+   "day_of_year_sin": 0.019229112192988396,
+   "dist_to_railways_mean": 0.017787788063287735,
+   "FWI": 0.017724571749567986,
+   "total_precipitation_mean": 0.016156122088432312,
+   "RH_max": 0.015639016404747963,
+   "RH_min": 0.01179648470133543,
+   "wind_direction_at_max_speed_sin": 0.011475322768092155,
+   "CLC_2018_urban_fabric_proportion": 0.011386352591216564,
+   "day_of_year_cos": 0.010847851634025574,
+   "wind_direction_mean_cos": 0.010020485147833824,
+   "CLC_2018_industrial_proportion": 0.009464594535529613,
+   "wind_direction_at_max_speed_cos": 0.007536735385656357,
+   "wind_direction_mean_sin": 0.007315839175134897,
+   "CLC_2018_artificial_proportion": 0.006930988281965256,
+   "t2m_range": 0.006243021227419376,
+   "CLC_2018_mine_proportion": 0.0062323384918272495,
+   "t2m_max": 0.005818880628794432,
+   "is_natura2000": 0.005379996728152037,
+   "SWI_001": 0.00516082625836134,
+   "wind_speed_max": 0.004888604395091534,
+   "LST": 0.00364313623867929,
+   "wind_speed_mean": 0.0035749077796936035,
+   "NDVI": 0.0021415643859654665,
+   "t2m_mean": 0.001167623675428331,
+   "is_weekend": -0.00025438019656576216,
+   "is_holiday": -0.0012497452553361654
+  },
+  "por_familia": {
+   "meteorologia": 0.14536619186401367,
+   "humedad_del_suelo": 0.05734609067440033,
+   "vegetacion": 0.02380927838385105,
+   "cobertura_y_combustible": 0.28755754232406616,
+   "relieve_e_hidrografia": 0.33353137969970703,
+   "presencia_humana": 0.12381673604249954,
+   "calendario": 0.028572838753461838
+  },
+  "estaticas": 0.7449056580662727
+ },
+ "xgboost_2025_por_zona": {
+  "norte": {
+   "igniciones": 122,
+   "deteccion": 0.8934426229508197,
+   "falsos_positivos": 0.3821138211382114
+  },
+  "resto": {
+   "igniciones": 579,
+   "deteccion": 0.6200345423143351,
+   "falsos_positivos": 0.1743549648162627
+  }
+ }
+}
