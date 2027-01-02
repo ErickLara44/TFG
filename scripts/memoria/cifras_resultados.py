@@ -535,6 +535,38 @@ def fallos_ignicion() -> None:
     escribir("tab_ign_fallos.tex", lineas)
 
 
+def espacio_y_tiempo() -> None:
+    """Figuras t1, t2 y t3 (scripts/figuras/espaciotemporal_para_r.py)."""
+    F = "espaciotemporal.json"
+    assert leer(F, "igniciones_prueba") == leer(RP, "ignicion", "positivos")
+    M("EtIgniciones", miles(leer(F, "igniciones")), f"{F}:igniciones")
+    ic_pct = lambda g: ic([100 * x for x in g["ic95"]], 0)
+    t = leer(F, "temporadas")
+    for k, n in (("febrero_abril", "Inv"), ("julio_octubre", "Ver")):
+        M(f"Et{n}EnNorte", pct(t[k]["fraccion_norte"]), f"{F}:temporadas/{k}/fraccion_norte")
+        for z, nz in (("norte", "Norte"), ("resto", "Resto")):
+            g, r = t[k][z], f"{F}:temporadas/{k}/{z}"
+            M(f"Et{n}Det{nz}", pct(g["deteccion"]["valor"]), f"{r}/deteccion/valor")
+            M(f"Et{n}Det{nz}IC", ic_pct(g["deteccion"]), f"{r}/deteccion/ic95")
+            M(f"Et{n}Fpr{nz}", pct(g["falsos_positivos"]["valor"]), f"{r}/falsos_positivos/valor")
+            M(f"Et{n}Auroc{nz}", dec(g["auroc"]), f"{r}/auroc")
+        assert t[k]["norte"]["deteccion"]["ic95"][0] > t[k]["resto"]["deteccion"]["ic95"][1], "el lugar ya no separa la deteccion"
+    d = t["diferencia_deteccion_resto"]
+    assert d["ic95"][0] < 0 < d["ic95"][1], "la diferencia entre temporadas ya no incluye el cero"
+    M("EtDifRestoIC", ic_signo([100 * x for x in d["ic95"]], 0), f"{F}:temporadas/diferencia_deteccion_resto/ic95")
+    M("EtDifResto", dec(100 * d["valor"], 0), f"{F}:temporadas/diferencia_deteccion_resto/valor")
+
+    def alta(inc) -> float:
+        return sum(p > 0.4 for fp, fa in zip(inc["p"], inc["arde"]) for p, q in zip(fp, fa) if q) / inc["nuevas"]
+
+    inc = leer(F, "incendios")
+    assert len(inc) == 6 and [x["nuevas"] for x in inc] == sorted((x["nuevas"] for x in inc), reverse=True)
+    for i, n in ((1, "Largo"), (3, "Compacto")):
+        M(f"EtInc{n}", str(inc[i]["nuevas"]), f"{F}:incendios/{i}/nuevas")
+        M(f"EtInc{n}Alta", pct(alta(inc[i])), f"{F}:incendios/{i} (nuevas con p > 0,4)")
+    assert alta(inc[3]) == max(map(alta, inc)) and alta(inc[1]) == min(map(alta, inc)), "cambian los incendios de ejemplo"
+
+
 # ----------------------------------------------------------------------------
 # PROPAGACION
 # ----------------------------------------------------------------------------
@@ -1047,6 +1079,7 @@ def main() -> None:
     ignicion_2025()
     fallos_ignicion()
     ignicion_sin_variables()
+    espacio_y_tiempo()
     propagacion()
     ablacion_fuego()
     validez()

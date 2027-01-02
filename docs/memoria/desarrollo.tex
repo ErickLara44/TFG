@@ -278,7 +278,7 @@ Las dos listas anteriores son el resultado de una selección, y una selección s
 
 Para decidir cuáles aportan información distinta se ha calculado la correlación de Pearson entre todas ellas sobre \textbf{152\,000 celdas--día de tierra} tomadas al azar en los años de entrenamiento (2012--2020) y repartidas por las 76 teselas del cubo que contienen tierra (Figura~\ref{fig:corr_candidatas}). Las variables llevan ya las transformaciones con las que entran en el modelo ---logaritmo en distancias y población, seno y coseno en los ángulos---, y los valores de relleno de LST, que quedan fuera de su rango físico, se excluyen del cálculo. Se representa el valor absoluto $|r|$ porque la pregunta es si dos variables dicen lo mismo, y una correlación de $-0{,}95$ es tan redundante como una de $+0{,}95$.
 
-% Generada por scripts/figuras/d4_correlacion_candidatas.py.
+% Generada por scripts/figuras/graficas.R (d4).
 \begin{figure}[p]
     \centering
     \includegraphics[width=\textwidth]{figuras/d4_correlacion_candidatas.pdf}
@@ -534,6 +534,16 @@ La ignición es un suceso muy poco frecuente. Dentro del dominio del que se extr
     \item \textbf{Negativos:} dos por cada positivo del mismo mes, sorteados de manera uniforme entre las celdas--día de ese mes que pertenecen al dominio y no arden en $t+1$. El generador aleatorio recibe una semilla distinta para cada mes, derivada de la fecha. La primera versión reiniciaba la misma semilla cada mes y concentraba todos los negativos en \cifNegPixelesAntes{} píxeles (Tabla~\ref{tab:fugas}).
     \item \textbf{Filtro físico}, aplicado por igual a positivos y negativos en $t+1$: \texttt{FWI} $\geq 1{,}0$, \texttt{SWI\_001} $\leq 80$ y \texttt{RH\_min} $\leq 90$. Aplicarlo solo a los positivos dejaría la clase positiva dentro de la región del filtro y la negativa fuera de ella, y las haría trivialmente separables con las mismas variables de entrada. Tampoco pasan las celdas--día sin dato en alguna de las tres variables. El filtro descarta también igniciones reales, el \cifFiltroIgnPct{} de las del periodo de prueba; la Sección~\ref{subsec:res_prevalencia} mide qué hace el modelo con ellas.
 \end{itemize}
+
+% t1: scripts/figuras/graficas.R, con outputs/espaciotemporal.json.
+La Figura~\ref{fig:igniciones_mes} reparte por meses las \cifEtIgniciones{} igniciones que sirven de positivos en los tres conjuntos. Hay dos temporadas, con una geografía distinta. Entre febrero y abril, el \cifEtInvEnNorte{} de las igniciones se produce en Galicia, Asturias, Cantabria y el País Vasco; entre julio y octubre, ese porcentaje baja al \cifEtVerEnNorte, y las demás se reparten sobre todo por el oeste y el sur.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/t1_igniciones_por_mes.pdf}
+    \caption[Igniciones de 2012--2024 por mes, en cuadros de 25~km.]{Igniciones de 2012--2024 por mes, en cuadros de 25~km. Son los positivos de entrenamiento, validación y prueba; entre paréntesis, el total de cada mes. Elaboración propia a partir del datacubo IberFire~\cite{erzibengoa2025}.}
+    \label{fig:igniciones_mes}
+\end{figure}
 
 Resultan \cifIgnNTrain{} parches de entrenamiento, \cifIgnNVal{} de validación y \cifIgnNTest{} de prueba, con una prevalencia de $1/3$ en los tres conjuntos y también dentro de cada mes. Durante el entrenamiento, la función de pérdida aplica además un \texttt{pos\_weight} calculado sobre la proporción medida en los datos.
 

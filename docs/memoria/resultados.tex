@@ -408,6 +408,16 @@ Un AUPRC alto no garantiza que la red prediga \emph{hacia dónde} avanza el fueg
 
 Las semillas se dividen en dos grupos. \textbf{Las tres CNN que aprendieron y la ConvLSTM de semilla 2 usan la posición del fuego}: sin él, su AUPRC cae a \cifAblUsanSinFuegoMin--\cifAblUsanSinFuegoMax, y al desplazarlo su predicción lo sigue. \textbf{Las otras tres ConvLSTM apenas lo usan}: sin el fuego pierden entre el \cifAblNoUsanCaidaMin{} y el \cifAblNoUsanCaidaMax{} de su AUPRC, y desplazarlo no mueve su predicción. Saben dónde está el fuego por otra vía: el \textbf{centro de la ventana}, que está centrada en las detecciones del día (su centroide queda de media a \cifAblCentroDist{} celdas del centro). Una línea base que solo puntúa la cercanía al centro obtiene \cifAblCentroAuprc, más que la dilatación calibrada.
 
+% t3: scripts/figuras/graficas.R, con outputs/espaciotemporal.json.
+La Figura~\ref{fig:propagacion_mapas} muestra la predicción en los seis incendios de prueba que más avanzaron. La ConvLSTM concentra la probabilidad alrededor del fuego detectado, de modo que acierta cuando el avance es compacto y se queda corta cuando se alarga hacia un lado. En el cuarto incendio, el \cifEtIncCompactoAlta{} de las \cifEtIncCompacto{} celdas nuevas recibe una probabilidad superior al 40\,\%; en el segundo, solo el \cifEtIncLargoAlta{} de \cifEtIncLargo.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figuras/t3_propagacion_mapas.pdf}
+    \caption[Probabilidad de propagación según la ConvLSTM y celdas que ardieron, en los seis incendios de prueba con más celdas nuevas.]{Probabilidad de que cada celda arda al día siguiente según la ConvLSTM (media de sus cuatro semillas), en los seis incendios de prueba con más celdas nuevas, de mayor a menor. El contorno azul encierra las que ardieron. En gris, las celdas que no se evalúan: ya se habían detectado como fuego o les falta algún dato. Cada ventana abarca $32\times32$~km.}
+    \label{fig:propagacion_mapas}
+\end{figure}
+
 No es una fuga: el centro de la ventana sale de las detecciones de $t_0$, que son información legítima en el momento de predecir, y el servicio web centra la ventana del mismo modo en el punto consultado. Sí es una \textbf{limitación}: ante un incendio descentrado o con varios focos en la ventana, tres de las cuatro ConvLSTM no seguirían al fuego.
 
 \subsection{El alcance de la propagación}
@@ -529,6 +539,16 @@ Con el umbral elegido en validación, la combinación no detecta \cifFalloPerdid
 \end{figure}
 
 El modelo no recibe ese historial: lo aproxima con las características del lugar. Las atribuciones de XGBoost, con hiperparámetros fijos, apuntan en ese sentido. De la diferencia media de puntuación entre las igniciones detectadas y las perdidas, el \cifFalloShapEstaticas{} procede de variables estáticas, que en la atribución general suman el \cifFamIgnXgbEstaticas. Las que más separan son la distancia a cauces (\cifFalloShapCauces), la proporción agrícola (\cifFalloShapAgricola) y la elevación (\cifFalloShapElevacion); toda la meteorología aporta el \cifFalloShapMeteo.
+
+% t2: scripts/figuras/graficas.R, con outputs/espaciotemporal.json.
+\textbf{El lugar pesa más que la época.} La Figura~\ref{fig:hovmoller} cruza las dos cosas en un diagrama de Hovmöller, que representa el tiempo frente a la latitud~\cite{perpinan2025}. En el norte, la combinación detecta el \cifEtInvDetNorte{} \cifEtInvDetNorteIC{} de las igniciones entre febrero y abril y el \cifEtVerDetNorte{} \cifEtVerDetNorteIC{} entre julio y octubre. En el resto, el \cifEtInvDetResto{} y el \cifEtVerDetResto: la diferencia es de \cifEtDifResto{} puntos, pero su intervalo, \cifEtDifRestoIC, incluye el cero. Entre julio y octubre también marca más negativos (\cifEtVerFprResto{} frente a \cifEtInvFprResto), y el AUROC apenas cambia (\cifEtVerAurocResto{} y \cifEtInvAurocResto).
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/t2_hovmoller_igniciones.pdf}
+    \caption[Igniciones según la latitud y la época del año, y porcentaje de ellas que detecta la combinación elegida.]{Igniciones según la latitud y la época del año. Izquierda: las de 2012--2024 por cada 1\,000~km$^2$ de tierra, en periodos de diez días y bandas de medio grado. Derecha: porcentaje de las de 2023--2024 que detecta la combinación elegida, por mes y grado de latitud; en gris, donde hubo menos de 20.}
+    \label{fig:hovmoller}
+\end{figure}
 
 En 2025 el contraste se repite: XGBoost detecta el \cifFalloNuevoDetNorte{} de las igniciones en el norte y el \cifFalloNuevoDetResto{} en el resto. Se trata de una asociación, y el análisis no separa dos explicaciones posibles: que falten ejemplos de esas zonas en el entrenamiento, o que sus igniciones sean más difíciles de anticipar con las variables del datacubo, que no recoge la causa de cada incendio.
 
