@@ -228,6 +228,35 @@ La partición única deja abierta una pregunta: ¿se mantiene el orden de los mo
 
 La misma evaluación permite medir qué grupos de variables sostienen al modelo tabular. XGBoost sobre el parche obtiene \cifGrupoEstaticas{} con solo las variables estáticas, \cifGrupoDinamicas{} con solo las dinámicas y \cifGrupoTodas{} con todas. Con solo las de calendario se queda en \cifGrupoCalendario, prácticamente la prevalencia: como los negativos se muestrean en el mismo mes que los positivos, la fecha no separa las clases, y el modelo no puede limitarse a aprender la estacionalidad. \textbf{El modelo aprende a la vez dónde y en qué condiciones}, y ninguno de los dos grupos basta por sí solo.
 
+\subsubsection*{Un periodo posterior al cubo: febrero a julio de 2025}
+\label{subsec:res_2025}
+
+% Cubo de 2025: colab/cubo_2025_2026.ipynb (rama feat/ingesta-2025-2026).
+% Cifras: scripts/exploracion/evaluacion_2025.py -> outputs/evaluacion_2025.json.
+% SWI V4 en agosto de 2025: 39,8 % (SWI_001) y 44,1 % (SWI_020) de celdas con dato.
+IberFire termina el 31 de diciembre de 2024. Para evaluar la ignición en datos posteriores se prolongó el cubo hasta el 15 de julio de 2025 con las mismas variables: la meteorología de ERA5-Land, el FWI del CEMS, los productos de satélite de Copernicus y las detecciones de FIRMS. El límite lo impone la humedad del suelo. La versión~3 del producto, que es la que reproduce los valores de IberFire, se interrumpe ese día; la versión~4 está recalibrada y, en agosto de 2025, deja sin dato más de la mitad de las celdas. La única sustitución es la temperatura de superficie, que procede del producto de 3~km porque el de 5~km dejó de publicarse; en los tres meses de 2024 en que se compararon, difieren como máximo en \cifNuevoLstSigma{} desviaciones típicas. El cubo de 2025 solo se dio por válido tras comprobar que el mismo procedimiento reproduce, para 2024, la humedad del suelo de IberFire y la etiqueta de ignición.
+
+Los modelos son los de la partición oficial, sin reentrenar ni reajustar, y las muestras siguen las mismas reglas: \cifNuevoIgn{} igniciones y dos negativos por cada una, entre el 2 de febrero y el 15 de julio. De XGBoost se evalúa la versión de hiperparámetros fijos, cuyo AUPRC en 2023--2024 (\cifIgnXgbPublicadoAuprc) es prácticamente el de la ajustada. Como medio año no es comparable con los dos años enteros de la Tabla~\ref{tab:ignicion}, la Tabla~\ref{tab:ign_2025} evalúa los mismos modelos en el mismo tramo de 2023 y 2024.
+
+\begin{table}[tb]
+    \centering
+    \footnotesize
+    \begin{tabular}{|l|l|c|c|c|}
+    \hline
+    & & \textbf{2023--2024,} & \textbf{2023--2024,} & \\
+    & \textbf{Modelo} & \textbf{mismo tramo} & \textbf{meses igualados} & \textbf{2025} \\
+    \hline
+    \tablaGenerada{tab_ign_2025}
+    \hline
+    \end{tabular}
+    \caption[Ignición del 2 de febrero al 15 de julio: 2025 frente al mismo tramo de 2023--2024.]{Ignición del 2 de febrero al 15 de julio: 2025 frente al mismo tramo de 2023--2024 (prevalencia $1/3$). En «meses igualados», cada mes de 2023--2024 pesa según sus igniciones de 2025. XGBoost con hiperparámetros fijos; ConvLSTM, promedio de dos semillas. Intervalos al 95\,\% por remuestreo por días.}
+    \label{tab:ign_2025}
+\end{table}
+
+\textbf{En 2025 los modelos rinden como en 2023--2024, una vez igualados los meses.} Sin igualarlos, el AUPRC baja de \cifNuevoXgbTramoAuprc{} a \cifNuevoXgbAuprc{} en XGBoost y de \cifNuevoConvLSTMTramoAuprc{} a \cifNuevoConvLSTMAuprc{} en la ConvLSTM. Pero junio y julio, los meses de 2025 en que menos aciertan los dos modelos, reúnen el \cifNuevoVerano{} de las igniciones de ese año y solo el \cifNuevoVeranoAntes{} de las del mismo tramo de 2023--2024. Con cada mes pesado según sus igniciones de 2025, la diferencia queda en \cifNuevoXgbDif{} \cifNuevoXgbDifIC{} para XGBoost y en \cifNuevoConvLSTMDif{} \cifNuevoConvLSTMDifIC{} para la ConvLSTM. Este ajuste se decidió después de ver las cifras sin igualar, y sus intervalos, de cerca de una décima a cada lado, no permiten descartar un cambio moderado.
+
+XGBoost conserva en 2025 su ventaja sobre la ConvLSTM, en el límite de la significación: \cifNuevoDifXgbConvLSTM{} \cifNuevoDifXgbConvLSTMIC{} de AUPRC ($p = \cifNuevoDifXgbConvLSTMP$). En AUROC no se distinguen. El periodo no incluye agosto, el mes con más igniciones de 2025, de modo que la comprobación no alcanza la parte más dura de esa temporada.
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \subsection{Ignición a la proporción real}
@@ -433,6 +462,62 @@ Leída canal a canal, la atribución sugiere que el modelo se apoya en la geogra
 
 En el espacio, la atribución de la ConvLSTM se concentra en el centro del parche: el píxel central recibe \cifShapIgnConcCentro{} veces la atribución que le correspondería con un reparto uniforme, y hasta el radio 4 cae el \cifShapIgnFracRadioCuatro{} de la atribución en el \cifShapIgnCeldasRadioCuatro{} de las celdas. Aun así, el \cifShapIgnMasAlla{} queda más allá del radio \cifShapIgnMaxD. Ese perfil ---el píxel central más un resumen difuso del entorno--- es justamente lo que recibe XGBoost en su vista de parche, y explica que los dos modelos rindan casi igual. El reparto entre los tres instantes no se interpreta, porque los canales estáticos se repiten en los tres.
 
+\subsubsection*{Ignición: qué ocurre si falta una variable}
+\label{subsec:res_sin_variables}
+
+% XGBoost: scripts/exploracion/ignicion_sin_variables.py. ConvLSTM: colab/variables_convlstm.ipynb.
+La atribución reparte una predicción entre sus entradas, pero no dice qué se pierde sin una de ellas. Para medirlo se plantearon dos preguntas. La primera, cuánto empeora un modelo \textbf{ya entrenado} si un día no dispone de un dato: sus canales se sustituyen por la media de entrenamiento, que es lo que hace la aplicación cuando le falta el FWI. La segunda, cuánto se habría perdido \textbf{sin contar nunca con él}: XGBoost, con hiperparámetros fijos, se vuelve a entrenar sin esas variables, con \cifSinSemillas{} semillas. La ConvLSTM no se reentrenó. El análisis es exploratorio: se hizo sobre el conjunto de prueba, con los modelos ya cerrados, y no se usó para cambiar ninguno. La Tabla~\ref{tab:ign_sin_variables} recoge los resultados.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    & \multicolumn{3}{c|}{\textbf{Ya entrenado, sin el dato}} & \textbf{Reentrenado} \\
+    \cline{2-5}
+    \textbf{Variables que faltan} & \textbf{ConvLSTM}$^{a}$ & \textbf{ConvLSTM}$^{b}$ & \textbf{XGBoost} & \textbf{XGBoost}$^{c}$ \\
+    \hline
+    \tablaGenerada{tab_ign_sin_variables}
+    \hline
+    \end{tabular}
+    \caption[Cambio del AUPRC de ignición en 2023--2024 cuando falta un grupo de variables.]{Cambio del AUPRC de ignición en 2023--2024 cuando falta un grupo de variables; entre paréntesis, el número de canales. Debajo de cada diferencia, su intervalo al 95\,\% por remuestreo pareado por días (\cifSinReplicas{} réplicas), sin corregir por comparaciones múltiples. Las dos últimas filas se solapan con las anteriores: «Satélite y FWI» reúne NDVI, LAI, los dos SWI, LST y FWI. $^{a}$~Semilla que sirve la aplicación. $^{b}$~Segunda semilla. $^{c}$~Media de \cifSinSemillas{} semillas.}
+    \label{tab:ign_sin_variables}
+\end{table}
+
+\textbf{Lo que más se nota al faltar no es lo más difícil de sustituir.} En los tres modelos ya entrenados, la mayor pérdida es la del relieve y la hidrografía, y lo sigue siendo si los valores se barajan entre muestras en lugar de fijarse en su media. Sin embargo, al reentrenar XGBoost sin esa familia la diferencia se queda en \cifSinReRelieveDif{} \cifSinReRelieveIC{}, compatible con cero: casi todo lo que aporta está también en las demás variables. La que peor se sustituye es la meteorología (\cifSinReMeteoDif{} \cifSinReMeteoIC), seguida de la cobertura del suelo (\cifSinReCoberturaDif{} \cifSinReCoberturaIC); en las otras familias la pérdida no pasa de \cifSinReRestoMax.
+
+\textbf{La ConvLSTM se resiente más que XGBoost si faltan la presencia humana, la pendiente o la temperatura de superficie.} Sin la presencia humana, su AUPRC cambia en \cifSinCvHumanaDif{} y \cifSinCvUnoHumanaDif{} según la semilla, y el de XGBoost, en \cifSinXgbHumanaDif. Variable a variable, la que más echa en falta es la pendiente (\cifSinCvPendienteDif{} y \cifSinCvUnoPendienteDif, frente a \cifSinXgbPendienteDif), seguida de la temperatura de superficie (\cifSinCvLstDif{} y \cifSinCvUnoLstDif, frente a \cifSinXgbLstDif); ninguna de las cuatro de presencia humana, la familia con más atribución por canal, pasa de \cifSinCvHumanaUnaMax. Parte de la caída puede deberse a lo artificial de la entrada, un parche con el mismo valor en todas las celdas, y no a la información perdida. Por eso la prueba mide lo que ocurre cuando falta un dato, y no ordena las variables por su importancia.
+
+\textbf{La aplicación puede prescindir del FWI, pero acusaría la falta de todos los productos de satélite.} Sin el FWI, el cambio de la ConvLSTM no se distingue de cero en ninguna de las dos semillas, y el de XGBoost es de \cifSinFwiMediaDif. Sin las seis variables de satélite y FWI, el AUPRC del modelo que sirve la aplicación baja de \cifSinCvBase{} a \cifSinCvCop, y las igniciones que detecta con su umbral, del \cifSinCvDet{} al \cifSinCvCopDet.
+
+\subsubsection*{Ignición: qué se le escapa al modelo}
+\label{subsec:res_fallos}
+
+% scripts/exploracion/fallos_ignicion.py -> outputs/fallos_ignicion.json.
+Con el umbral elegido en validación, la combinación no detecta \cifFalloPerdidas{} de las \cifIgnPosTest{} igniciones de prueba. La Tabla~\ref{tab:ign_fallos} las reparte por zona y por historial, es decir, por el número de igniciones del conjunto de entrenamiento (2012--2020) que hubo a \cifFalloRadio~km o menos.
+
+\begin{table}[tb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{|l|c|c|c|}
+    \hline
+    & \textbf{Igniciones} & \textbf{Detectadas (\%)} & \textbf{Falsos positivos (\%)} \\
+    \hline
+    \tablaGenerada{tab_ign_fallos}
+    \hline
+    \end{tabular}
+    \caption[Igniciones de 2023--2024 detectadas por la combinación elegida, por zona y por historial de igniciones.]{Igniciones de 2023--2024 detectadas por la combinación elegida, por zona y por historial de igniciones, con el umbral de validación. Los falsos positivos son el porcentaje de los negativos de cada grupo que el modelo marca. Intervalos al 95\,\% por remuestreo por días.}
+    \label{tab:ign_fallos}
+\end{table}
+
+\textbf{El modelo acierta donde ya había habido igniciones y falla donde hubo pocas.} En Galicia, Asturias, Cantabria y el País Vasco detecta el \cifFalloDetNorte{} \cifFalloDetNorteIC{} de las igniciones, a cambio de marcar también el \cifFalloFprNorte{} de los negativos; en el resto del territorio, el \cifFalloDetResto{} \cifFalloDetRestoIC. No se debe solo a usar un umbral común, porque el AUROC, que no depende de él, baja de \cifFalloAurocNorte{} a \cifFalloAurocResto. La detección más baja es la de \cifFalloPeor, con un \cifFalloPeorDet{} \cifFalloPeorDetIC. La detección crece con el historial, desde el \cifFalloSinHistorial{} donde no hubo ninguna ignición cercana hasta el \cifFalloConHistorial{} donde hubo más de \cifFalloHistorialMax, y lo mismo ocurre si se excluye el norte (del \cifFalloSinHistorialResto{} al \cifFalloConHistorialResto). También coincide por comunidades: entre las \cifFalloComunidades{} con al menos \cifFalloMinIgn{} igniciones de prueba, la correlación de Spearman entre la densidad de igniciones de entrenamiento y la detección es de \cifFalloRho.
+
+El modelo no recibe ese historial: lo aproxima con las características del lugar. Las atribuciones de XGBoost, con hiperparámetros fijos, apuntan en ese sentido. De la diferencia media de puntuación entre las igniciones detectadas y las perdidas, el \cifFalloShapEstaticas{} procede de variables estáticas, que en la atribución general suman el \cifFamIgnXgbEstaticas. Las que más separan son la distancia a cauces (\cifFalloShapCauces), la proporción agrícola (\cifFalloShapAgricola) y la elevación (\cifFalloShapElevacion); toda la meteorología aporta el \cifFalloShapMeteo.
+
+En 2025 el contraste se repite: XGBoost detecta el \cifFalloNuevoDetNorte{} de las igniciones en el norte y el \cifFalloNuevoDetResto{} en el resto. Se trata de una asociación, y el análisis no separa dos explicaciones posibles: que falten ejemplos de esas zonas en el entrenamiento, o que sus igniciones sean más difíciles de anticipar con las variables del datacubo, que no recoge la causa de cada incendio.
+
 \subsubsection*{Propagación: qué explica SHAP y qué no}
 
 En propagación se explicaron dos objetivos: el \emph{logit} medio del parche, que mide cuánto se propaga el incendio, y el contraste entre el \emph{logit} medio junto al frente y el de las celdas alejadas, que mide hacia dónde. El residuo relativo queda entre \cifShapPropResiduoMin{} y \cifShapPropResiduoMax, y la correlación entre tandas es de al menos \cifShapPropRhoMin. Los canales más atribuidos en el contraste de la ConvLSTM son \cifShapPropTop. Por familias, el relieve suma el \cifFamPropConvLSTMRelieve{} ---es la familia con más canales, nueve de ellos de orientación---, la meteorología el \cifFamPropConvLSTMMeteo, la cobertura el \cifFamPropConvLSTMCobertura{} y la humedad del suelo el \cifFamPropConvLSTMSuelo.
@@ -539,6 +624,8 @@ Se resumen, agrupadas, las limitaciones que afectan a la interpretación de los 
     \item \textbf{Las correcciones de los datos se aplicaron a la vez.} Su efecto sobre cada modelo es conjunto, y en las redes coincidió con un cambio del tamaño de lote y del aumento de datos. Sección~\ref{subsec:res_validez}.
     \item \textbf{El conjunto de prueba de ignición no reproduce la proporción de despliegue.} Las métricas que dependen de la proporción de clases no son trasladables; a la proporción real se da la captura, que es estable, y el AUPRC con su intervalo, que no lo es. Sección~\ref{subsec:res_prevalencia}.
     \item \textbf{El conjunto de ignición no representa todo el territorio ni todas las igniciones.} El filtro físico descarta el \cifFiltroCeldasPct{} de las celdas-día y el \cifFiltroIgnPct{} de las igniciones de 2023--2024. En lo descartado los modelos no fallan más, y la tasa de falsos positivos en todo el territorio (\cifFiltroFprTodo) es menor que dentro del filtro (\cifFiltroFprDentro); pero el AUPRC y las comparaciones entre modelos se refieren solo al dominio filtrado. Sección~\ref{subsec:res_prevalencia}.
+    \item \textbf{El acierto en ignición es muy desigual por territorio.} Las métricas globales promedian un norte en el que se detecta casi todo, con muchos falsos positivos, y un resto en el que se pierde cerca de la mitad de las igniciones. Sección~\ref{subsec:res_shap}.
+    \item \textbf{La comprobación en 2025 es parcial.} No incluye agosto, usa otro producto de temperatura de superficie, y la igualación de los meses se decidió a la vista de las cifras. Sección~\ref{subsec:res_2025}.
     \item \textbf{Ninguna salida es una probabilidad calibrada.} La de ignición se corrige a priori solo en orden de magnitud; la de propagación no se calibró.
     \item \textbf{El estado inicial de propagación hereda las omisiones de FIRMS.} Una parte de las celdas positivas es fuego que el satélite no detectó en $t_0$, no avance posterior. Sección~\ref{subsec:res_alcance}.
     \item \textbf{Tres de las cuatro ConvLSTM de propagación se guían por el centro de la ventana.} Ante incendios descentrados o con varios focos no seguirían al fuego. Sección~\ref{subsec:res_posicion}.

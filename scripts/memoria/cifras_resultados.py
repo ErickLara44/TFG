@@ -434,11 +434,211 @@ def filtro_fisico() -> None:
     escribir("tab_filtro.tex", ["    " + " & ".join(f) + " \\\\" for f in filas])
 
 
+def ignicion_2025() -> None:
+    """Ignicion en enero-julio de 2025 (scripts/exploracion/evaluacion_2025.py).
+
+    Los assert guardan lo que afirma el texto: que la distancia con 2023-2024 deja de
+    apreciarse al igualar los meses, que junio y julio son los meses en que menos
+    aciertan los dos modelos y que XGBoost aventaja a la ConvLSTM en AUPRC pero no en AUROC.
+    """
+    E = "evaluacion_2025.json"
+    assert leer(E, "tramo") == ["2025-02-02", "2025-07-15"], "cambia el tramo que dice el texto"
+    casos = leer(E, "casos")
+    M("NuevoMuestras", miles(casos["2025"]["n"]), f"{E}:casos/2025/n")
+    M("NuevoIgn", miles(casos["2025"]["igniciones"]), f"{E}:casos/2025/igniciones")
+    nombres = {"xgboost": "Xgb", "convlstm": "ConvLSTM"}
+    orden = (("2023_2024", "Tramo"), ("2023_2024_meses_de_2025", "Igualado"), ("2025", ""))
+    for k, n in nombres.items():
+        for c, suf in orden:
+            M(f"Nuevo{n}{suf}Auprc", dec(casos[c]["modelos"][k]["auprc"]["valor"]), f"{E}:casos/{c}/modelos/{k}/auprc/valor")
+        d = leer(E, "2025_menos_2023_2024_meses_de_2025", k, "auprc")
+        assert d["ic95"][0] < 0 < d["ic95"][1] and abs(d["valor"]) < 0.02, "2025 se aparta de 2023-2024 con los meses igualados"
+        M(f"Nuevo{n}Dif", dec_signo(d["valor"]), f"{E}:2025_menos_2023_2024_meses_de_2025/{k}/auprc/valor")
+        M(f"Nuevo{n}DifIC", ic_signo(d["ic95"]), f"{E}:.../ic95")
+        por_mes = leer(E, "auprc_por_mes_2025", k)
+        assert set(sorted(por_mes, key=por_mes.get)[:2]) == {"6", "7"}, "junio y julio ya no son los peores meses"
+    d = leer(E, "xgboost_menos_convlstm_2025")
+    assert d["auprc"]["ic95"][0] > 0 and d["auprc"]["p"] < 0.05 < d["auroc"]["p"]
+    M("NuevoDifXgbConvLSTM", dec_signo(d["auprc"]["valor"]), f"{E}:xgboost_menos_convlstm_2025/auprc/valor")
+    M("NuevoDifXgbConvLSTMIC", ic_signo(d["auprc"]["ic95"]), f"{E}:.../ic95")
+    M("NuevoDifXgbConvLSTMP", p_valor(d["auprc"]["p"]), f"{E}:.../p")
+    M("NuevoVerano", pct(leer(E, "fraccion_junio_julio", "2025")), f"{E}:fraccion_junio_julio/2025")
+    M("NuevoVeranoAntes", pct(leer(E, "fraccion_junio_julio", "2023_2024")), f"{E}:fraccion_junio_julio/2023_2024")
+
+    V = "validacion_2024_reconstruido.json"
+    lst = [f["desviacion_sigma"] for f in leer(V, "informativos") if f["variable"].startswith("LST (3 km")]
+    assert len(lst) == 3, "el texto dice que el LST de 3 km se comparo en tres meses"
+    M("NuevoLstSigma", dec(max(lst), 2), f"{V}:informativos/LST 3 km/desviacion_sigma (maximo)")
+
+    lineas = []
+    for met, titulo in (("auprc", "AUPRC"), ("auroc", "AUROC")):
+        for k, n in (("xgboost", "XGBoost, parche"), ("convlstm", "\\textit{ConvLSTM}")):
+            celdas = [f"{dec(casos[c]['modelos'][k][met]['valor'])} {ic(casos[c]['modelos'][k][met]['ic95'])}" for c, _ in orden]
+            lineas.append(f"    {titulo} & {n} & " + " & ".join(celdas) + " \\\\")
+        if met == "auprc":
+            lineas.append("    \\hline")
+    escribir("tab_ign_2025.tex", lineas)
+
+
+def fallos_ignicion() -> None:
+    """Igniciones que la combinacion no detecta (scripts/exploracion/fallos_ignicion.py)."""
+    F = "fallos_ignicion.json"
+    assert leer(F, "igniciones") == leer(RP, "ignicion", "positivos")
+    M("FalloPerdidas", miles(leer(F, "perdidas")), f"{F}:perdidas")
+    M("FalloRadio", str(leer(F, "radio_km")), f"{F}:radio_km")
+    ic_pct = lambda g: ic([100 * x for x in g["ic95"]], 0)
+    for z, n in (("norte", "Norte"), ("resto", "Resto")):
+        g = leer(F, "zonas", z)
+        M(f"FalloDet{n}", pct(g["deteccion"]["valor"]), f"{F}:zonas/{z}/deteccion/valor")
+        M(f"FalloDet{n}IC", ic_pct(g["deteccion"]), f"{F}:zonas/{z}/deteccion/ic95")
+        M(f"FalloFpr{n}", pct(g["falsos_positivos"]["valor"]), f"{F}:zonas/{z}/falsos_positivos/valor")
+        M(f"FalloAuroc{n}", dec(g["auroc"]), f"{F}:zonas/{z}/auroc")
+        M(f"FalloNuevoDet{n}", pct(leer(F, "xgboost_2025_por_zona", z, "deteccion")), f"{F}:xgboost_2025_por_zona/{z}/deteccion")
+    com = {k: v for k, v in leer(F, "comunidades").items()
+           if v["igniciones"] >= leer(F, "spearman_densidad_deteccion", "min_igniciones")}
+    peor = min(com, key=lambda k: com[k]["deteccion"]["valor"])
+    M("FalloPeor", peor, f"{F}:comunidades (minimo de deteccion)")
+    M("FalloPeorDet", pct(com[peor]["deteccion"]["valor"]), f"{F}:comunidades/{peor}/deteccion/valor")
+    M("FalloPeorDetIC", ic_pct(com[peor]["deteccion"]), f"{F}:.../ic95")
+    sp = leer(F, "spearman_densidad_deteccion")
+    M("FalloRho", dec(sp["rho"], 2), f"{F}:spearman_densidad_deteccion/rho")
+    M("FalloComunidades", str(sp["comunidades"]), f"{F}:spearman_densidad_deteccion/comunidades")
+    M("FalloMinIgn", str(sp["min_igniciones"]), f"{F}:spearman_densidad_deteccion/min_igniciones")
+    for clave, suf in (("por_igniciones_cercanas", ""), ("por_igniciones_cercanas_resto", "Resto")):
+        g = leer(F, clave)
+        det = [x["deteccion"]["valor"] for x in g]
+        assert det == sorted(det), "la deteccion ya no crece con el historial"
+        M(f"FalloSinHistorial{suf}", pct(det[0]), f"{F}:{clave}/0/deteccion/valor")
+        M(f"FalloConHistorial{suf}", pct(det[-1]), f"{F}:{clave}/-1/deteccion/valor")
+    M("FalloHistorialMax", str(leer(F, "por_igniciones_cercanas")[-1]["desde"] - 1), f"{F}:por_igniciones_cercanas/-1/desde (-1)")
+    h = leer(F, "shap_hueco")
+    assert list(h["por_canal"])[:3] == ["dist_to_waterways_mean", "CLC_2018_agricultural_proportion", "elevation_mean"]
+    for c, n in zip(list(h["por_canal"])[:3], ("Cauces", "Agricola", "Elevacion")):
+        M(f"FalloShap{n}", pct(h["por_canal"][c]), f"{F}:shap_hueco/por_canal/{c}")
+    M("FalloShapEstaticas", pct(h["estaticas"]), f"{F}:shap_hueco/estaticas")
+    M("FalloShapMeteo", pct(h["por_familia"]["meteorologia"]), f"{F}:shap_hueco/por_familia/meteorologia")
+
+    def fila(nombre, g):
+        c = [f"{dec(100 * g[k]['valor'], 0)} {ic_pct(g[k])}" for k in ("deteccion", "falsos_positivos")]
+        return f"    {nombre} & {miles(g['igniciones'])} & " + " & ".join(c) + " \\\\"
+
+    zonas = leer(F, "zonas")
+    titulo = lambda s: f"    \\multicolumn{{4}}{{|l|}}{{\\textit{{{s}}}}} \\\\"
+    lineas = [titulo("Por zona"),
+              fila("Galicia, Asturias, Cantabria y País Vasco", zonas["norte"]),
+              fila("Resto de la Península y Baleares", zonas["resto"]), "    \\hline",
+              titulo(f"Por igniciones de entrenamiento a {leer(F, 'radio_km')}~km o menos")]
+    for g in leer(F, "por_igniciones_cercanas"):
+        rango = "Ninguna" if g["hasta"] == 0 else f"Más de {g['desde'] - 1}" if g["hasta"] is None else f"De {g['desde']} a {g['hasta']}"
+        lineas.append(fila(rango, g))
+    lineas += ["    \\hline", fila("Total", zonas["total"])]
+    escribir("tab_ign_fallos.tex", lineas)
+
+
 # ----------------------------------------------------------------------------
 # PROPAGACION
 # ----------------------------------------------------------------------------
 
 PROP = ("propagacion", "incendio")
+
+
+def ignicion_sin_variables() -> None:
+    """Lo que pierde la ignicion si falta cada grupo de variables.
+
+    XGBoost: scripts/exploracion/ignicion_sin_variables.py. ConvLSTM: colab/variables_convlstm.ipynb.
+    LSTM (solo el FWI): scripts/exploracion/ignicion_sin_fwi.py.
+    """
+    E, R = "ignicion_sin_variables_entrenado.json", "ignicion_sin_variables_reentrenado.json"
+    C = {"Cv": "ignicion_sin_variables_convlstm_s42.json", "CvUno": "ignicion_sin_variables_convlstm_s1.json"}
+    for f in (E, R, *C.values()):
+        assert (leer(f, "n"), leer(f, "dias"), leer(f, "B")) == (leer(E, "n"), 695, 1000), f
+    for f in C.values():
+        for g, canales in leer(E, "familias").items():
+            assert g == "fwi" or sorted(leer(f, "familias", g)) == sorted(canales), (f, g)
+
+    def dif(x: float) -> str:
+        return dec(0.0) if abs(x) < 0.0005 else dec_signo(x)
+
+    def ic_dif(par) -> str:
+        return f"[{dif(par[0])}; {dif(par[1])}]"
+
+    def convlstm(f: str, g: str) -> dict:
+        return leer(f, "por_variable", "FWI") if g == "fwi" else leer(f, "por_familia", g)
+
+    def macro(nombre: str, x: dict, fuente: str) -> None:
+        M(nombre, dec(x["auprc"]) if isinstance(x["auprc"], float) else dec(statistics.mean(x["auprc"])), f"{fuente}/auprc")
+        M(f"{nombre}Dif", dif(x["diferencia"]), f"{fuente}/diferencia")
+        M(f"{nombre}IC", ic_dif(x["ic95"]), f"{fuente}/ic95")
+
+    M("SinReplicas", miles(leer(E, "B")), f"{E}:B")
+    M("SinSemillas", {3: "tres"}[len(leer(R, "semillas"))], f"{R}:semillas")
+    # anexo de la aplicacion: el FWI solo y los seis productos de Copernicus
+    M("SinFwiBase", dec(leer(E, "con_todo", "auprc")), f"{E}:con_todo/auprc")
+    macro("SinFwiMedia", leer(E, "por_familia", "fwi"), f"{E}:por_familia/fwi")
+    macro("SinFwiCopernicus", leer(E, "por_familia", "copernicus"), f"{E}:por_familia/copernicus")
+    L = "ignicion_sin_fwi.json"
+    M("SinFwiLstmMax", dec(max(abs(v["fwi_en_su_media"] - v["con_todo"]) for v in leer(L, "lstm").values())),
+      f"{L}:lstm (mayor cambio absoluto de las tres semillas)")
+
+    nombres = {"relieve_e_hidrografia": ("Relieve", "Relieve e hidrografía"),
+               "cobertura_y_combustible": ("Cobertura", "Cobertura del suelo"),
+               "meteorologia": ("Meteo", "Meteorología"),
+               "presencia_humana": ("Humana", "Presencia humana"),
+               "calendario": ("Calendario", "Calendario"),
+               "vegetacion": ("Vegetacion", "Vegetación"),
+               "humedad_del_suelo": ("Suelo", "Humedad del suelo"),
+               "fwi": ("Fwi", "FWI"), "copernicus": ("Cop", "Satélite y FWI")}
+    for n, f in C.items():
+        M(f"Sin{n}Base", dec(leer(f, "con_todo", "auprc")), f"{f}:con_todo/auprc")
+        M(f"Sin{n}Det", pct(leer(f, "con_todo", "deteccion")), f"{f}:con_todo/deteccion")
+        M(f"Sin{n}CopDet", pct(leer(f, "por_familia", "copernicus", "deteccion")), f"{f}:por_familia/copernicus/deteccion")
+        for g, (m, _) in nombres.items():
+            macro(f"Sin{n}{m}", convlstm(f, g), f"{f}:{g}")
+        for v, m in (("slope_mean", "Pendiente"), ("LST", "Lst")):
+            macro(f"Sin{n}{m}", leer(f, "por_variable", v), f"{f}:por_variable/{v}")
+    for g, (m, _) in nombres.items():
+        if g not in ("fwi", "copernicus"):
+            macro(f"SinXgb{m}", leer(E, "por_familia", g), f"{E}:por_familia/{g}")
+        macro(f"SinRe{m}", leer(R, "por_familia", g), f"{R}:por_familia/{g} (media de las semillas)")
+    for v, m in (("slope_mean", "Pendiente"), ("LST", "Lst")):
+        macro(f"SinXgb{m}", leer(E, "por_variable", v), f"{E}:por_variable/{v}")
+
+    # Lo que afirma el texto. Si un dato nuevo lo desmiente, el guion se para.
+    propias = [g for g in nombres if g not in ("fwi", "copernicus")]
+    for f in (E, *C.values()):
+        d = {g: leer(f, "por_familia", g, "diferencia") for g in propias}
+        assert min(d, key=d.get) == "relieve_e_hidrografia", f
+        b = ({g: leer(f, "por_familia", g, "diferencia_barajando") for g in propias} if f == E else
+             {g: leer(f, "por_familia_barajada", g, "diferencia") for g in propias})
+        assert min(b, key=b.get) == "relieve_e_hidrografia", f
+    re_ = {g: leer(R, "por_familia", g) for g in nombres}
+    assert min(re_, key=lambda g: re_[g]["diferencia"]) == "meteorologia"
+    assert re_["relieve_e_hidrografia"]["ic95"][1] > 0
+    otras = [abs(re_[g]["diferencia"]) for g in propias if g not in ("meteorologia", "cobertura_y_combustible")]
+    M("SinReRestoMax", dec(max(otras)), f"{R}:por_familia (mayor diferencia fuera de meteorologia y cobertura)")
+    humanas = ("dist_to_roads_mean", "dist_to_railways_mean", "popdens_2020", "is_natura2000")
+    for f in C.values():
+        v = {k: x["diferencia"] for k, x in leer(f, "por_variable").items()}
+        assert sorted(v, key=v.get)[:2] == ["slope_mean", "LST"], f
+        assert convlstm(f, "fwi")["ic95"][0] < 0 < convlstm(f, "fwi")["ic95"][1], f
+    M("SinCvHumanaUnaMax", dec(max(abs(leer(f, "por_variable", h, "diferencia")) for f in C.values() for h in humanas)),
+      "ignicion_sin_variables_convlstm_*.json:por_variable (mayor perdida de las cuatro de presencia humana)")
+
+    # Dos renglones por grupo: la diferencia y, debajo, su intervalo.
+    def fila(g: str) -> list[str]:
+        x = [convlstm(f, g) for f in C.values()] + [leer(E, "por_familia", g), leer(R, "por_familia", g)]
+        nc = 1 if g == "fwi" else len(leer(E, "familias", g))
+        return [f"    {nombres[g][1]} ({nc}) & " + " & ".join(dif(c["diferencia"]) for c in x) + " \\\\[-2pt]",
+                "    & " + " & ".join("{\\scriptsize " + ic_dif(c["ic95"]) + "}" for c in x) + " \\\\[3pt]"]
+
+    base = [leer(f, "con_todo", "auprc") for f in (*C.values(), E)] + [statistics.mean(leer(R, "con_todo", "auprc"))]
+    lineas = ["    AUPRC con todas & " + " & ".join(dec(b) for b in base) + " \\\\", "    \\hline"]
+    for g in propias:
+        lineas += fila(g)
+    lineas.append("    \\hline")
+    for g in ("fwi", "copernicus"):
+        lineas += fila(g)
+    escribir("tab_ign_sin_variables.tex", lineas)
 
 
 def propagacion() -> None:
@@ -688,7 +888,7 @@ LEGIBLE = {
     "is_natura2000": "Red Natura 2000", "elevation_mean": "elevación",
     "CLC_2018_agricultural_proportion": "proporción agrícola",
     "CLC_2018_forest_proportion": "proporción forestal", "LST": "LST", "FWI": "FWI",
-    "SWI_020": "SWI a 20 cm", "SWI_001": "SWI superficial", "t2m_max": "temperatura máxima",
+    "SWI_020": "SWI a 20 días", "SWI_001": "SWI a 1 día", "t2m_max": "temperatura máxima",
     "CLC_current_agricultural_proportion": "proporción agrícola", "LAI": "LAI",
     "CLC_current_forest_proportion": "proporción forestal", "wind_v": "viento meridional",
 }
@@ -844,6 +1044,9 @@ def main() -> None:
     busqueda_convlstm()
     proporcion_real()
     filtro_fisico()
+    ignicion_2025()
+    fallos_ignicion()
+    ignicion_sin_variables()
     propagacion()
     ablacion_fuego()
     validez()

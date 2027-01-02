@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cronograma real del proyecto, de agosto a diciembre de 2026.
+"""Cronograma real del proyecto, de agosto de 2026 a enero de 2027.
 
 Las fechas son las del primer y el ultimo cambio de cada fase en el historial de
 Git, y las del registro de docs/plan_entrega_20_diciembre.md. Las fases son las
@@ -15,6 +15,8 @@ import _estilo as E
 
 D = lambda mes, dia: dt.date(2026, mes, dia)  # noqa: E731
 
+ENTREGA = dt.date(2027, 1, 4)
+
 # (fase, inicio, fin). Cada barra es un tramo.
 FASES = [
     ("Revisión del código y de los datos", D(8, 26), D(9, 1)),
@@ -24,11 +26,12 @@ FASES = [
     ("Auditoría de los datos", D(11, 15), D(12, 3)),
     ("Repetición de los experimentos", D(12, 3), D(12, 15)),
     ("Aplicación web", D(9, 21), D(12, 27)),
-    ("Redacción de la memoria", D(9, 30), D(12, 30)),
+    ("Redacción de la memoria", D(9, 30), ENTREGA),
 ]
 PARALELAS = {"Aplicación web", "Redacción de la memoria"}
-HITOS = [(D(11, 20), "Negativos\nrepetidos"), (D(12, 30), "Entrega")]
-MESES = [(D(9, 1), "sep."), (D(10, 1), "oct."), (D(11, 1), "nov."), (D(12, 1), "dic.")]
+HITOS = [(D(11, 20), "Negativos\nrepetidos"), (ENTREGA, "Entrega")]
+MESES = [(D(9, 1), "sep."), (D(10, 1), "oct."), (D(11, 1), "nov."), (D(12, 1), "dic."),
+         (dt.date(2027, 1, 1), "ene.")]
 
 
 def main() -> None:
@@ -49,7 +52,7 @@ def main() -> None:
     ax.set_yticks(range(n), [f for f, *_ in reversed(FASES)])
     ax.tick_params(axis="y", length=0, labelcolor=E.TINTA)
     ax.set_xticks([d.toordinal() for d, _ in MESES], [t for _, t in MESES], ha="left")
-    ax.set_xlim(D(8, 24).toordinal(), dt.date(2027, 1, 3).toordinal())
+    ax.set_xlim(D(8, 24).toordinal(), dt.date(2027, 1, 12).toordinal())
     ax.set_ylim(-0.6, n - 0.4)
     ax.grid(True, axis="x", zorder=0)
     ax.set_axisbelow(True)

@@ -15,11 +15,11 @@ Este capítulo resume lo que el trabajo permite afirmar, revisa uno por uno los 
 
 \textbf{La construcción de los datos pesa más que la arquitectura.} Corregir los defectos del conjunto de ignición redujo el AUPRC de los modelos de árboles entre \cifValArbolesCaidaMin{} y \cifValArbolesCaidaMax{}, y el de las redes entre \cifValRedesCaidaMin{} y \cifValRedesCaidaMax{}. La ventaja de XGBoost sobre la ConvLSTM, que parecía de \cifValDistanciaAntes{}, quedó en \cifIgnDifXgbConvLSTM{}. En propagación, la primera etiqueta no medía el avance del fuego, y sus resultados se descartaron por completo. Ninguno de esos defectos se delató por una cifra anómala: aparecieron al preguntar de dónde salía cada dato.
 
-\textbf{En ignición, un modelo de árboles bien alimentado basta.} XGBoost sobre estadísticos del entorno obtiene un AUPRC de \cifIgnXgbAuprc{} en 2023--2024, y combinarlo con las redes (\cifIgnEnsAuprc) no lo mejora. A la proporción real de igniciones, el 1\,\% de celdas y días con más riesgo reúne el \cifCapEnsUno{} de las igniciones. El sistema sirve para \textbf{priorizar} la vigilancia, no para detectar incendios: la mayoría de las celdas que marca no arderá.
+\textbf{En ignición, un modelo de árboles bien alimentado basta.} XGBoost sobre estadísticos del entorno obtiene un AUPRC de \cifIgnXgbAuprc{} en 2023--2024, y combinarlo con las redes (\cifIgnEnsAuprc) no lo mejora. En datos posteriores al cubo, de febrero a mediados de julio de 2025, los modelos rinden como en 2023--2024 una vez igualado el peso de cada mes (Sección~\ref{subsec:res_2025}). A la proporción real de igniciones, el 1\,\% de celdas y días con más riesgo reúne el \cifCapEnsUno{} de las igniciones. El sistema sirve para \textbf{priorizar} la vigilancia, no para detectar incendios: la mayoría de las celdas que marca no arderá.
 
 \textbf{En propagación, ver el entorno sí compensa.} Las redes que reciben la vecindad de cada celda obtienen entre \cifPropCNNSobreXgb{} y \cifPropConvLSTMSobreXgb{} veces el AUPRC del mejor modelo tabular. La recurrencia, en cambio, no aporta una mejora distinguible: la CNN (\cifPropCNNAuprc) y la ConvLSTM (\cifPropConvLSTMAuprc) no se separan de forma significativa. La diferencia entre las dos tareas se explica por el fenómeno: el fuego avanza por contacto entre celdas vecinas, y una ignición depende sobre todo del lugar y de una causa casi siempre humana.
 
-\textbf{Un acierto no dice en qué se apoya el modelo.} En ignición, las variables que describen el lugar y las que describen el momento pesan parecido, y las relacionadas con la presencia humana son las más influyentes una a una. En propagación, tres de las cuatro ConvLSTM aciertan guiándose por el centro de la ventana y no por la posición del fuego, algo que los valores SHAP no revelaron y una prueba de ablación sí. Para saber si una red necesita una variable no basta con medir su atribución: hay que quitársela.
+\textbf{Un acierto no dice en qué se apoya el modelo.} En ignición, las variables que describen el lugar y las que describen el momento pesan parecido, y las relacionadas con la presencia humana son las que más atribución reciben una a una; al quitarlas de una en una, en cambio, la que más echa en falta la ConvLSTM es la pendiente del terreno (Sección~\ref{subsec:res_shap}). En propagación, tres de las cuatro ConvLSTM aciertan guiándose por el centro de la ventana y no por la posición del fuego, algo que los valores SHAP no revelaron y una prueba de ablación sí. Para saber si una red necesita una variable no basta con medir su atribución: hay que quitársela.
 
 \section{Cumplimiento de los objetivos}
 \label{sec:cumplimiento}
@@ -63,11 +63,12 @@ La Tabla~\ref{tab:cumplimiento} revisa los siete objetivos específicos. Seis se
 \section{Limitaciones}
 \label{sec:conclusiones_limitaciones}
 
-La Sección~\ref{subsec:disc_amenazas} detalla las amenazas a la validez. Las que más condicionan el uso del sistema son cinco:
+La Sección~\ref{subsec:disc_amenazas} detalla las amenazas a la validez. Las que más condicionan el uso del sistema son seis:
 
 \begin{itemize}
     \item \textbf{La cifra que devuelve el modelo no es una probabilidad.} Ordena celdas y días por riesgo, pero su valor no indica con qué frecuencia arderán.
-    \item \textbf{La prueba abarca dos años, 2023 y 2024.} En ignición, el rendimiento de un mismo modelo cambia de un año a otro tanto como el de muchos de los modelos comparados entre sí.
+    \item \textbf{La prueba abarca dos años completos, 2023 y 2024.} En ignición, el rendimiento de un mismo modelo cambia de un año a otro tanto como el de muchos de los modelos comparados entre sí. La comprobación en 2025 llega al 15 de julio y no incluye agosto.
+    \item \textbf{El modelo de ignición falla mucho más donde ha habido pocos incendios.} Detecta el \cifFalloDetNorte{} de las igniciones de Galicia, Asturias, Cantabria y el País Vasco, pero solo el \cifFalloDetResto{} de las del resto del territorio (Sección~\ref{subsec:res_shap}).
     \item \textbf{El modelo de ignición solo ha aprendido de condiciones propicias.} El filtro con el que se construyó el conjunto descarta el \cifFiltroCeldasPct{} de las celdas y días de 2023--2024, pero también el \cifFiltroIgnPct{} de sus igniciones. En esos casos el modelo no falla más que en el resto (Sección~\ref{subsec:res_prevalencia}), aunque no se ha entrenado con ellos, y las comparaciones entre modelos no los incluyen.
     \item \textbf{La velocidad, la dirección y el tiempo de llegada del frente no se han medido.} El datacubo tiene paso diario, y la mayor parte del avance ocurre dentro de un mismo día (Sección~\ref{subsec:disc_ros}).
     \item \textbf{Las ventanas de propagación están centradas en el fuego.} Ante un incendio descentrado o con varios focos, parte de las redes no lo seguiría.
@@ -82,6 +83,7 @@ Por orden de prioridad, se proponen las siguientes líneas:
     \item \textbf{Medir la dirección, la velocidad y el tiempo de llegada del frente} con la hora de cada detección de FIRMS, que permite reconstruir la progresión de cerca de un tercio de los incendios registrados.
     \item \textbf{Entrenar la propagación con ventanas descentradas}, para obligar a la red a usar la posición del fuego y no el centro de la imagen.
     \item \textbf{Alargar la historia que recibe el modelo de ignición}, de tres días a varias semanas. Es la condición en la que otros autores encuentran ventaja en las redes~\cite{becker2026}.
+    \item \textbf{Mejorar la ignición en las zonas con pocos incendios}, donde hoy se pierde cerca de la mitad de las igniciones. Conviene comprobar si basta con dar más peso a esas zonas en el entrenamiento o si hacen falta variables nuevas, como la causa de cada incendio.
     \item \textbf{Calibrar las salidas}, para poder expresarlas como probabilidad y combinarlas con el coste de cada decisión.
     \item \textbf{Completar la aplicación web}: incorporar los datos de satélite posteriores a 2024, publicarla en un servidor y añadir la propagación cuando exista un estado inicial del fuego disponible en tiempo real.
     \item \textbf{Aplicar el mismo flujo a otros riesgos naturales}, como las inundaciones o las sequías, que dependen de variables ya presentes en el datacubo: la lluvia, el relieve o la humedad del suelo.

@@ -33,7 +33,7 @@ La Figura~\ref{fig:cronograma} muestra el desarrollo temporal de las fases poste
 \begin{figure}[tb]
     \centering
     \includegraphics[width=\textwidth]{figuras/g1_cronograma.pdf}
-    \caption[Cronograma real del proyecto entre agosto y diciembre de 2026, reconstruido a partir del historial de versiones.]{Cronograma real del proyecto entre agosto y diciembre de 2026, reconstruido a partir del historial de versiones. El prototipo, de noviembre de 2025 a abril de 2026, queda fuera de la figura. Elaboración propia.}
+    \caption[Cronograma real del proyecto entre agosto de 2026 y enero de 2027, reconstruido a partir del historial de versiones.]{Cronograma real del proyecto entre agosto de 2026 y enero de 2027, reconstruido a partir del historial de versiones. El prototipo, de noviembre de 2025 a abril de 2026, queda fuera de la figura. Elaboración propia.}
     \label{fig:cronograma}
 \end{figure}
 
@@ -43,7 +43,7 @@ El 15 de noviembre de 2026 se fijó un plan de cinco semanas para el tramo final
 
 \subsection{Planificación real}
 
-La Tabla~\ref{tab:hitos} compara el plan con lo ocurrido. La desviación tiene una causa principal: el 20 de noviembre, con los experimentos casi cerrados, se descubrió que los ejemplos negativos de ignición se repetían en los mismos píxeles en entrenamiento, validación y prueba. Se optó por regenerar los datos y repetir todos los entrenamientos de ignición, en lugar de declarar el defecto como una limitación. Esa decisión retrasó la entrega unos doce días y cambió una de las conclusiones del trabajo.
+La Tabla~\ref{tab:hitos} compara el plan con lo ocurrido. La desviación tiene una causa principal: el 20 de noviembre, con los experimentos casi cerrados, se descubrió que los ejemplos negativos de ignición se repetían en los mismos píxeles en entrenamiento, validación y prueba. Se optó por regenerar los datos y repetir todos los entrenamientos de ignición, en lugar de declarar el defecto como una limitación. Esa decisión retrasó la entrega unos doce días, hasta el 30 de diciembre, y cambió una de las conclusiones del trabajo. Después, la entrega se aplazó al 4 de enero de 2027.
 
 \begin{table}[tb]
     \centering
@@ -57,9 +57,9 @@ La Tabla~\ref{tab:hitos} compara el plan con lo ocurrido. La desviación tiene u
     \hline
     Comparación de arquitecturas cerrada & 22 de noviembre & 20 de noviembre con los datos anteriores; 10 de diciembre con los corregidos. \\
     \hline
-    Fin de los experimentos & 29 de noviembre & 15 de diciembre. El 26 y el 27 se añadió la búsqueda de hiperparámetros de la ConvLSTM. \\
+    Fin de los experimentos & 29 de noviembre & 15 de diciembre. Del 26 al 28 se añadieron la búsqueda de hiperparámetros de la ConvLSTM, la evaluación en 2025 y la prueba sin cada grupo de variables. \\
     \hline
-    Entrega & 18 de diciembre & 30 de diciembre. \\
+    Entrega & 18 de diciembre & 4 de enero de 2027. \\
     \hline
     \end{tabular}
     \caption{Hitos del tramo final: fecha prevista en el plan del 15 de noviembre de 2026 y fecha real.}
@@ -96,7 +96,7 @@ El plan identificaba los riesgos que podían comprometer la entrega. La Tabla~\r
 El proyecto es íntegramente de software y no incorpora componentes ni prototipos físicos, por lo que no se incluye un presupuesto de materiales. Los recursos empleados son los siguientes:
 
 \begin{itemize}
-    \item \textbf{Equipo.} El ordenador portátil y la unidad de disco externa descritos en la Sección~\ref{sct:intro:materiales}. Para la búsqueda de hiperparámetros de la ConvLSTM se utilizó además una GPU en la nube, a través de Google Colab.
+    \item \textbf{Equipo.} El ordenador portátil y la unidad de disco externa descritos en la Sección~\ref{sct:intro:materiales}. Para la búsqueda de hiperparámetros de la ConvLSTM y para medirla sin cada grupo de variables se utilizó además una GPU en la nube, a través de Google Colab.
     \item \textbf{Datos.} El datacubo IberFire, los registros de EFFIS y FIRMS, los productos de Copernicus, la meteorología de Open-Meteo y la cartografía del Instituto Geográfico Nacional son de acceso libre y no tuvieron coste.
     \item \textbf{Software.} Todas las herramientas de la Tabla~\ref{tab:software} son de código abierto y no requieren licencia de pago.
 \end{itemize}

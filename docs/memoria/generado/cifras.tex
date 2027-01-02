@@ -220,6 +220,190 @@
 \newcommand{\cifFiltroCapTodo}{28{,}6\,\%} % filtro_ignicion.json:modelos/ensamble/captura_top_1pct/todo_el_territorio
 \newcommand{\cifFiltroCapTodoIC}{[21{,}6; 35{,}1]} % filtro_ignicion.json:modelos/ensamble/ic95/captura_1pct_todo
 \newcommand{\cifFiltroCapAlFinal}{24{,}7\,\%} % filtro_ignicion.json:modelos/ensamble/captura_top_1pct/todo_con_fuera_al_final
+\newcommand{\cifNuevoMuestras}{2\,103} % evaluacion_2025.json:casos/2025/n
+\newcommand{\cifNuevoIgn}{701} % evaluacion_2025.json:casos/2025/igniciones
+\newcommand{\cifNuevoXgbTramoAuprc}{0{,}804} % evaluacion_2025.json:casos/2023_2024/modelos/xgboost/auprc/valor
+\newcommand{\cifNuevoXgbIgualadoAuprc}{0{,}721} % evaluacion_2025.json:casos/2023_2024_meses_de_2025/modelos/xgboost/auprc/valor
+\newcommand{\cifNuevoXgbAuprc}{0{,}733} % evaluacion_2025.json:casos/2025/modelos/xgboost/auprc/valor
+\newcommand{\cifNuevoXgbDif}{$+$0{,}012} % evaluacion_2025.json:2025_menos_2023_2024_meses_de_2025/xgboost/auprc/valor
+\newcommand{\cifNuevoXgbDifIC}{[$-$0{,}083; $+$0{,}095]} % evaluacion_2025.json:.../ic95
+\newcommand{\cifNuevoConvLSTMTramoAuprc}{0{,}779} % evaluacion_2025.json:casos/2023_2024/modelos/convlstm/auprc/valor
+\newcommand{\cifNuevoConvLSTMIgualadoAuprc}{0{,}707} % evaluacion_2025.json:casos/2023_2024_meses_de_2025/modelos/convlstm/auprc/valor
+\newcommand{\cifNuevoConvLSTMAuprc}{0{,}702} % evaluacion_2025.json:casos/2025/modelos/convlstm/auprc/valor
+\newcommand{\cifNuevoConvLSTMDif}{$-$0{,}004} % evaluacion_2025.json:2025_menos_2023_2024_meses_de_2025/convlstm/auprc/valor
+\newcommand{\cifNuevoConvLSTMDifIC}{[$-$0{,}114; $+$0{,}091]} % evaluacion_2025.json:.../ic95
+\newcommand{\cifNuevoDifXgbConvLSTM}{$+$0{,}031} % evaluacion_2025.json:xgboost_menos_convlstm_2025/auprc/valor
+\newcommand{\cifNuevoDifXgbConvLSTMIC}{[$+$0{,}003; $+$0{,}063]} % evaluacion_2025.json:.../ic95
+\newcommand{\cifNuevoDifXgbConvLSTMP}{0{,}049} % evaluacion_2025.json:.../p
+\newcommand{\cifNuevoVerano}{53\,\%} % evaluacion_2025.json:fraccion_junio_julio/2025
+\newcommand{\cifNuevoVeranoAntes}{12\,\%} % evaluacion_2025.json:fraccion_junio_julio/2023_2024
+\newcommand{\cifNuevoLstSigma}{0{,}03} % validacion_2024_reconstruido.json:informativos/LST 3 km/desviacion_sigma (maximo)
+\newcommand{\cifFalloPerdidas}{1\,136} % fallos_ignicion.json:perdidas
+\newcommand{\cifFalloRadio}{10} % fallos_ignicion.json:radio_km
+\newcommand{\cifFalloDetNorte}{97\,\%} % fallos_ignicion.json:zonas/norte/deteccion/valor
+\newcommand{\cifFalloDetNorteIC}{[94; 98]} % fallos_ignicion.json:zonas/norte/deteccion/ic95
+\newcommand{\cifFalloFprNorte}{44\,\%} % fallos_ignicion.json:zonas/norte/falsos_positivos/valor
+\newcommand{\cifFalloAurocNorte}{0{,}922} % fallos_ignicion.json:zonas/norte/auroc
+\newcommand{\cifFalloNuevoDetNorte}{89\,\%} % fallos_ignicion.json:xgboost_2025_por_zona/norte/deteccion
+\newcommand{\cifFalloDetResto}{55\,\%} % fallos_ignicion.json:zonas/resto/deteccion/valor
+\newcommand{\cifFalloDetRestoIC}{[51; 59]} % fallos_ignicion.json:zonas/resto/deteccion/ic95
+\newcommand{\cifFalloFprResto}{16\,\%} % fallos_ignicion.json:zonas/resto/falsos_positivos/valor
+\newcommand{\cifFalloAurocResto}{0{,}783} % fallos_ignicion.json:zonas/resto/auroc
+\newcommand{\cifFalloNuevoDetResto}{62\,\%} % fallos_ignicion.json:xgboost_2025_por_zona/resto/deteccion
+\newcommand{\cifFalloPeor}{Castilla-La Mancha} % fallos_ignicion.json:comunidades (minimo de deteccion)
+\newcommand{\cifFalloPeorDet}{22\,\%} % fallos_ignicion.json:comunidades/Castilla-La Mancha/deteccion/valor
+\newcommand{\cifFalloPeorDetIC}{[14; 32]} % fallos_ignicion.json:.../ic95
+\newcommand{\cifFalloRho}{0{,}88} % fallos_ignicion.json:spearman_densidad_deteccion/rho
+\newcommand{\cifFalloComunidades}{13} % fallos_ignicion.json:spearman_densidad_deteccion/comunidades
+\newcommand{\cifFalloMinIgn}{50} % fallos_ignicion.json:spearman_densidad_deteccion/min_igniciones
+\newcommand{\cifFalloSinHistorial}{11\,\%} % fallos_ignicion.json:por_igniciones_cercanas/0/deteccion/valor
+\newcommand{\cifFalloConHistorial}{97\,\%} % fallos_ignicion.json:por_igniciones_cercanas/-1/deteccion/valor
+\newcommand{\cifFalloSinHistorialResto}{11\,\%} % fallos_ignicion.json:por_igniciones_cercanas_resto/0/deteccion/valor
+\newcommand{\cifFalloConHistorialResto}{94\,\%} % fallos_ignicion.json:por_igniciones_cercanas_resto/-1/deteccion/valor
+\newcommand{\cifFalloHistorialMax}{60} % fallos_ignicion.json:por_igniciones_cercanas/-1/desde (-1)
+\newcommand{\cifFalloShapCauces}{15\,\%} % fallos_ignicion.json:shap_hueco/por_canal/dist_to_waterways_mean
+\newcommand{\cifFalloShapAgricola}{15\,\%} % fallos_ignicion.json:shap_hueco/por_canal/CLC_2018_agricultural_proportion
+\newcommand{\cifFalloShapElevacion}{12\,\%} % fallos_ignicion.json:shap_hueco/por_canal/elevation_mean
+\newcommand{\cifFalloShapEstaticas}{74\,\%} % fallos_ignicion.json:shap_hueco/estaticas
+\newcommand{\cifFalloShapMeteo}{15\,\%} % fallos_ignicion.json:shap_hueco/por_familia/meteorologia
+\newcommand{\cifSinReplicas}{1\,000} % ignicion_sin_variables_entrenado.json:B
+\newcommand{\cifSinSemillas}{tres} % ignicion_sin_variables_reentrenado.json:semillas
+\newcommand{\cifSinFwiBase}{0{,}744} % ignicion_sin_variables_entrenado.json:con_todo/auprc
+\newcommand{\cifSinFwiMedia}{0{,}738} % ignicion_sin_variables_entrenado.json:por_familia/fwi/auprc
+\newcommand{\cifSinFwiMediaDif}{$-$0{,}005} % ignicion_sin_variables_entrenado.json:por_familia/fwi/diferencia
+\newcommand{\cifSinFwiMediaIC}{[$-$0{,}009; $-$0{,}001]} % ignicion_sin_variables_entrenado.json:por_familia/fwi/ic95
+\newcommand{\cifSinFwiCopernicus}{0{,}723} % ignicion_sin_variables_entrenado.json:por_familia/copernicus/auprc
+\newcommand{\cifSinFwiCopernicusDif}{$-$0{,}020} % ignicion_sin_variables_entrenado.json:por_familia/copernicus/diferencia
+\newcommand{\cifSinFwiCopernicusIC}{[$-$0{,}033; $-$0{,}011]} % ignicion_sin_variables_entrenado.json:por_familia/copernicus/ic95
+\newcommand{\cifSinFwiLstmMax}{0{,}004} % ignicion_sin_fwi.json:lstm (mayor cambio absoluto de las tres semillas)
+\newcommand{\cifSinCvBase}{0{,}710} % ignicion_sin_variables_convlstm_s42.json:con_todo/auprc
+\newcommand{\cifSinCvDet}{61\,\%} % ignicion_sin_variables_convlstm_s42.json:con_todo/deteccion
+\newcommand{\cifSinCvCopDet}{51\,\%} % ignicion_sin_variables_convlstm_s42.json:por_familia/copernicus/deteccion
+\newcommand{\cifSinCvRelieve}{0{,}618} % ignicion_sin_variables_convlstm_s42.json:relieve_e_hidrografia/auprc
+\newcommand{\cifSinCvRelieveDif}{$-$0{,}091} % ignicion_sin_variables_convlstm_s42.json:relieve_e_hidrografia/diferencia
+\newcommand{\cifSinCvRelieveIC}{[$-$0{,}113; $-$0{,}072]} % ignicion_sin_variables_convlstm_s42.json:relieve_e_hidrografia/ic95
+\newcommand{\cifSinCvCobertura}{0{,}658} % ignicion_sin_variables_convlstm_s42.json:cobertura_y_combustible/auprc
+\newcommand{\cifSinCvCoberturaDif}{$-$0{,}052} % ignicion_sin_variables_convlstm_s42.json:cobertura_y_combustible/diferencia
+\newcommand{\cifSinCvCoberturaIC}{[$-$0{,}069; $-$0{,}035]} % ignicion_sin_variables_convlstm_s42.json:cobertura_y_combustible/ic95
+\newcommand{\cifSinCvMeteo}{0{,}664} % ignicion_sin_variables_convlstm_s42.json:meteorologia/auprc
+\newcommand{\cifSinCvMeteoDif}{$-$0{,}046} % ignicion_sin_variables_convlstm_s42.json:meteorologia/diferencia
+\newcommand{\cifSinCvMeteoIC}{[$-$0{,}062; $-$0{,}030]} % ignicion_sin_variables_convlstm_s42.json:meteorologia/ic95
+\newcommand{\cifSinCvHumana}{0{,}686} % ignicion_sin_variables_convlstm_s42.json:presencia_humana/auprc
+\newcommand{\cifSinCvHumanaDif}{$-$0{,}024} % ignicion_sin_variables_convlstm_s42.json:presencia_humana/diferencia
+\newcommand{\cifSinCvHumanaIC}{[$-$0{,}037; $-$0{,}011]} % ignicion_sin_variables_convlstm_s42.json:presencia_humana/ic95
+\newcommand{\cifSinCvCalendario}{0{,}697} % ignicion_sin_variables_convlstm_s42.json:calendario/auprc
+\newcommand{\cifSinCvCalendarioDif}{$-$0{,}013} % ignicion_sin_variables_convlstm_s42.json:calendario/diferencia
+\newcommand{\cifSinCvCalendarioIC}{[$-$0{,}021; $-$0{,}003]} % ignicion_sin_variables_convlstm_s42.json:calendario/ic95
+\newcommand{\cifSinCvVegetacion}{0{,}706} % ignicion_sin_variables_convlstm_s42.json:vegetacion/auprc
+\newcommand{\cifSinCvVegetacionDif}{$-$0{,}003} % ignicion_sin_variables_convlstm_s42.json:vegetacion/diferencia
+\newcommand{\cifSinCvVegetacionIC}{[$-$0{,}014; $+$0{,}006]} % ignicion_sin_variables_convlstm_s42.json:vegetacion/ic95
+\newcommand{\cifSinCvSuelo}{0{,}702} % ignicion_sin_variables_convlstm_s42.json:humedad_del_suelo/auprc
+\newcommand{\cifSinCvSueloDif}{$-$0{,}008} % ignicion_sin_variables_convlstm_s42.json:humedad_del_suelo/diferencia
+\newcommand{\cifSinCvSueloIC}{[$-$0{,}014; $-$0{,}002]} % ignicion_sin_variables_convlstm_s42.json:humedad_del_suelo/ic95
+\newcommand{\cifSinCvFwi}{0{,}709} % ignicion_sin_variables_convlstm_s42.json:fwi/auprc
+\newcommand{\cifSinCvFwiDif}{0{,}000} % ignicion_sin_variables_convlstm_s42.json:fwi/diferencia
+\newcommand{\cifSinCvFwiIC}{[$-$0{,}004; $+$0{,}003]} % ignicion_sin_variables_convlstm_s42.json:fwi/ic95
+\newcommand{\cifSinCvCop}{0{,}678} % ignicion_sin_variables_convlstm_s42.json:copernicus/auprc
+\newcommand{\cifSinCvCopDif}{$-$0{,}031} % ignicion_sin_variables_convlstm_s42.json:copernicus/diferencia
+\newcommand{\cifSinCvCopIC}{[$-$0{,}044; $-$0{,}019]} % ignicion_sin_variables_convlstm_s42.json:copernicus/ic95
+\newcommand{\cifSinCvPendiente}{0{,}664} % ignicion_sin_variables_convlstm_s42.json:por_variable/slope_mean/auprc
+\newcommand{\cifSinCvPendienteDif}{$-$0{,}046} % ignicion_sin_variables_convlstm_s42.json:por_variable/slope_mean/diferencia
+\newcommand{\cifSinCvPendienteIC}{[$-$0{,}061; $-$0{,}031]} % ignicion_sin_variables_convlstm_s42.json:por_variable/slope_mean/ic95
+\newcommand{\cifSinCvLst}{0{,}689} % ignicion_sin_variables_convlstm_s42.json:por_variable/LST/auprc
+\newcommand{\cifSinCvLstDif}{$-$0{,}020} % ignicion_sin_variables_convlstm_s42.json:por_variable/LST/diferencia
+\newcommand{\cifSinCvLstIC}{[$-$0{,}027; $-$0{,}013]} % ignicion_sin_variables_convlstm_s42.json:por_variable/LST/ic95
+\newcommand{\cifSinCvUnoBase}{0{,}711} % ignicion_sin_variables_convlstm_s1.json:con_todo/auprc
+\newcommand{\cifSinCvUnoDet}{68\,\%} % ignicion_sin_variables_convlstm_s1.json:con_todo/deteccion
+\newcommand{\cifSinCvUnoCopDet}{60\,\%} % ignicion_sin_variables_convlstm_s1.json:por_familia/copernicus/deteccion
+\newcommand{\cifSinCvUnoRelieve}{0{,}638} % ignicion_sin_variables_convlstm_s1.json:relieve_e_hidrografia/auprc
+\newcommand{\cifSinCvUnoRelieveDif}{$-$0{,}073} % ignicion_sin_variables_convlstm_s1.json:relieve_e_hidrografia/diferencia
+\newcommand{\cifSinCvUnoRelieveIC}{[$-$0{,}094; $-$0{,}055]} % ignicion_sin_variables_convlstm_s1.json:relieve_e_hidrografia/ic95
+\newcommand{\cifSinCvUnoCobertura}{0{,}665} % ignicion_sin_variables_convlstm_s1.json:cobertura_y_combustible/auprc
+\newcommand{\cifSinCvUnoCoberturaDif}{$-$0{,}047} % ignicion_sin_variables_convlstm_s1.json:cobertura_y_combustible/diferencia
+\newcommand{\cifSinCvUnoCoberturaIC}{[$-$0{,}062; $-$0{,}031]} % ignicion_sin_variables_convlstm_s1.json:cobertura_y_combustible/ic95
+\newcommand{\cifSinCvUnoMeteo}{0{,}677} % ignicion_sin_variables_convlstm_s1.json:meteorologia/auprc
+\newcommand{\cifSinCvUnoMeteoDif}{$-$0{,}034} % ignicion_sin_variables_convlstm_s1.json:meteorologia/diferencia
+\newcommand{\cifSinCvUnoMeteoIC}{[$-$0{,}049; $-$0{,}020]} % ignicion_sin_variables_convlstm_s1.json:meteorologia/ic95
+\newcommand{\cifSinCvUnoHumana}{0{,}671} % ignicion_sin_variables_convlstm_s1.json:presencia_humana/auprc
+\newcommand{\cifSinCvUnoHumanaDif}{$-$0{,}040} % ignicion_sin_variables_convlstm_s1.json:presencia_humana/diferencia
+\newcommand{\cifSinCvUnoHumanaIC}{[$-$0{,}054; $-$0{,}026]} % ignicion_sin_variables_convlstm_s1.json:presencia_humana/ic95
+\newcommand{\cifSinCvUnoCalendario}{0{,}697} % ignicion_sin_variables_convlstm_s1.json:calendario/auprc
+\newcommand{\cifSinCvUnoCalendarioDif}{$-$0{,}015} % ignicion_sin_variables_convlstm_s1.json:calendario/diferencia
+\newcommand{\cifSinCvUnoCalendarioIC}{[$-$0{,}024; $-$0{,}006]} % ignicion_sin_variables_convlstm_s1.json:calendario/ic95
+\newcommand{\cifSinCvUnoVegetacion}{0{,}700} % ignicion_sin_variables_convlstm_s1.json:vegetacion/auprc
+\newcommand{\cifSinCvUnoVegetacionDif}{$-$0{,}011} % ignicion_sin_variables_convlstm_s1.json:vegetacion/diferencia
+\newcommand{\cifSinCvUnoVegetacionIC}{[$-$0{,}021; $-$0{,}002]} % ignicion_sin_variables_convlstm_s1.json:vegetacion/ic95
+\newcommand{\cifSinCvUnoSuelo}{0{,}706} % ignicion_sin_variables_convlstm_s1.json:humedad_del_suelo/auprc
+\newcommand{\cifSinCvUnoSueloDif}{$-$0{,}005} % ignicion_sin_variables_convlstm_s1.json:humedad_del_suelo/diferencia
+\newcommand{\cifSinCvUnoSueloIC}{[$-$0{,}011; $+$0{,}003]} % ignicion_sin_variables_convlstm_s1.json:humedad_del_suelo/ic95
+\newcommand{\cifSinCvUnoFwi}{0{,}708} % ignicion_sin_variables_convlstm_s1.json:fwi/auprc
+\newcommand{\cifSinCvUnoFwiDif}{$-$0{,}003} % ignicion_sin_variables_convlstm_s1.json:fwi/diferencia
+\newcommand{\cifSinCvUnoFwiIC}{[$-$0{,}007; $+$0{,}001]} % ignicion_sin_variables_convlstm_s1.json:fwi/ic95
+\newcommand{\cifSinCvUnoCop}{0{,}677} % ignicion_sin_variables_convlstm_s1.json:copernicus/auprc
+\newcommand{\cifSinCvUnoCopDif}{$-$0{,}035} % ignicion_sin_variables_convlstm_s1.json:copernicus/diferencia
+\newcommand{\cifSinCvUnoCopIC}{[$-$0{,}046; $-$0{,}023]} % ignicion_sin_variables_convlstm_s1.json:copernicus/ic95
+\newcommand{\cifSinCvUnoPendiente}{0{,}671} % ignicion_sin_variables_convlstm_s1.json:por_variable/slope_mean/auprc
+\newcommand{\cifSinCvUnoPendienteDif}{$-$0{,}040} % ignicion_sin_variables_convlstm_s1.json:por_variable/slope_mean/diferencia
+\newcommand{\cifSinCvUnoPendienteIC}{[$-$0{,}055; $-$0{,}027]} % ignicion_sin_variables_convlstm_s1.json:por_variable/slope_mean/ic95
+\newcommand{\cifSinCvUnoLst}{0{,}692} % ignicion_sin_variables_convlstm_s1.json:por_variable/LST/auprc
+\newcommand{\cifSinCvUnoLstDif}{$-$0{,}020} % ignicion_sin_variables_convlstm_s1.json:por_variable/LST/diferencia
+\newcommand{\cifSinCvUnoLstIC}{[$-$0{,}026; $-$0{,}013]} % ignicion_sin_variables_convlstm_s1.json:por_variable/LST/ic95
+\newcommand{\cifSinXgbRelieve}{0{,}684} % ignicion_sin_variables_entrenado.json:por_familia/relieve_e_hidrografia/auprc
+\newcommand{\cifSinXgbRelieveDif}{$-$0{,}060} % ignicion_sin_variables_entrenado.json:por_familia/relieve_e_hidrografia/diferencia
+\newcommand{\cifSinXgbRelieveIC}{[$-$0{,}077; $-$0{,}046]} % ignicion_sin_variables_entrenado.json:por_familia/relieve_e_hidrografia/ic95
+\newcommand{\cifSinReRelieve}{0{,}740} % ignicion_sin_variables_reentrenado.json:por_familia/relieve_e_hidrografia (media de las semillas)/auprc
+\newcommand{\cifSinReRelieveDif}{$-$0{,}004} % ignicion_sin_variables_reentrenado.json:por_familia/relieve_e_hidrografia (media de las semillas)/diferencia
+\newcommand{\cifSinReRelieveIC}{[$-$0{,}009; $+$0{,}002]} % ignicion_sin_variables_reentrenado.json:por_familia/relieve_e_hidrografia (media de las semillas)/ic95
+\newcommand{\cifSinXgbCobertura}{0{,}703} % ignicion_sin_variables_entrenado.json:por_familia/cobertura_y_combustible/auprc
+\newcommand{\cifSinXgbCoberturaDif}{$-$0{,}041} % ignicion_sin_variables_entrenado.json:por_familia/cobertura_y_combustible/diferencia
+\newcommand{\cifSinXgbCoberturaIC}{[$-$0{,}055; $-$0{,}029]} % ignicion_sin_variables_entrenado.json:por_familia/cobertura_y_combustible/ic95
+\newcommand{\cifSinReCobertura}{0{,}735} % ignicion_sin_variables_reentrenado.json:por_familia/cobertura_y_combustible (media de las semillas)/auprc
+\newcommand{\cifSinReCoberturaDif}{$-$0{,}008} % ignicion_sin_variables_reentrenado.json:por_familia/cobertura_y_combustible (media de las semillas)/diferencia
+\newcommand{\cifSinReCoberturaIC}{[$-$0{,}013; $-$0{,}003]} % ignicion_sin_variables_reentrenado.json:por_familia/cobertura_y_combustible (media de las semillas)/ic95
+\newcommand{\cifSinXgbMeteo}{0{,}702} % ignicion_sin_variables_entrenado.json:por_familia/meteorologia/auprc
+\newcommand{\cifSinXgbMeteoDif}{$-$0{,}041} % ignicion_sin_variables_entrenado.json:por_familia/meteorologia/diferencia
+\newcommand{\cifSinXgbMeteoIC}{[$-$0{,}056; $-$0{,}028]} % ignicion_sin_variables_entrenado.json:por_familia/meteorologia/ic95
+\newcommand{\cifSinReMeteo}{0{,}727} % ignicion_sin_variables_reentrenado.json:por_familia/meteorologia (media de las semillas)/auprc
+\newcommand{\cifSinReMeteoDif}{$-$0{,}016} % ignicion_sin_variables_reentrenado.json:por_familia/meteorologia (media de las semillas)/diferencia
+\newcommand{\cifSinReMeteoIC}{[$-$0{,}030; $-$0{,}004]} % ignicion_sin_variables_reentrenado.json:por_familia/meteorologia (media de las semillas)/ic95
+\newcommand{\cifSinXgbHumana}{0{,}738} % ignicion_sin_variables_entrenado.json:por_familia/presencia_humana/auprc
+\newcommand{\cifSinXgbHumanaDif}{$-$0{,}005} % ignicion_sin_variables_entrenado.json:por_familia/presencia_humana/diferencia
+\newcommand{\cifSinXgbHumanaIC}{[$-$0{,}012; $+$0{,}002]} % ignicion_sin_variables_entrenado.json:por_familia/presencia_humana/ic95
+\newcommand{\cifSinReHumana}{0{,}741} % ignicion_sin_variables_reentrenado.json:por_familia/presencia_humana (media de las semillas)/auprc
+\newcommand{\cifSinReHumanaDif}{$-$0{,}002} % ignicion_sin_variables_reentrenado.json:por_familia/presencia_humana (media de las semillas)/diferencia
+\newcommand{\cifSinReHumanaIC}{[$-$0{,}007; $+$0{,}002]} % ignicion_sin_variables_reentrenado.json:por_familia/presencia_humana (media de las semillas)/ic95
+\newcommand{\cifSinXgbCalendario}{0{,}734} % ignicion_sin_variables_entrenado.json:por_familia/calendario/auprc
+\newcommand{\cifSinXgbCalendarioDif}{$-$0{,}010} % ignicion_sin_variables_entrenado.json:por_familia/calendario/diferencia
+\newcommand{\cifSinXgbCalendarioIC}{[$-$0{,}015; $-$0{,}005]} % ignicion_sin_variables_entrenado.json:por_familia/calendario/ic95
+\newcommand{\cifSinReCalendario}{0{,}738} % ignicion_sin_variables_reentrenado.json:por_familia/calendario (media de las semillas)/auprc
+\newcommand{\cifSinReCalendarioDif}{$-$0{,}006} % ignicion_sin_variables_reentrenado.json:por_familia/calendario (media de las semillas)/diferencia
+\newcommand{\cifSinReCalendarioIC}{[$-$0{,}010; 0{,}000]} % ignicion_sin_variables_reentrenado.json:por_familia/calendario (media de las semillas)/ic95
+\newcommand{\cifSinXgbVegetacion}{0{,}739} % ignicion_sin_variables_entrenado.json:por_familia/vegetacion/auprc
+\newcommand{\cifSinXgbVegetacionDif}{$-$0{,}005} % ignicion_sin_variables_entrenado.json:por_familia/vegetacion/diferencia
+\newcommand{\cifSinXgbVegetacionIC}{[$-$0{,}011; $+$0{,}001]} % ignicion_sin_variables_entrenado.json:por_familia/vegetacion/ic95
+\newcommand{\cifSinReVegetacion}{0{,}741} % ignicion_sin_variables_reentrenado.json:por_familia/vegetacion (media de las semillas)/auprc
+\newcommand{\cifSinReVegetacionDif}{$-$0{,}002} % ignicion_sin_variables_reentrenado.json:por_familia/vegetacion (media de las semillas)/diferencia
+\newcommand{\cifSinReVegetacionIC}{[$-$0{,}007; $+$0{,}002]} % ignicion_sin_variables_reentrenado.json:por_familia/vegetacion (media de las semillas)/ic95
+\newcommand{\cifSinXgbSuelo}{0{,}738} % ignicion_sin_variables_entrenado.json:por_familia/humedad_del_suelo/auprc
+\newcommand{\cifSinXgbSueloDif}{$-$0{,}005} % ignicion_sin_variables_entrenado.json:por_familia/humedad_del_suelo/diferencia
+\newcommand{\cifSinXgbSueloIC}{[$-$0{,}012; 0{,}000]} % ignicion_sin_variables_entrenado.json:por_familia/humedad_del_suelo/ic95
+\newcommand{\cifSinReSuelo}{0{,}744} % ignicion_sin_variables_reentrenado.json:por_familia/humedad_del_suelo (media de las semillas)/auprc
+\newcommand{\cifSinReSueloDif}{0{,}000} % ignicion_sin_variables_reentrenado.json:por_familia/humedad_del_suelo (media de las semillas)/diferencia
+\newcommand{\cifSinReSueloIC}{[$-$0{,}003; $+$0{,}005]} % ignicion_sin_variables_reentrenado.json:por_familia/humedad_del_suelo (media de las semillas)/ic95
+\newcommand{\cifSinReFwi}{0{,}742} % ignicion_sin_variables_reentrenado.json:por_familia/fwi (media de las semillas)/auprc
+\newcommand{\cifSinReFwiDif}{$-$0{,}002} % ignicion_sin_variables_reentrenado.json:por_familia/fwi (media de las semillas)/diferencia
+\newcommand{\cifSinReFwiIC}{[$-$0{,}005; $+$0{,}002]} % ignicion_sin_variables_reentrenado.json:por_familia/fwi (media de las semillas)/ic95
+\newcommand{\cifSinReCop}{0{,}740} % ignicion_sin_variables_reentrenado.json:por_familia/copernicus (media de las semillas)/auprc
+\newcommand{\cifSinReCopDif}{$-$0{,}003} % ignicion_sin_variables_reentrenado.json:por_familia/copernicus (media de las semillas)/diferencia
+\newcommand{\cifSinReCopIC}{[$-$0{,}009; $+$0{,}003]} % ignicion_sin_variables_reentrenado.json:por_familia/copernicus (media de las semillas)/ic95
+\newcommand{\cifSinXgbPendiente}{0{,}737} % ignicion_sin_variables_entrenado.json:por_variable/slope_mean/auprc
+\newcommand{\cifSinXgbPendienteDif}{$-$0{,}007} % ignicion_sin_variables_entrenado.json:por_variable/slope_mean/diferencia
+\newcommand{\cifSinXgbPendienteIC}{[$-$0{,}013; $-$0{,}002]} % ignicion_sin_variables_entrenado.json:por_variable/slope_mean/ic95
+\newcommand{\cifSinXgbLst}{0{,}741} % ignicion_sin_variables_entrenado.json:por_variable/LST/auprc
+\newcommand{\cifSinXgbLstDif}{$-$0{,}002} % ignicion_sin_variables_entrenado.json:por_variable/LST/diferencia
+\newcommand{\cifSinXgbLstIC}{[$-$0{,}005; 0{,}000]} % ignicion_sin_variables_entrenado.json:por_variable/LST/ic95
+\newcommand{\cifSinReRestoMax}{0{,}006} % ignicion_sin_variables_reentrenado.json:por_familia (mayor diferencia fuera de meteorologia y cobertura)
+\newcommand{\cifSinCvHumanaUnaMax}{0{,}007} % ignicion_sin_variables_convlstm_*.json:por_variable (mayor perdida de las cuatro de presencia humana)
 \newcommand{\cifPropIncendiosTrain}{1\,216} % CONSTANTES (manifiesto de spread_firms_a3)
 \newcommand{\cifPropIncendiosVal}{458} % CONSTANTES (manifiesto de spread_firms_a3)
 \newcommand{\cifPropIncendiosTest}{327} % remuestreo_pareado.json:propagacion/incendio/bloques
@@ -408,7 +592,7 @@
 \newcommand{\cifShapPropResiduoMin}{0{,}10} % shap_propagacion_a3_*_s42_*.json:aditividad/residuo_relativo (min)
 \newcommand{\cifShapPropResiduoMax}{0{,}25} % ... (max)
 \newcommand{\cifShapPropRhoMin}{0{,}96} % shap_propagacion_a3_*_m7 frente a _m8: Spearman de red/por_canal (min)
-\newcommand{\cifShapPropTop}{SWI a 20 cm, FWI, SWI superficial, proporción agrícola, temperatura máxima} % shap_propagacion_a3_convlstm_s42_m7_contraste.json:red/por_canal (5 primeros)
+\newcommand{\cifShapPropTop}{SWI a 20 días, FWI, SWI a 1 día, proporción agrícola, temperatura máxima} % shap_propagacion_a3_convlstm_s42_m7_contraste.json:red/por_canal (5 primeros)
 \newcommand{\cifShapPropXgbVecinos}{24\,\%} % baselines_spread_firms_a3.json:xgboost_rico/importancias_top15/vecinos_7x7
 \newcommand{\cifShapPropXgbDistancia}{14\,\%} % baselines_spread_firms_a3.json:xgboost_rico/importancias_top15/distancia
 \newcommand{\cifVpPrimerAnyo}{2016} % validacion_cruzada_temporal_v3.json:pliegues (primer anyo)
